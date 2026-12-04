@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def wait_until(predicate, timeout=20.0):
-    from PyQt5.QtTest import QTest
+    from PySide6.QtTest import QTest
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if predicate():
@@ -27,13 +27,13 @@ def wait_until(predicate, timeout=20.0):
 
 
 def pause(ms):
-    from PyQt5.QtTest import QTest
+    from PySide6.QtTest import QTest
     QTest.qWait(ms)
 
 
 def flush_deletes():
-    from PyQt5.QtCore import QEvent
-    from PyQt5.QtWidgets import QApplication
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QApplication
     QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
     QApplication.processEvents()
 
@@ -73,7 +73,7 @@ def window(qapp):
 def embed(qapp):
     """TurboSSHWidgets on a host window's page, shut down afterwards."""
     pytest.importorskip("pyte")
-    from PyQt5.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget
     from turbossh.gui import TurboSSHWidget, qtutil
     host = QMainWindow()
     page = QWidget()
@@ -180,8 +180,8 @@ def hosted(qapp, monkeypatch):
 def test_starting_the_ssh_server_setup_twice_leaves_one_poll(window, tmp_path, monkeypatch):
     """A second start made a second poll next to the first; the old one re-showed
     "SSH server ready" every few seconds for minutes, and polled for ever."""
-    from PyQt5.QtCore import QTimer
-    from PyQt5.QtWidgets import QMessageBox
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QMessageBox
     shown = []
     monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: shown.append(a[1]))
     monkeypatch.setattr(type(window), "_SSHD_POLL_MS", 10)
@@ -199,7 +199,7 @@ def test_starting_the_ssh_server_setup_twice_leaves_one_poll(window, tmp_path, m
 def test_a_setup_result_written_with_a_bom_reads_as_success(window, tmp_path, monkeypatch):
     """Windows PowerShell 5.1 wrote the result file with a UTF-8 BOM: the first
     key read as "\\ufeffstatus" and a working server was reported as failed."""
-    from PyQt5.QtWidgets import QMessageBox
+    from PySide6.QtWidgets import QMessageBox
     shown, warned = [], []
     monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: shown.append(a[2]))
     monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: warned.append(a[2]))
@@ -213,7 +213,7 @@ def test_a_setup_result_written_with_a_bom_reads_as_success(window, tmp_path, mo
 
 @pytest.mark.skipif(os.name != "nt", reason="the setup is Windows-only")
 def test_a_second_setup_asks_and_still_reports_once(window, tmp_path, monkeypatch):
-    from PyQt5.QtWidgets import QMessageBox
+    from PySide6.QtWidgets import QMessageBox
     from turbossh import cli
     asked, shown, launched = [], [], []
     result = tmp_path / "sshd-setup-result.txt"
@@ -365,7 +365,7 @@ def test_settings_a_lock_at_start_up_never_puts_defaults_on_disk(settings_file, 
 def test_sessions_a_file_in_use_is_never_written_over(window, monkeypatch):
     """_commit wrote its own list when it could not read the file: the user's
     saved sessions were replaced by the one being saved."""
-    from PyQt5.QtWidgets import QMessageBox
+    from PySide6.QtWidgets import QMessageBox
     from turbossh.gui import sessions
     store = sessions.SessionStore()
     store.save({"name": "busy-keep", "type": "ssh", "host": "k"})
@@ -450,7 +450,7 @@ def test_hosted_only_an_explicit_end_quits(hosted, qapp):
 def test_closing_the_hosted_window_ends_the_process(hosted, monkeypatch, embedded):
     """Closing it (the user, or a WM_CLOSE sent to the embedded window) shut the
     sessions down but left the process running, answering ok and doing nothing."""
-    from PyQt5.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication
     quits = []
     monkeypatch.setattr(QApplication, "quit", lambda *a: quits.append(True))
     widget, b = hosted(["--control", "stdio"])
@@ -473,12 +473,12 @@ def test_closing_the_hosted_window_ends_the_process(hosted, monkeypatch, embedde
 def _ask_first(opener, ms=300):
     """What "Serial port in use" does: a question, i.e. a nested event loop in
     which the requests that came in meanwhile run."""
-    from PyQt5.QtCore import QEventLoop, QTimer
+    from PySide6.QtCore import QEventLoop, QTimer
 
     def run(*_a, **_k):
         loop = QEventLoop()
         QTimer.singleShot(ms, loop.quit)
-        loop.exec_()
+        loop.exec()
         return opener()
     return run
 
@@ -545,7 +545,7 @@ def test_closing_the_window_during_an_update_check_does_not_abort(qapp, monkeypa
     """The check's QThread was the window's child: closing the app during a slow
     check destroyed it running, and Qt aborts the process for that."""
     pytest.importorskip("pyte")
-    from PyQt5 import sip
+    import shiboken6
     from turbossh import update
     from turbossh.gui import qtutil, updater
     from turbossh.gui.main_window import MainWindow
@@ -560,7 +560,7 @@ def test_closing_the_window_during_an_update_check_does_not_abort(qapp, monkeypa
     win.stop_background_work()                       # what closing the window does
     win.deleteLater()
     flush_deletes()
-    assert sip.isdeleted(win) and not sip.isdeleted(thread) and thread.isRunning()
+    assert not shiboken6.isValid(win) and shiboken6.isValid(thread) and thread.isRunning()
     release.set()
     assert wait_until(lambda: not thread.isRunning())
     assert wait_until(lambda: thread not in qtutil._PARKED and thread not in updater._RUNNING)
@@ -570,7 +570,7 @@ def test_closing_the_window_during_an_update_check_does_not_abort(qapp, monkeypa
 def test_the_end_runs_once_and_waits_as_long_as_the_host_said(bridge, monkeypatch):
     """finish() blocked for the host's wait, then quitting blocked 6 s more; the
     reader, the writer and the window going away could each start it again."""
-    from PyQt5.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication
     from turbossh.gui import embed, qtutil
     assert all(w is bridge.widget for w in embed._LIVE.values())
     waits, quits = [], []
@@ -661,7 +661,7 @@ def test_a_session_keeps_its_own_jump_password_only_when_it_differs(window, monk
             def __init__(self, *_a, **_k):
                 pass
 
-            def exec_(self):
+            def exec(self):
                 return 1
 
             def deleteLater(self):
@@ -736,7 +736,7 @@ def test_the_crash_guard_works_without_a_stderr(embed, monkeypatch):
 
 # ------------------------------------------------------------------ 13: polling saved names
 def _select(widget, name):
-    from PyQt5.QtCore import Qt
+    from PySide6.QtCore import Qt
     for i in range(widget.count()):
         if widget.item(i).data(Qt.UserRole) == name:
             widget.setCurrentRow(i)
@@ -745,7 +745,7 @@ def _select(widget, name):
 
 
 def _selected(widget):
-    from PyQt5.QtCore import Qt
+    from PySide6.QtCore import Qt
     item = widget.currentItem()
     return item.data(Qt.UserRole) if item is not None else None
 
@@ -889,7 +889,7 @@ def test_quitting_asks_about_remote_editors_with_unsaved_changes(qapp, monkeypat
     used to destroy unsaved edits without a word."""
     import sys as _sys
     import types
-    from PyQt5.QtWidgets import QMessageBox
+    from PySide6.QtWidgets import QMessageBox
     from turbossh.gui import main_window
     assert main_window.unsaved_editor_count() == 0 or "turbossh.gui.remote_edit" in _sys.modules
     fake = types.SimpleNamespace(unsaved_editors=lambda: ["editor"])
@@ -910,7 +910,7 @@ def test_quitting_asks_about_remote_editors_with_unsaved_changes(qapp, monkeypat
 def test_confirm_close_for_hosts_includes_unsaved_editors(qapp, monkeypatch):
     import sys as _sys
     import types
-    from PyQt5.QtWidgets import QMessageBox
+    from PySide6.QtWidgets import QMessageBox
     from turbossh.gui import TurboSSHWidget
     monkeypatch.setitem(_sys.modules, "turbossh.gui.remote_edit",
                         types.SimpleNamespace(unsaved_editors=lambda: ["editor"]))

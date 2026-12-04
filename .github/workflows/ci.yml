@@ -12,7 +12,7 @@ concurrency:
 jobs:
   test:
     # Library + CLI suite. It needs no network and no real sshd: tests/sshserver.py
-    # is a loopback SSH/SFTP server. GUI tests skip here (no PyQt5 installed) and
+    # is a loopback SSH/SFTP server. GUI tests skip here (no PySide6 installed) and
     # run in the `gui` job.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -51,7 +51,7 @@ jobs:
         run: python tests/test_offline.py
 
   gui:
-    # The PyQt5 GUI, headless (Qt's offscreen platform; conftest selects it).
+    # The Qt (PySide6) GUI, headless (Qt's offscreen platform; conftest selects it).
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -63,10 +63,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[gui,test]"
-      # Fail loudly if PyQt5 is missing: otherwise every GUI test would "pass" by
+      # Fail loudly if PySide6 is missing: otherwise every GUI test would "pass" by
       # being skipped.
-      - name: PyQt5 must import
-        run: python -c "import PyQt5.QtWidgets, pyte; print('PyQt5 ok')"
+      - name: PySide6 must import
+        run: python -c "import PySide6.QtWidgets, pyte; print('PySide6 ok')"
       - name: Tests (GUI included)
         run: python -m pytest -q -rs
 

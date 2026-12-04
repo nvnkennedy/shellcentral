@@ -1,5 +1,5 @@
 """
-PyQt5 GUI for turbossh — a tabbed, multi-session terminal.
+Qt (PySide6) GUI for turbossh — a tabbed, multi-session terminal.
 
 Structure
 ---------
@@ -21,7 +21,7 @@ Structure
     embed.py           - TurboSSHWidget: the whole GUI inside another application
 
 Launch with `turbossh-gui` or `python -m turbossh.gui`. To put it inside your own
-PyQt5 application: `from turbossh.gui import TurboSSHWidget` (see EMBEDDING.md).
+PySide6 application: `from turbossh.gui import TurboSSHWidget` (see EMBEDDING.md).
 """
 
 _EMBED_API = ("TurboSSHWidget", "EmbeddedSession")
@@ -29,7 +29,7 @@ _EMBED_API = ("TurboSSHWidget", "EmbeddedSession")
 
 def main(*args, **kwargs):
     """Launch the GUI. Imported lazily: importing this package for one of its
-    Qt-free modules (sessions, settings, termscreen) must not pull in PyQt5 and
+    Qt-free modules (sessions, settings, termscreen) must not pull in PySide6 and
     the whole main window."""
     from .app import main as _main
     return _main(*args, **kwargs)

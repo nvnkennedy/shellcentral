@@ -115,8 +115,8 @@ def ssh(make_config):
 
 @pytest.fixture(scope="session")
 def qapp():
-    """One QApplication for the whole run (GUI tests skip without PyQt5)."""
-    pytest.importorskip("PyQt5")
-    from PyQt5.QtWidgets import QApplication
+    """One QApplication for the whole run (GUI tests skip without PySide6)."""
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     yield app

@@ -4,7 +4,7 @@ TurboSSH
 
 An SSH / Serial / SFTP / SCP / FTP / RDP terminal & automation toolkit built on
 Paramiko — for automotive & embedded work, test automation, and remote ops.
-Usable as a Python API, a CLI, or a full-featured PyQt5 GUI.
+Usable as a Python API, a CLI, or a full-featured Qt (PySide6) GUI.
 
 Quick start
 -----------

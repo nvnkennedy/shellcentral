@@ -5,8 +5,8 @@ as TurboADB's."""
 
 from __future__ import annotations
 
-from PyQt5.QtCore import QPoint, QRect, QSize, Qt
-from PyQt5.QtWidgets import QLayout, QSizePolicy, QSpacerItem
+from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtWidgets import QLayout, QSizePolicy, QSpacerItem
 
 
 class FlowLayout(QLayout):

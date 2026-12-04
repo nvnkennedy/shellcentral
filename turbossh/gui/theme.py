@@ -31,8 +31,22 @@ def ui_font():
     Windows. Widgets with a font of their own (the terminal, the logs) keep it."""
     if not _ON_WINDOWS:
         return None
-    from PyQt5.QtGui import QFont
+    from PySide6.QtGui import QFont
     return QFont(UI_FONT_FAMILY, UI_FONT_POINTS)
+
+
+def apply_app_style(app) -> None:
+    """Windows: Qt's "windowsvista" style under TurboSSH's stylesheet, for an
+    application TurboSSH runs itself (the desktop app, the --embed process).
+    Qt 6.7+ starts with "windows11", whose item views size their rows their
+    own way under a stylesheet (the sessions list came out half again as
+    tall); TurboSSH's look is made on this one. A host's style is never
+    changed."""
+    if not _ON_WINDOWS:
+        return
+    from PySide6.QtWidgets import QStyleFactory
+    if "windowsvista" in (key.lower() for key in QStyleFactory.keys()):
+        app.setStyle("windowsvista")
 
 
 def accent_text(name: str = "dark") -> str:
@@ -167,7 +181,7 @@ def _light_icon_path() -> str:
     """Generate (cached) a LIGHT-theme variant of the app icon: recolour the dark
     navy tile background to light while keeping the teal gauge / green prompt."""
     import os
-    from PyQt5.QtGui import QImage, QColor
+    from PySide6.QtGui import QImage, QColor
     src = os.path.join(_assets_dir(), "icon.png")
     from .. import paths
     cache = paths.state_path("cache", "icon-light.png")
@@ -198,7 +212,7 @@ def app_icon(name: str = "dark"):
     """QIcon for the app/taskbar in the given theme — dark uses the original
     artwork, light uses the generated light-background variant."""
     import os
-    from PyQt5.QtGui import QIcon
+    from PySide6.QtGui import QIcon
     assets = _assets_dir()
     if is_light(name):
         lp = _light_icon_path()
@@ -224,8 +238,8 @@ def _arrow_image(name: str) -> str:
     return a Qt-stylesheet url() path. CSS border-triangles were rendering as a
     tiny dot; a real image always shows, clearly, in both themes."""
     import os
-    from PyQt5.QtCore import Qt, QPointF
-    from PyQt5.QtGui import QPixmap, QPainter, QColor, QPolygonF
+    from PySide6.QtCore import Qt, QPointF
+    from PySide6.QtGui import QPixmap, QPainter, QColor, QPolygonF
     c = THEMES.get(name, _DARK)
     try:
         from .. import paths
@@ -254,7 +268,7 @@ _PNGS_WRITTEN: set = set()
 
 def _mix(a: str, b: str, amount: float) -> str:
     """Colour *a* moved *amount* (0..1) of the way to colour *b*."""
-    from PyQt5.QtGui import QColor
+    from PySide6.QtGui import QColor
     ca, cb = QColor(a), QColor(b)
     return QColor(round(ca.red() + (cb.red() - ca.red()) * amount),
                   round(ca.green() + (cb.green() - ca.green()) * amount),
@@ -267,8 +281,8 @@ def _png(file_name: str, draw) -> str:
     path ("" if they cannot be written — the rule then goes without its
     image). Drawn once per run."""
     import os
-    from PyQt5.QtCore import Qt
-    from PyQt5.QtGui import QImage, QPainter
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QImage, QPainter
     try:
         from .. import paths
         cache = paths.state_path("cache")
@@ -296,8 +310,8 @@ def close_glyph(side: int, color: str):
     """A *side* px QImage of the tabs' close glyph: a thin × in *color*,
     drawn (as TurboADB's): the style's own title-bar glyph was an old boxed
     one on Windows."""
-    from PyQt5.QtCore import QPointF, Qt
-    from PyQt5.QtGui import QColor, QImage, QPainter, QPen
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QColor, QImage, QPainter, QPen
     img = QImage(side, side, QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
     p = QPainter(img)
@@ -332,8 +346,8 @@ def _close_image(color: str, tag: str) -> str:
 
 def _check_image(color: str) -> str:
     """The tick of a checked checkbox (a stylesheet cannot draw one)."""
-    from PyQt5.QtCore import QPointF, Qt
-    from PyQt5.QtGui import QColor, QPen
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QColor, QPen, QPolygonF
 
     def draw(p, side):
         pen = QPen(QColor(color))
@@ -342,15 +356,17 @@ def _check_image(color: str) -> str:
         pen.setJoinStyle(Qt.RoundJoin)
         p.setPen(pen)
         s = side / 16.0
-        p.drawPolyline(QPointF(3.5 * s, 8.5 * s), QPointF(6.5 * s, 11.5 * s),
-                       QPointF(12.5 * s, 4.5 * s))
+        # one QPolygonF: PySide6 reads loose QPointF arguments as the C++
+        # (pointer, count) overload, and Qt aborts the process
+        p.drawPolyline(QPolygonF([QPointF(3.5 * s, 8.5 * s), QPointF(6.5 * s, 11.5 * s),
+                                  QPointF(12.5 * s, 4.5 * s)]))
     return _png(f"check-{color.lstrip('#')}.png", draw)
 
 
 def _dot_image(color: str) -> str:
     """The dot of a checked radio button."""
-    from PyQt5.QtCore import QPointF, Qt
-    from PyQt5.QtGui import QColor
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QColor
 
     def draw(p, side):
         p.setPen(Qt.NoPen)
@@ -379,7 +395,7 @@ def _image_rule(url: str) -> str:
 
 def contrast(a: str, b: str) -> float:
     """WCAG contrast ratio of two colours (1 = the same, 21 = black on white)."""
-    from PyQt5.QtGui import QColor
+    from PySide6.QtGui import QColor
 
     def luminance(color):
         def channel(v):
@@ -630,7 +646,7 @@ def stylesheet(name: str = "dark") -> str:
 
 def attach_eye(line_edit):
     """Add a show/hide-password eye toggle inside a QLineEdit."""
-    from PyQt5.QtWidgets import QLineEdit
+    from PySide6.QtWidgets import QLineEdit
     act = line_edit.addAction(emoji_icon("👁"), QLineEdit.TrailingPosition)
     act.setToolTip("Show / hide password")
 
@@ -656,8 +672,8 @@ def emoji_icon(ch: str, color: str = None):
     """Render an emoji/symbol to a QIcon. Colour emojis paint themselves; plain
     symbol glyphs (⚙ ⬆ ⏻ …) draw in the pen colour, which now follows the theme so
     they stay visible in light mode too."""
-    from PyQt5.QtCore import Qt
-    from PyQt5.QtGui import QPixmap, QPainter, QFont, QIcon, QColor
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QPixmap, QPainter, QFont, QIcon, QColor
     pen = _icon_pen_color(color)
     cached = _ICON_CACHE.get((ch, pen))
     if cached is not None:
@@ -676,8 +692,8 @@ def emoji_icon(ch: str, color: str = None):
 def split_icon(color: str = None):
     """A clear 'split view' icon: two side-by-side panes (the 🔲 emoji looked like
     a blank patch)."""
-    from PyQt5.QtCore import Qt, QRectF
-    from PyQt5.QtGui import QPixmap, QPainter, QIcon, QColor, QPen
+    from PySide6.QtCore import Qt, QRectF
+    from PySide6.QtGui import QPixmap, QPainter, QIcon, QColor, QPen
     pm = QPixmap(28, 28); pm.fill(Qt.transparent)
     p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing)
     pen = QPen(QColor(_icon_pen_color(color))); pen.setWidth(2); p.setPen(pen)
@@ -690,8 +706,8 @@ def split_icon(color: str = None):
 def server_icon(color: str = None):
     """A clear 'SSH server' icon — a small rack with status LEDs (the globe emoji
     looked wrong)."""
-    from PyQt5.QtCore import Qt, QRectF
-    from PyQt5.QtGui import QPixmap, QPainter, QIcon, QColor, QPen
+    from PySide6.QtCore import Qt, QRectF
+    from PySide6.QtGui import QPixmap, QPainter, QIcon, QColor, QPen
     pm = QPixmap(28, 28); pm.fill(Qt.transparent)
     p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing)
     col = QColor(_icon_pen_color(color))

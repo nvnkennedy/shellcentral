@@ -8,11 +8,12 @@ import time
 
 import pytest
 
-pytest.importorskip("PyQt5")
+pytest.importorskip("PySide6")
 pytest.importorskip("pyte")
 
-from PyQt5.QtTest import QTest  # noqa: E402
-from PyQt5.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtGui import QTextCursor  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 
 # ------------------------------------------------------------------ themes
@@ -116,7 +117,7 @@ def test_log_lines_are_coloured_by_level(qapp):
     doc = tab.view.document()
 
     def colour(row):
-        formats = doc.findBlockByNumber(row).layout().additionalFormats()
+        formats = doc.findBlockByNumber(row).layout().formats()     # Qt 5: additionalFormats()
         return formats[0].format.foreground().color().name() if formats else None
 
     assert colour(0) is None                      # plain lines keep the default
@@ -136,7 +137,7 @@ def test_find_in_log_walks_matches_and_wraps(qapp):
         return tab.view.textCursor().blockNumber()
 
     cursor = tab.view.textCursor()
-    cursor.movePosition(cursor.Start)
+    cursor.movePosition(QTextCursor.Start)
     tab.view.setTextCursor(cursor)
     tab.find.setText("needle")
     assert tab.find_next() and at() == 0

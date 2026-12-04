@@ -5,14 +5,14 @@ table lives in its own MachinesDialog opened from a button.
 
 from __future__ import annotations
 
-from PyQt5.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout,
-                             QComboBox, QSpinBox, QFontComboBox, QCheckBox,
-                             QDialogButtonBox, QLabel, QLineEdit, QPushButton,
-                             QTableWidget, QTableWidgetItem, QHeaderView, QWidget,
-                             QListWidget, QListWidgetItem, QStackedWidget,
-                             QApplication)
-from PyQt5.QtCore import QTimer
-from PyQt5.QtGui import QFont, QFontInfo
+from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout,
+                               QComboBox, QSpinBox, QFontComboBox, QCheckBox,
+                               QDialogButtonBox, QLabel, QLineEdit, QPushButton,
+                               QTableWidget, QTableWidgetItem, QHeaderView, QWidget,
+                               QListWidget, QListWidgetItem, QStackedWidget,
+                               QApplication)
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QFont, QFontInfo
 
 from . import settings as settings_mod
 from . import theme
@@ -263,7 +263,7 @@ class SettingsDialog(QDialog):
 
     def _manage_machines(self):
         dlg = MachinesDialog(self._machines, self)
-        if dlg.exec_() == QDialog.Accepted:
+        if dlg.exec() == QDialog.Accepted:
             self._machines = dlg.result_machines()
             self._update_manage_label()
 

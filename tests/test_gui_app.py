@@ -7,13 +7,13 @@ import time
 
 import pytest
 
-pytest.importorskip("PyQt5")
+pytest.importorskip("PySide6")
 pytest.importorskip("pyte")
 
-from PyQt5 import sip  # noqa: E402
-from PyQt5.QtCore import QEvent  # noqa: E402
-from PyQt5.QtTest import QTest  # noqa: E402
-from PyQt5.QtWidgets import QApplication  # noqa: E402
+import shiboken6  # noqa: E402
+from PySide6.QtCore import QEvent  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 
 def wait_until(predicate, timeout=20.0):
@@ -195,7 +195,7 @@ class _FakeSession:
     """Stands in for a session widget: records close_session."""
 
     def __new__(cls, *args, **kwargs):
-        from PyQt5.QtWidgets import QWidget
+        from PySide6.QtWidgets import QWidget
 
         class Fake(QWidget):
             closed = 0
@@ -214,7 +214,7 @@ def test_closing_a_tab_deletes_its_widget(window):
     QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
     QApplication.processEvents()
     assert type(page).closed == 1
-    assert sip.isdeleted(page), "a closed tab was only hidden, not deleted"
+    assert not shiboken6.isValid(page), "a closed tab was only hidden, not deleted"
 
 
 def test_menu_actions_find_the_session_in_split_view(window):

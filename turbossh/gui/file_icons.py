@@ -27,14 +27,11 @@ import sys
 import tempfile
 from typing import Callable, Optional, Tuple
 
-from PyQt5.QtCore import QFileInfo, QMimeDatabase, QPoint, QRect, QRectF, Qt
-from PyQt5.QtGui import QColor, QGuiApplication, QIcon, QIconEngine, QPainter, QPen, QPixmap
-from PyQt5.QtWidgets import QFileIconProvider
+from PySide6.QtCore import QFileInfo, QMimeDatabase, QPoint, QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QGuiApplication, QIcon, QIconEngine, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import QFileIconProvider
 
-try:
-    from PyQt5 import sip
-except ImportError:                      # older PyQt5 wheels
-    import sip
+import shiboken6
 
 # Qt platform plugins with real file icons; X11/Wayland have them only through
 # a desktop icon theme.
@@ -232,6 +229,6 @@ def file_icons() -> FileIcons:
     lookups were stopped when the last one quit)."""
     global _shared
     shell = _shared._shell if _shared is not None else None
-    if _shared is None or (shell is not None and (sip.isdeleted(shell) or shell.stopped)):
+    if _shared is None or (shell is not None and (not shiboken6.isValid(shell) or shell.stopped)):
         _shared = FileIcons()
     return _shared

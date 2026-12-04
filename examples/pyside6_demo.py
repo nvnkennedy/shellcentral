@@ -1,8 +1,8 @@
 """
-Minimal PyQt5 demo for turbossh — fill in host/credentials, Connect, Run.
+Minimal PySide6 demo for turbossh — fill in host/credentials, Connect, Run.
 
-    pip install "turbossh[gui]"          # or: pip install PyQt5
-    python examples/pyqt5_demo.py
+    pip install "turbossh[gui]"          # or: pip install PySide6
+    python examples/pyside6_demo.py
 
 Shows the intended GUI pattern for using the library from your own widgets: a
 safe-mode SSHHandler, every blocking call on a worker thread, so the GUI never
@@ -11,8 +11,8 @@ examples/embed_demo.py.
 """
 
 import sys
-from PyQt5.QtWidgets import (QApplication, QWidget, QGridLayout, QLabel,
-                             QLineEdit, QPushButton, QTextEdit, QSpinBox)
+from PySide6.QtWidgets import (QApplication, QWidget, QGridLayout, QLabel,
+                               QLineEdit, QPushButton, QTextEdit, QSpinBox)
 
 from turbossh import SSHConfig, SSHHandler
 from turbossh.gui.qtutil import close_jobs, run_job
@@ -21,7 +21,7 @@ from turbossh.gui.qtutil import close_jobs, run_job
 class Demo(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("turbossh PyQt5 demo")
+        self.setWindowTitle("turbossh PySide6 demo")
         self.resize(640, 480)
         self.ssh = None
         self.jobs = set()          # worker threads; close_jobs() parks them on exit
@@ -101,4 +101,4 @@ class Demo(QWidget):
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     w = Demo(); w.show()
-    sys.exit(app.exec_())
+    sys.exit(app.exec())

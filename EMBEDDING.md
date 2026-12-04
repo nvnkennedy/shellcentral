@@ -9,8 +9,8 @@ There are two ways in:
 
 | Your application is… | Use | How it runs |
 |---|---|---|
-| anything: C# WinForms / WPF, C++ Win32 / MFC / Qt, Electron, Java, Delphi, LabVIEW, Python with Tk / wxPython / PySide6 / PyQt6 … | [the TurboSSH process](#part-1--any-application-the-turbossh-process) | TurboSSH runs as its own process inside one of your windows, and you drive it over JSON lines on its stdin / stdout |
-| a PyQt5 application | [`TurboSSHWidget`](#part-2--pyqt5-applications-turbosshwidget) | a `QWidget` in your own process |
+| anything: C# WinForms / WPF, C++ Win32 / MFC / Qt, Electron, Java, Delphi, LabVIEW, Python with Tk / wxPython / PyQt5 / PyQt6 … | [the TurboSSH process](#part-1--any-application-the-turbossh-process) | TurboSSH runs as its own process inside one of your windows, and you drive it over JSON lines on its stdin / stdout |
+| a PySide6 application | [`TurboSSHWidget`](#part-2--pyside6-applications-turbosshwidget) | a `QWidget` in your own process |
 
 Both give you the same commands (open sessions, type into them, read the screen,
 run commands over their connection, theme, Camera …) and the same events (opened,
@@ -18,8 +18,8 @@ connected, dropped, failed, closed).
 
 **Licensing.** TurboSSH is licensed under the GNU GPL v3 (see LICENSE). In the
 first way TurboSSH stays a separate program that your application starts and
-talks to over a pipe; the second loads it into your program's own process
-(which PyQt5, being GPL v3 itself, already does). Which obligations follow for an
+talks to over a pipe; the second loads it into your program's own process.
+Which obligations follow for an
 application you distribute depends on that difference; check the GPL's terms
 for your case.
 
@@ -42,7 +42,7 @@ for your case.
 1. Give TurboSSH a window of its own in your UI: an empty panel, frame or child
    window. Get its native handle (table below).
 2. Start `turbossh-gui.exe --embed <handle> --control stdio` (or
-   `python -m turbossh.gui …` where PyQt5 is installed) with stdin and stdout
+   `python -m turbossh.gui …` where PySide6 is installed) with stdin and stdout
    redirected. TurboSSH appears inside that window, fills it, and follows it when
    it is resized, hidden or shown.
 3. Read its stdout line by line: each line is a JSON object. Wait for
@@ -56,7 +56,7 @@ Tested on Windows 11 at 125 % display scaling, each host with both
 | Host | Checked |
 |---|---|
 | Python + Tk (DPI-aware and DPI-unaware) | child of the frame and fills it exactly, follows resizes, `set_geometry` / `fill_parent`, real mouse clicks and keystrokes reach its terminal, Tk's own entry gets the keyboard back, closing the Tk window ends TurboSSH cleanly |
-| a PyQt5 application, as a separate process (what a PySide6 / PyQt6 / Qt C++ application does) | the same, plus hiding and showing with the host's tab |
+| a PyQt5 application, as a separate process (what a PyQt6 / Qt C++ application, or a PySide6 one that wants TurboSSH out of its process, does too) | the same, plus hiding and showing with the host's tab |
 | C# WinForms, DPI-unaware (`examples/embed_host_winforms.cs`) | child of the panel and fills it exactly, follows a resize, commands sent over the channel run in the embedded terminal, closing the form ends TurboSSH |
 
 | Platform | Status |
@@ -86,7 +86,7 @@ you send `set_geometry`.
 
 ```text
 turbossh-gui.exe --embed <handle> --control stdio [--hide PARTS] [--theme NAME] [--camera on|off]
-python -m turbossh.gui --embed <handle> --control stdio …        (with PyQt5 installed)
+python -m turbossh.gui --embed <handle> --control stdio …        (with PySide6 installed)
 ```
 
 `--hide` takes a comma-separated list of `menu_bar`, `ribbon`, `sidebar`,
@@ -236,7 +236,7 @@ TurboSSH's dialogs while its window is hidden (`set_visible`) does not.
 ## From Python: `turbossh.embed_client`
 
 A ready-made client for any Python program; it needs no Qt (TurboSSH runs as
-`python -m turbossh.gui` when this Python has PyQt5, otherwise as the bundled
+`python -m turbossh.gui` when this Python has PySide6, otherwise as the bundled
 exe). [`examples/embed_host_tk.py`](examples/embed_host_tk.py) is a complete Tk
 application.
 
@@ -334,9 +334,9 @@ function place(rect) {
 }
 ```
 
-# Part 2 — PyQt5 applications: `TurboSSHWidget`
+# Part 2 — PySide6 applications: `TurboSSHWidget`
 
-The whole GUI is also a normal `QWidget` that a PyQt5 application can put on a
+The whole GUI is also a normal `QWidget` that a PySide6 application can put on a
 tab, in a splitter or in a dock, in its own process.
 
 ```python
@@ -353,8 +353,11 @@ session.connected.connect(lambda: session.send_line("uname -a"))
 application: TurboSSH on a tab, its commands on the host's toolbar, its menus in
 the host's menu bar, a connection started from a host form, and a clean exit.
 
-Requirements: `pip install "turbossh[gui]"` (PyQt5 5.15). The host must be a
-PyQt5 application, since the widget runs in the host's own process and event loop.
+Requirements: `pip install "turbossh[gui]"` (PySide6 6.5 or later). The host must be
+a PySide6 application, since the widget runs in the host's own process and event
+loop. A PyQt5 or PyQt6 application cannot load it (two Qt bindings cannot share one
+process): it uses Part 1, `turbossh.embed_client.TurboSSHProcess` with
+`int(widget.winId())` of a native `QWidget` as the parent.
 
 ## What embedding changes
 
@@ -554,7 +557,7 @@ One open tab. It stays valid after the tab closes (its `state` is then
   `theme=` is shut down.
 - **Dialogs.** TurboSSH's own dialogs (new session, settings, file editor) are
   parented to the widget, so they carry its theme and centre on the host window.
-- **Errors.** PyQt5 ends the whole process when an exception escapes a slot,
-  unless `sys.excepthook` has been replaced. If the host has not replaced it, the
-  widget installs a hook that prints the traceback and sends it to `log_message`
-  instead. A host with its own hook keeps it.
+- **Errors.** An exception that escapes a slot goes to `sys.excepthook`. If the
+  host has not replaced it, the widget installs a hook that prints the traceback
+  and also sends it to `log_message` (a windowed host has no stderr to show it).
+  A host with its own hook keeps it.

@@ -14,7 +14,7 @@ errors come back:
 |---------------------|------------------------------------------------|
 | Test framework      | default raise-on-error; catch typed exceptions |
 | CLI script          | `turbossh.cli` parses args and calls the same methods |
-| PyQt5 GUI           | `safe=True`, so calls return `OperationResult` instead of raising |
+| Qt (PySide6) GUI    | `safe=True`, so calls return `OperationResult` instead of raising |
 
 `safe=True` is the important toggle. In a GUI you can't let a dropped socket
 throw out of a slot and kill the event loop, so safe mode wraps every public
@@ -44,11 +44,11 @@ turbossh/
 ├── openssh/           the bundled OpenSSH ZIPs (ARM64 / Win64 / Win32)
 ├── bin/               the prebuilt GUI .exe (shipped in the wheel)
 ├── assets/            icons
-└── gui/               the PyQt5 application
+└── gui/               the Qt (PySide6) application
     ├── app.py             QApplication setup, theme, crash hook, shortcuts
     ├── main_window.py     ribbon, menu bar, sidebar, tabs, log dock
     ├── embed.py           TurboSSHWidget / EmbeddedSession: the public API for
-    │                      hosting the whole GUI inside another PyQt5 application
+    │                      hosting the whole GUI inside another PySide6 application
     ├── control.py         --embed / --control: the GUI as a guest of ANY
     │                      application (native reparenting + JSON-lines channel)
     ├── options.py         the GUI's command-line options (no Qt)
@@ -172,8 +172,8 @@ What changes when it is hosted is everything that is application-wide in Qt:
   exception, so those threads emit through a `qtutil.SignalGate` that the widget
   closes in `close_session` / `cleanup`.
 
-For applications that are not PyQt5 (another toolkit, another language, or a
-PySide6 / PyQt6 program that cannot load PyQt5 next to its own Qt), `control.py`
+For applications that are not PySide6 (another toolkit, another language, or a
+PyQt5 / PyQt6 program that cannot load PySide6 next to its own Qt), `control.py`
 runs the same `TurboSSHWidget` in a process of its own:
 
 - **`--embed HANDLE`**: Qt's `QWindow.fromWinId` wraps the host's native window
@@ -323,7 +323,7 @@ binaries ship inside the package (`turbossh/openssh/*.zip`, one per arch).
 ## Build & release
 
 The GUI is shipped as a one-file PyInstaller `.exe` bundled inside the wheel at
-`turbossh/bin/`, so `pip install turbossh` gives a working GUI even where PyQt5
+`turbossh/bin/`, so `pip install turbossh` gives a working GUI even where PySide6
 can't be installed.
 
 ```

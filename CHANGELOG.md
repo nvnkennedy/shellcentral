@@ -2,6 +2,31 @@
 
 All notable changes to TurboSSH. Dates are ISO-8601.
 
+## Unreleased
+
+### Changed — GUI
+- **The GUI runs on PySide6 (Qt 6) instead of PyQt5.** `pip install
+  "turbossh[gui]"` now brings PySide6 6.5 or later; the bundled Windows exe ships
+  it. Qt 6 scales the whole window with Windows' display scaling. The terminal
+  keeps whole-pixel character cells (Qt 6 measures Cascadia Mono 11 pt at 8.78
+  px; the difference goes in as letter spacing), and its rows are 18 px instead
+  of 20 at 100 %, so the same window shows more of them.
+- **Embedding.** `TurboSSHWidget` (the GUI as a `QWidget` in the host's own
+  process) is now for PySide6 applications. A PyQt5 or PyQt6 application cannot
+  load PySide6 in its process: it embeds the TurboSSH process instead
+  (`turbossh.embed_client.TurboSSHProcess`, or `--embed` / `--control stdio`),
+  which works from any toolkit. `examples/pyqt5_demo.py` is now
+  `examples/pyside6_demo.py`.
+
+### Fixed — GUI
+- **Save all output keeps each line as the terminal showed it.** A shell that
+  redraws the line being typed (Tab completion on a QNX ksh, for one) sends a
+  Tab, then moves back and writes over it; the saved log kept the Tab (blank
+  space) and the overwritten text. Backspaces, carriage returns, Tabs and the
+  cursor moves and erases within a line are now applied as the screen applies
+  them (`turbossh.results.terminal_text`). Lines without such edits are saved
+  as before, so a Tab in a program's output stays a Tab.
+
 ## 2.7.0 — 2026-11-26
 
 For test benches with head units: logins without a password, a Stop for every

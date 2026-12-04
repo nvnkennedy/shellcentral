@@ -10,13 +10,13 @@ import time
 
 import pytest
 
-pytest.importorskip("PyQt5")
+pytest.importorskip("PySide6")
 
-from PyQt5.QtCore import QPoint, Qt  # noqa: E402
-from PyQt5.QtGui import QColor, QImage  # noqa: E402
-from PyQt5.QtTest import QTest  # noqa: E402
-from PyQt5.QtWidgets import (QApplication, QCheckBox, QTabBar, QTabWidget,  # noqa: E402
-                             QWidget)
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtGui import QColor, QImage  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import (QApplication, QCheckBox, QStyle, QTabBar,  # noqa: E402
+                               QTabWidget, QWidget)
 
 from turbossh.gui import sftp_browser as sb  # noqa: E402
 
@@ -308,7 +308,7 @@ def test_tab_close_buttons_are_plain_to_see(qapp, styled, name):
     QTest.qWait(50)
     bar = tabs.tabBar()
     side = QTabBar.ButtonPosition(
-        bar.style().styleHint(bar.style().SH_TabBar_CloseButtonPosition, None, bar))
+        bar.style().styleHint(QStyle.SH_TabBar_CloseButtonPosition, None, bar))
     button = bar.tabButton(1, side) or bar.tabButton(1, QTabBar.RightSide)
     assert button is not None and button.isVisible()
     image = button.grab().toImage()
@@ -354,8 +354,11 @@ def test_checkboxes_show_their_state_clearly(qapp, styled, name):
     changed = sum(1 for y in range(off.height()) for x in range(min(off.width(), 30))
                   if off.pixelColor(x, y) != on.pixelColor(x, y))
     assert changed >= 100, "ticking the box hardly changes it"
+    # the accent, or its hover shade: Qt 6's offscreen pointer rests at (0, 0),
+    # over the box, so it can be drawn hovered
     accent = sum(1 for y in range(on.height()) for x in range(30)
-                 if contrast(on.pixelColor(x, y).name(), theme.ACCENT) < 1.2)
+                 if min(contrast(on.pixelColor(x, y).name(), shade)
+                        for shade in (theme.ACCENT, theme.ACCENT_2)) < 1.2)
     assert accent >= 60
     box.deleteLater()
 
@@ -381,7 +384,7 @@ def test_file_list_rows_alternate_in_the_theme(qapp, styled):
     for name in ("dark", "light"):
         styled(name)
         tree = sb.ListTree()
-        icon = QApplication.style().standardIcon(QApplication.style().SP_FileIcon)
+        icon = QApplication.style().standardIcon(QStyle.SP_FileIcon)
         for i in range(4):
             tree.addTopLevelItem(sb.make_row(f"f{i}", icon, 2, ("", 0, 0, "", ""),
                                              "1 B", "", "", ""))
@@ -477,7 +480,7 @@ def test_folders_the_user_names_are_checked_off_the_gui_thread(browser, monkeypa
 
 
 def test_system_icons_come_from_file_info_read_on_the_worker(qapp, tmp_path):
-    from PyQt5.QtWidgets import QFileIconProvider
+    from PySide6.QtWidgets import QFileIconProvider
     from turbossh.gui.file_browser import _LocalIcons, _local_listing
     (tmp_path / "a.txt").write_text("x")
     (tmp_path / "sub").mkdir()
@@ -540,13 +543,13 @@ def test_an_extra_browser_does_not_change_the_saved_start_folder(qapp, ssh, tmp_
 def test_a_big_selection_is_put_back_in_one_go(qapp, monkeypatch):
     """One setSelected per row is merged against every range before it: 5,000
     rows held the window for seconds, on every automatic refresh."""
-    from PyQt5.QtWidgets import QTreeWidgetItem
+    from PySide6.QtWidgets import QTreeWidgetItem
     calls = []
     real = QTreeWidgetItem.setSelected
     monkeypatch.setattr(QTreeWidgetItem, "setSelected",
                         lambda self, on: (calls.append(on), real(self, on))[1])
     tree = sb.ListTree()
-    icon = QApplication.style().standardIcon(QApplication.style().SP_FileIcon)
+    icon = QApplication.style().standardIcon(QStyle.SP_FileIcon)
     tree.addTopLevelItems([sb.make_row(f"f{i:05d}", icon, 2, (f"f{i:05d}", i, 0, "", ""),
                                        "1 B", "", "", "") for i in range(5000)])
     started = time.monotonic()
@@ -561,7 +564,7 @@ def test_a_big_selection_is_put_back_in_one_go(qapp, monkeypatch):
 
 
 def test_the_local_pane_restores_a_selection_without_a_call_per_row(browser, monkeypatch):
-    from PyQt5.QtWidgets import QTreeWidgetItem
+    from PySide6.QtWidgets import QTreeWidgetItem
     pane = browser.local
     calls = []
     monkeypatch.setattr(QTreeWidgetItem, "setSelected",
@@ -903,7 +906,7 @@ class CountingProvider:
         self.asked, self.give = [], give
 
     def icon(self, info):
-        from PyQt5.QtGui import QIcon, QPixmap
+        from PySide6.QtGui import QIcon, QPixmap
         self.asked.append(info.fileName())
         if not self.give:                # the shell gave up (its 5 s timeout)
             return QIcon()
@@ -913,7 +916,7 @@ class CountingProvider:
 
 
 def test_a_system_picture_is_asked_for_once_per_file_version(qapp, tmp_path, monkeypatch):
-    from PyQt5.QtCore import QFileInfo
+    from PySide6.QtCore import QFileInfo
     from turbossh.gui import file_browser
     monkeypatch.setattr(file_browser, "_SHELL_PICTURES", type(file_browser._SHELL_PICTURES)())
     icons = file_browser._LocalIcons(QApplication.style())
@@ -1028,7 +1031,7 @@ def test_a_hidden_pane_asks_for_no_pictures(browser, monkeypatch):
 def test_a_picture_that_hangs_leaves_the_rest_of_the_listing_alone(browser, monkeypatch):
     class Hung(CountingProvider):
         def icon(self, info):
-            from PyQt5.QtGui import QIcon
+            from PySide6.QtGui import QIcon
             self.asked.append(info.fileName())
             time.sleep(0.05)
             return QIcon()
@@ -1093,7 +1096,7 @@ def test_a_stop_holds_for_the_rows_on_screen_until_new_ones_come(browser, monkey
     the next fetch asked the shell about them again (one more hang)."""
     class Hung(CountingProvider):
         def icon(self, info):
-            from PyQt5.QtGui import QIcon
+            from PySide6.QtGui import QIcon
             self.asked.append(info.fileName())
             time.sleep(0.05)
             return QIcon()
@@ -1165,7 +1168,7 @@ def test_a_file_whose_picture_hung_is_not_asked_about_when_it_changes(browser,
     changed with it, and the shell was asked again — one more hang each time."""
     class Hung(CountingProvider):
         def icon(self, info):
-            from PyQt5.QtGui import QIcon
+            from PySide6.QtGui import QIcon
             self.asked.append(info.fileName())
             time.sleep(0.05)
             return QIcon()
@@ -1203,8 +1206,8 @@ def test_file_urls_must_be_on_a_fixed_disk(qapp, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("name", ["dark", "light", "midnight", "dracula"])
 def test_radio_buttons_show_a_ring_and_a_filled_choice(qapp, styled, name):
-    from PyQt5.QtCore import QRect
-    from PyQt5.QtWidgets import QRadioButton
+    from PySide6.QtCore import QRect
+    from PySide6.QtWidgets import QRadioButton
     from turbossh.gui import theme
     styled(name)
     holder = QWidget()

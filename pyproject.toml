@@ -7,13 +7,13 @@ build-backend = "setuptools.build_meta"
 name = "turbossh"
 # single source of truth: turbossh/__init__.py __version__ (see tool.setuptools.dynamic)
 dynamic = ["version"]
-description = "SSH / serial / SFTP toolkit for automotive & embedded work — a Python library, a CLI, and a PyQt5 GUI with a real VT100 terminal. Native serial-over-RDP and offline OpenSSH install included."
+description = "SSH / serial / SFTP toolkit for automotive & embedded work — a Python library, a CLI, and a Qt (PySide6) GUI with a real VT100 terminal. Native serial-over-RDP and offline OpenSSH install included."
 readme = "README.md"
 requires-python = ">=3.8"
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 authors = [{ name = "TurboSSH contributors" }]
-keywords = ["ssh", "sftp", "scp", "serial", "paramiko", "automation", "pyqt5",
+keywords = ["ssh", "sftp", "scp", "serial", "paramiko", "automation", "pyside6",
             "testing", "embedded", "automotive", "qnx", "rdp", "winrm"]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -39,10 +39,10 @@ Documentation = "https://github.com/nvnkennedy/turbossh#readme"
 Changelog = "https://github.com/nvnkennedy/turbossh/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-# Only PyQt5 stays optional: it's a large GUI toolkit you only need when
-# building a GUI, and forcing it would bloat headless/CI installs.
-gui = ["PyQt5>=5.15"]
-all = ["PyQt5>=5.15"]
+# Only PySide6 (Qt for Python, LGPL) stays optional: it's a large GUI toolkit
+# you only need for the GUI, and forcing it would bloat headless/CI installs.
+gui = ["PySide6>=6.5"]
+all = ["PySide6>=6.5"]
 test = ["pytest>=7.0"]       # the test suite (no network / device / display needed)
 
 [project.scripts]

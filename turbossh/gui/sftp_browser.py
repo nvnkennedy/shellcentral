@@ -26,24 +26,21 @@ from collections import deque, namedtuple
 
 import paramiko
 from paramiko.ssh_exception import SSHException
-from PyQt5.QtCore import (QEvent, QItemSelection, QItemSelectionModel, QMimeData, QSize,
-                          QThread, QTimer, pyqtSignal, Qt)
-from PyQt5.QtGui import QKeySequence
-from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
-                             QLineEdit, QTreeWidget, QTreeWidgetItem, QFileDialog,
-                             QInputDialog, QMessageBox, QLabel, QProgressBar,
-                             QAbstractItemView, QHeaderView, QShortcut, QMenu,
-                             QApplication, QSizePolicy)
+from PySide6.QtCore import (QEvent, QItemSelection, QItemSelectionModel, QMimeData, QSize,
+                            QThread, QTimer, Signal, Qt)
+from PySide6.QtGui import QKeySequence
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLineEdit,
+                               QTreeWidget, QTreeWidgetItem, QFileDialog, QInputDialog, QMessageBox,
+                               QLabel, QProgressBar, QAbstractItemView, QHeaderView, QMenu,
+                               QApplication, QSizePolicy)
+from PySide6.QtGui import QShortcut
 
 from .. import _transfer
 from ..results import TransferResult
 from . import transfer_log as tl
 from .qtutil import run_job, close_jobs, owner_window, park_thread, run_teardown
 
-try:
-    from PyQt5 import sip
-except ImportError:                      # PyQt5 < 5.11 ships it on its own
-    import sip
+import shiboken6
 
 # the columns of both panes of the Files tab (the local one too)
 _COLUMNS = ("Name", "Size", "Date Modified", "Permissions", "Owner")
@@ -594,10 +591,10 @@ class _TransferThread(QThread):
     qtutil.park_thread silences."""
     # file being moved, percent of that file, (bytes moved in all, size of this
     # file, files completed)
-    progress = pyqtSignal(str, int, object)
-    done = pyqtSignal(str, object, int)  # summary line, bytes, files
-    failed = pyqtSignal(str)
-    stopped = pyqtSignal()               # cancelled
+    progress = Signal(str, int, object)
+    done = Signal(str, object, int)  # summary line, bytes, files
+    failed = Signal(str)
+    stopped = Signal()               # cancelled
 
     def __init__(self, link, job):
         super().__init__()
@@ -1240,7 +1237,7 @@ class _FileTree(ListTree):
     Explorer (or from the local pane), and lets its own rows be dragged out. The
     item view's own drag handlers refuse anything that is not its model's data,
     hence the overrides."""
-    dropped = pyqtSignal(list)           # local paths
+    dropped = Signal(list)           # local paths
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1299,15 +1296,15 @@ class SftpBrowser(QWidget):
     """The remote pane. On its own it is a complete browser; inside the dual-pane
     :class:`~turbossh.gui.file_browser.FileBrowser` it shares a transfer log with
     the Transfers panel and exchanges drags with the local pane."""
-    log = pyqtSignal(str)
-    notify = pyqtSignal(str, str)        # text, kind (ok / warn / error): toasts
-    transfer_ended = pyqtSignal(str, str)    # kind, local path: done, failed or not
+    log = Signal(str)
+    notify = Signal(str, str)        # text, kind (ok / warn / error): toasts
+    transfer_ended = Signal(str, str)    # kind, local path: done, failed or not
     # kind, remote, local, and how it ended (transfer_log DONE / FAILED /
     # CANCELLED; QUEUED: it starts again on a new connection)
-    transfer_finished = pyqtSignal(str, str, str, str)
+    transfer_finished = Signal(str, str, str, str)
     # the connection was replaced (rebind): look-ups that were in flight on the
     # old one were dropped, so whoever waited for them asks again
-    rebound = pyqtSignal()
+    rebound = Signal()
 
     def __init__(self, handler, parent=None, transfer_log=None, start=".", pane_ops=None):
         """*pane_ops*: ``{"Open": fn, "Copy": fn, "Paste": fn}`` from the
@@ -1714,7 +1711,7 @@ class SftpBrowser(QWidget):
             m.addAction("Copy path", self._copy_paths)
         m.addSeparator()
         m.addAction("Refresh (F5)", self.refresh)
-        m.exec_(self.tree.viewport().mapToGlobal(pos))
+        m.exec(self.tree.viewport().mapToGlobal(pos))
 
     def _copy_paths(self):
         QApplication.clipboard().setText(
@@ -1723,7 +1720,7 @@ class SftpBrowser(QWidget):
     # --- the editor ---
     def _live_editors(self) -> list:
         """The editors still open (a closed one deletes itself)."""
-        self._editors = [d for d in self._editors if not sip.isdeleted(d)]
+        self._editors = [d for d in self._editors if shiboken6.isValid(d)]
         return self._editors
 
     def edit_selected(self):

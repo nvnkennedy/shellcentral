@@ -84,10 +84,10 @@ def test_folder_items_show_files_and_bytes_not_a_percentage():
 
 
 # ------------------------------------------------------------------ dual pane
-pytest.importorskip("PyQt5")
+pytest.importorskip("PySide6")
 
-from PyQt5.QtCore import Qt  # noqa: E402
-from PyQt5.QtTest import QTest  # noqa: E402
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 
 
 def wait_until(predicate, timeout=20.0):
@@ -232,8 +232,8 @@ def test_local_pane_actions(browser, monkeypatch):
     assert (local / "renamed.txt").read_text() == "note"
 
     # no recycle bin in a test: it asks, and deletes for good only on a Yes
-    from PyQt5.QtCore import QFile
-    from PyQt5.QtWidgets import QMessageBox
+    from PySide6.QtCore import QFile
+    from PySide6.QtWidgets import QMessageBox
     # what PyQt5's static form returns for a failure: (False, '') — a true tuple
     monkeypatch.setattr(QFile, "moveToTrash", staticmethod(lambda path: (False, "")))
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)

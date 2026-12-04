@@ -173,7 +173,7 @@ def test_descendants_excludes_the_console_host():
 # ------------------------------------------------------------------ the widget
 def test_local_terminal_tab_types_runs_and_closes(qapp):
     pytest.importorskip("pyte")
-    from PyQt5.QtTest import QTest
+    from PySide6.QtTest import QTest
     from turbossh.gui import qtutil
     from turbossh.gui.local_terminal import LocalTerminalWidget
 

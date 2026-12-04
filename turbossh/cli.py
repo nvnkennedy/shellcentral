@@ -290,9 +290,9 @@ def create_desktop_shortcut(name: str = "TurboSSH") -> bool:
     exe = _gui_exe_path()
     pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     frozen = bool(getattr(sys, "frozen", False))
-    have_pyqt = importlib.util.find_spec("PyQt5") is not None
-    if (not frozen) and os.path.exists(pyw) and have_pyqt:
-        # FAST path: run from source with the installed PyQt5 — avoids the bundled
+    have_qt = importlib.util.find_spec("PySide6") is not None
+    if (not frozen) and os.path.exists(pyw) and have_qt:
+        # FAST path: run from source with the installed PySide6 — avoids the bundled
         # onefile exe self-extracting ~75 MB on every launch (slow startup).
         target, args, workdir = pyw, "-m turbossh.gui", os.path.dirname(pyw)
     elif os.path.exists(exe):
@@ -360,29 +360,29 @@ def create_shortcut(argv=None) -> int:
 
 def launch_gui(argv=None) -> int:
     """
-    Console entry point (`turbossh-gui`): launch the PyQt5 application.
+    Console entry point (`turbossh-gui`): launch the Qt (PySide6) application.
 
-    Runs from SOURCE when PyQt5 is importable — that's instant. Only falls back to
-    the bundled onefile exe when PyQt5 isn't available (e.g. Windows ARM64): that
-    exe self-extracts ~75 MB to a temp dir on every launch, which is what made
-    startup slow even though PyQt5 was installed.
+    Runs from SOURCE when PySide6 is importable — that's instant. Only falls back
+    to the bundled onefile exe when PySide6 isn't available (e.g. Windows ARM64):
+    that exe self-extracts to a temp dir on every launch, which is what made
+    startup slow even though the Qt bindings were installed.
     """
     try:
-        import PyQt5  # noqa: F401  (just probing availability)
+        import PySide6  # noqa: F401  (just probing availability)
         have_qt = True
     except ImportError:
         have_qt = False
     if have_qt:
         # outside the try: a missing module INSIDE the GUI is a real error to
-        # show, not a reason to fall through to "the GUI needs PyQt5"
+        # show, not a reason to fall through to "the GUI needs PySide6"
         from .gui.app import main as gui_main
         return gui_main(argv)
     exe = _gui_exe_path()
     if os.name == "nt" and os.path.exists(exe):
         args = list(argv) if argv is not None else sys.argv[1:]
         return subprocess.call([exe] + args)
-    print("The GUI needs PyQt5 (or the bundled Windows exe). On a platform "
-          "with PyQt5 wheels: pip install \"turbossh[gui]\".", file=sys.stderr)
+    print("The GUI needs PySide6 (or the bundled Windows exe). On a platform "
+          "with PySide6 wheels: pip install \"turbossh[gui]\".", file=sys.stderr)
     return 1
 
 

@@ -13,11 +13,11 @@ import time
 
 import pytest
 
-pytest.importorskip("PyQt5")
+pytest.importorskip("PySide6")
 
-from PyQt5.QtCore import QFile, QPoint  # noqa: E402
-from PyQt5.QtTest import QTest  # noqa: E402
-from PyQt5.QtWidgets import QMenu, QMessageBox  # noqa: E402
+from PySide6.QtCore import QFile, QPoint  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QMenu, QMessageBox  # noqa: E402
 
 from turbossh.gui import transfer_log as tl  # noqa: E402
 from turbossh.gui import sftp_browser as sb  # noqa: E402
@@ -310,8 +310,14 @@ def test_a_file_the_server_gives_no_type_for_opens_in_the_editor(mode):
 
 def test_an_entry_of_unknown_type_offers_the_editor(remote, monkeypatch):
     menus = []
-    monkeypatch.setattr(QMenu, "exec_",
-                        lambda self, *a: menus.append([x.text() for x in self.actions()]))
+
+    class _Menu(QMenu):
+        # (PySide6 cannot patch a method of Qt's own class: QMenu.exec would
+        # still open the real, modal menu)
+        def exec(self, *a):
+            menus.append([x.text() for x in self.actions()])
+    from turbossh.gui import sftp_browser
+    monkeypatch.setattr(sftp_browser, "QMenu", _Menu)
     entry = remote._entries["alpha.txt"]
     remote._entries["alpha.txt"] = entry._replace(ftype=0)
     select(remote, "alpha.txt")

@@ -143,7 +143,7 @@ def test_a_folder_push_reads_link_counts_from_its_one_listing(ssh, ssh_server, t
 
 def test_browser_upload_over_a_hard_linked_file_writes_it_in_place(
         ssh, ssh_server, sftp, tmp_path, monkeypatch):
-    pytest.importorskip("PyQt5")
+    pytest.importorskip("PySide6")
     from turbossh.gui import sftp_browser as sb
     _report_link_counts(monkeypatch)
     _hard_link_pair(ssh_server.root)
@@ -156,7 +156,7 @@ def test_browser_upload_over_a_hard_linked_file_writes_it_in_place(
 
 def test_editor_save_of_a_hard_linked_file_writes_it_in_place(ssh, ssh_server, sftp,
                                                               monkeypatch):
-    pytest.importorskip("PyQt5")
+    pytest.importorskip("PySide6")
     from turbossh.gui import remote_edit
     _report_link_counts(monkeypatch)
     _hard_link_pair(ssh_server.root)
@@ -248,7 +248,7 @@ def _refuse_new_files(monkeypatch, allowed):
 
 def test_browser_upload_into_a_read_only_folder_writes_the_file_in_place(
         ssh, ssh_server, sftp, tmp_path, monkeypatch):
-    pytest.importorskip("PyQt5")
+    pytest.importorskip("PySide6")
     from turbossh.gui import sftp_browser as sb
     (ssh_server.root / "etc").mkdir()
     (ssh_server.root / "etc" / "hosts").write_bytes(b"OLD")
@@ -291,7 +291,7 @@ def test_browser_upload_through_a_link_in_a_linked_folder(ssh, ssh_server, sftp,
                                                           tmp_path, monkeypatch):
     """/lnk -> a/b and a/b/f -> ../t.txt: f is a/t.txt. A lexical join of the
     link text made it /t.txt."""
-    pytest.importorskip("PyQt5")
+    pytest.importorskip("PySide6")
     from turbossh.gui import sftp_browser as sb
     monkeypatch.setattr(sshserver.StubSFTP, "readlink", lambda self, path: os.readlink(
         self._real(path)).replace("\\", "/"), raising=False)
@@ -327,7 +327,7 @@ def test_browser_download_saves_a_folder_under_its_own_name_whatever_the_order(
         qapp, ssh_server, sftp, tmp_path, order):
     """A folder is copied once; which of its names it was saved under (the
     folder's, or a link's to it) hung on the order the server listed them in."""
-    pytest.importorskip("PyQt5")
+    pytest.importorskip("PySide6")
     from turbossh.gui import sftp_browser as sb
     ssh_server.server.listing_order = order
     _linked_folders(ssh_server.root / "data")
@@ -485,7 +485,7 @@ def test_pull_keeps_the_mode_of_the_file_it_replaces(ssh, ssh_server, tmp_path):
 def test_browser_download_bounds_prefetch(ssh, ssh_server, sftp, tmp_path, monkeypatch):
     """Unlimited prefetch of a multi-GB file over a slow VPN outlasted the 30 s
     SFTP timeout of the browser's client."""
-    pytest.importorskip("PyQt5")
+    pytest.importorskip("PySide6")
     from turbossh.gui import sftp_browser as sb
     (ssh_server.root / "big.log").write_bytes(b"x" * 100_000)
     seen = []
@@ -510,7 +510,7 @@ def test_browser_download_over_a_held_file_writes_it_in_place(ssh, ssh_server, s
     """Windows refuses the rename while another program holds the target open
     without delete sharing (a log viewer): core.pull copied in place, the browser
     failed."""
-    pytest.importorskip("PyQt5")
+    pytest.importorskip("PySide6")
     from turbossh.gui import sftp_browser as sb
     (ssh_server.root / "log.txt").write_bytes(b"remote log")
     local = tmp_path / "local"
@@ -549,7 +549,7 @@ def test_a_disconnected_handler_reconnects_by_itself_as_in_2_0(make_config, ssh_
 def test_gui_teardown_disposes_of_a_handler_for_good(make_config, ssh_server):
     """A worker still running after its tab closed must not resurrect the
     connection the teardown closed."""
-    pytest.importorskip("PyQt5")
+    pytest.importorskip("PySide6")
     from turbossh.gui import qtutil, session_widgets
     handler = SSHHandler(make_config(auto_reconnect=True), quiet=True)
     handler.connect()

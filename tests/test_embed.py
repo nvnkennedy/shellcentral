@@ -11,14 +11,15 @@ import time
 
 import pytest
 
-pytest.importorskip("PyQt5")
+pytest.importorskip("PySide6")
 pytest.importorskip("pyte")
 
-from PyQt5 import sip  # noqa: E402
-from PyQt5.QtCore import QEvent, Qt  # noqa: E402
-from PyQt5.QtTest import QTest  # noqa: E402
-from PyQt5.QtWidgets import (QApplication, QLineEdit, QMainWindow, QMessageBox,  # noqa: E402
-                             QShortcut, QVBoxLayout, QWidget)
+import shiboken6  # noqa: E402
+from PySide6.QtCore import QEvent, Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtGui import QShortcut  # noqa: E402
+from PySide6.QtWidgets import (QApplication, QLineEdit, QMainWindow, QMessageBox,  # noqa: E402
+                               QVBoxLayout, QWidget)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -153,7 +154,7 @@ def test_turning_the_camera_off_closes_its_tabs_and_hides_it(window):
     assert not window.camera_enabled() and camera_tabs(window) == []
     assert not window.named_actions["camera"].isVisible()
     flush_deletes()
-    assert all(sip.isdeleted(p) for p in panels)
+    assert all(not shiboken6.isValid(p) for p in panels)
 
 
 def test_a_camera_tab_can_close_while_the_camera_stays_available(window):
@@ -207,7 +208,7 @@ def test_show_settings_applies_the_camera_choice(window, monkeypatch):
         def __init__(self, parent):
             pass
 
-        def exec_(self):
+        def exec(self):
             return 1
 
         def deleteLater(self):
@@ -410,7 +411,7 @@ def test_chrome_is_the_hosts_choice(embed):
 
 
 def test_docks_cannot_float_out_of_the_host(embed):
-    from PyQt5.QtWidgets import QDockWidget
+    from PySide6.QtWidgets import QDockWidget
     win = embed().main_window
     for dock in (win._sidebar_dock, win._log_dock):
         assert not dock.features() & QDockWidget.DockWidgetFloatable
@@ -514,7 +515,7 @@ def test_the_settings_dialog_never_restyles_the_host(qapp, embed, monkeypatch):
 
 def test_inherit_keeps_the_hosts_styling(embed):
     from turbossh.gui import settings, theme
-    from PyQt5.QtCore import Qt
+    from PySide6.QtCore import Qt
     turbo = embed(theme="inherit")
     assert turbo.main_window.styleSheet() == ""
     # nor a font of its own: the host's comes through (theme.ui_font is for
@@ -525,7 +526,7 @@ def test_inherit_keeps_the_hosts_styling(embed):
 
 
 def dark_palette():
-    from PyQt5.QtGui import QColor, QPalette
+    from PySide6.QtGui import QColor, QPalette
     palette = QPalette()
     for role, color in ((QPalette.Window, "#1e1e1e"), (QPalette.WindowText, "#e0e0e0"),
                         (QPalette.Base, "#121212"), (QPalette.AlternateBase, "#1a1a1a"),
@@ -540,8 +541,8 @@ def dark_palette():
 def app_look(qapp):
     """Set the application's style, palette and stylesheet for one test, as a
     host does, and put back exactly what was there."""
-    from PyQt5.QtGui import QPalette
-    from PyQt5.QtWidgets import QStyleFactory
+    from PySide6.QtGui import QPalette
+    from PySide6.QtWidgets import QStyleFactory
     sheet = qapp.styleSheet()
     qapp.setStyleSheet("")                       # (the style's own name shows then)
     before = (qapp.style().objectName(), QPalette(qapp.palette()))
@@ -586,8 +587,8 @@ def accent_pixels(image, accent="#2a82da") -> int:
 def indicator_image(button, within=None):
     """The indicator of a radio button / check box, as drawn (not its text);
     *within*: grabbed from that ancestor, with what lies under it."""
-    from PyQt5.QtCore import QRect
-    from PyQt5.QtWidgets import QStyle, QStyleOptionButton
+    from PySide6.QtCore import QRect
+    from PySide6.QtWidgets import QStyle, QStyleOptionButton
     option = QStyleOptionButton()
     option.initFrom(button)
     element = (QStyle.SE_RadioButtonIndicator if isinstance(button, _radio())
@@ -601,7 +602,7 @@ def indicator_image(button, within=None):
 
 
 def _radio():
-    from PyQt5.QtWidgets import QRadioButton
+    from PySide6.QtWidgets import QRadioButton
     return QRadioButton
 
 
@@ -610,7 +611,7 @@ def test_radio_rings_and_check_boxes_show_on_a_dark_host(app_look, embed, styles
     """The Connect dialog of TurboSSH in a dark Fusion host that keeps its own
     look: an unticked radio button has a ring, a ticked one is filled, and so
     are check boxes — with or without a host stylesheet."""
-    from PyQt5.QtWidgets import QCheckBox, QRadioButton
+    from PySide6.QtWidgets import QCheckBox, QRadioButton
     from turbossh.gui.session_dialog import SessionDialog
     app_look(stylesheet=stylesheet)
     turbo = embed(theme="inherit")
@@ -642,7 +643,7 @@ def test_radio_rings_and_check_boxes_show_on_a_dark_host(app_look, embed, styles
 def test_a_host_stylesheet_that_draws_indicators_keeps_its_own(app_look, embed):
     """The host's ::indicator rule still wins: TurboSSH draws only what the
     host leaves to the style."""
-    from PyQt5.QtWidgets import QCheckBox
+    from PySide6.QtWidgets import QCheckBox
     app_look(stylesheet=HOST_SHEET.replace("#c0c0c0", "#ff00ff"))
     turbo = embed(theme="inherit")
     box = QCheckBox("x", turbo.main_window)
@@ -658,8 +659,8 @@ def test_turbossh_keeps_the_palette_and_font_of_the_host_window(app_look, host, 
     """A host that sets its colours and font on its window, not on the
     application: TurboSSH's widgets take them (a stylesheet of TurboSSH's on
     its window would cut them off) and its marks follow a switch to light."""
-    from PyQt5.QtGui import QColor, QFont, QPalette
-    from PyQt5.QtWidgets import QCheckBox, QLineEdit, QRadioButton
+    from PySide6.QtGui import QColor, QFont, QPalette
+    from PySide6.QtWidgets import QCheckBox, QLineEdit, QRadioButton
     app_look(palette=QPalette(QApplication.palette()))  # Fusion, the app's colours
     host.setPalette(dark_palette())
     font = QFont(host.font())
@@ -692,7 +693,7 @@ def test_turbossh_keeps_the_palette_and_font_of_the_host_window(app_look, host, 
 
 
 def test_a_theme_of_its_own_gives_the_marks_back(app_look, embed):
-    from PyQt5.QtWidgets import QCheckBox
+    from PySide6.QtWidgets import QCheckBox
     app_look()
     turbo = embed(theme="inherit")
     box = QCheckBox("x", turbo.main_window)
@@ -713,7 +714,7 @@ def test_a_host_stylesheet_set_later_still_wins(qapp, app_look, embed):
     """A host that switches theme by setting its stylesheet after TurboSSH's
     marks were drawn: the host's rule takes over (Qt leaves a widget with a
     style of its own out of a new application stylesheet)."""
-    from PyQt5.QtWidgets import QCheckBox
+    from PySide6.QtWidgets import QCheckBox
     app_look(stylesheet="")
     turbo = embed(theme="inherit")
     box = QCheckBox("x", turbo.main_window)
@@ -732,7 +733,7 @@ def test_a_host_stylesheet_set_later_still_wins(qapp, app_look, embed):
 def test_a_host_style_of_its_own_is_left_alone(qapp, app_look, embed):
     """A host with its own style (a proxy, a desktop theme): TurboSSH's marks
     are the host's, as before — only palette-drawn styles get the help."""
-    from PyQt5.QtWidgets import QCheckBox, QProxyStyle, QStyleFactory
+    from PySide6.QtWidgets import QCheckBox, QProxyStyle, QStyleFactory
     app_look(stylesheet="")
 
     class HostStyle(QProxyStyle):
@@ -768,7 +769,7 @@ def test_the_application_filter_goes_with_the_last_window(embed):
 def test_the_style_behind_a_host_stylesheet_decides(qapp, app_look, embed):
     """Behind an application stylesheet: a host's own style is still left
     alone, and a palette-drawn one still gets the help."""
-    from PyQt5.QtWidgets import QCheckBox, QProxyStyle, QStyleFactory
+    from PySide6.QtWidgets import QCheckBox, QProxyStyle, QStyleFactory
     app_look(stylesheet="")
 
     class HostStyle(QProxyStyle):
@@ -795,8 +796,8 @@ def test_the_style_behind_a_host_stylesheet_decides(qapp, app_look, embed):
 def test_an_empty_mark_over_a_see_through_background_is_not_solid(app_look, embed, look):
     """A host stylesheet's see-through background on check boxes: the empty
     mark shows the background, not a solid black (or white) disc."""
-    from PyQt5.QtGui import QColor, QPalette
-    from PyQt5.QtWidgets import QRadioButton
+    from PySide6.QtGui import QColor, QPalette
+    from PySide6.QtWidgets import QRadioButton
     if look == "light-transparent":
         light = QPalette(dark_palette())
         for role, color in ((QPalette.Window, "#f0f0f0"), (QPalette.Base, "#ffffff"),
@@ -820,8 +821,8 @@ def test_an_empty_mark_over_a_see_through_background_is_not_solid(app_look, embe
         light.setColor(QPalette.Highlight, QColor("#2a82da"))
         app_look(palette=light, stylesheet=sheet)
     turbo = embed(theme="inherit")
-    from PyQt5.QtCore import Qt as _Qt
-    from PyQt5.QtWidgets import QWidget as _Pad
+    from PySide6.QtCore import Qt as _Qt
+    from PySide6.QtWidgets import QWidget as _Pad
     pad = _Pad(turbo.main_window)              # a plain patch of the page, nothing else
     pad.setAttribute(_Qt.WA_StyledBackground, True)
     pad.setGeometry(300, 300, 200, 60)
@@ -842,7 +843,7 @@ def test_an_empty_mark_over_a_see_through_background_is_not_solid(app_look, embe
 
 
 def test_a_box_polished_before_it_joins_the_window_gets_the_marks(app_look, embed):
-    from PyQt5.QtWidgets import QCheckBox
+    from PySide6.QtWidgets import QCheckBox
     app_look()
     turbo = embed(theme="inherit")
     box = QCheckBox("late")
@@ -854,7 +855,7 @@ def test_a_box_polished_before_it_joins_the_window_gets_the_marks(app_look, embe
 
 
 def test_the_ring_takes_the_text_colour_when_the_palette_is_flat(qapp):
-    from PyQt5.QtGui import QColor, QPalette
+    from PySide6.QtGui import QColor, QPalette
     from turbossh.gui.indicators import indicator_colors
     flat = dark_palette()
     flat.setColor(QPalette.Text, QColor("#2c2c2c"))      # text barely off the base
@@ -1053,7 +1054,7 @@ def test_deleting_a_parent_closes_the_sessions(qapp, ssh_server):
     """Qt tears the child down with no event a Python class can see. Sessions own
     running QThreads: losing them unnoticed would abort the whole host process."""
     parent, turbo, session, handler = _hosted(qapp, ssh_server)
-    sip.delete(parent)
+    shiboken6.delete(parent)
     _closed_cleanly(turbo, session, handler)
 
 
@@ -1063,7 +1064,7 @@ def test_delete_later_closes_the_sessions(qapp, ssh_server):
     turbo.setParent(None)
     turbo.deleteLater()
     flush_deletes()
-    assert sip.isdeleted(turbo)
+    assert not shiboken6.isValid(turbo)
     _closed_cleanly(turbo, session, handler)
     parent.deleteLater()
 
@@ -1152,9 +1153,9 @@ def test_crash_guard_stops_an_uncaught_error_aborting_a_host_with_no_hook(embed,
 # ------------------------------------------------------------------ the rest
 def test_the_package_exports_the_api_without_importing_qt_eagerly():
     import subprocess
-    code = ("import sys, turbossh.gui; assert 'PyQt5' not in sys.modules; "
-            "from turbossh.gui import settings; assert 'PyQt5' not in sys.modules; "
-            "print(turbossh.gui.TurboSSHWidget.__name__); assert 'PyQt5' in sys.modules")
+    code = ("import sys, turbossh.gui; assert 'PySide6' not in sys.modules; "
+            "from turbossh.gui import settings; assert 'PySide6' not in sys.modules; "
+            "print(turbossh.gui.TurboSSHWidget.__name__); assert 'PySide6' in sys.modules")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True,
                          text=True, timeout=60)
     assert out.returncode == 0, out.stderr
@@ -1173,7 +1174,7 @@ def _public_names(cls):
         if name.startswith("_") or name in qt_overrides:
             continue
         if inspect.isfunction(member) or isinstance(member, property) \
-                or type(member).__name__ == "pyqtSignal":
+                or type(member).__name__ == "Signal":
             yield name
 
 
@@ -1226,7 +1227,7 @@ def test_the_embed_example_runs(qapp, ssh_server, monkeypatch):
 
 
 def test_the_library_demo_imports_and_connects(qapp, ssh_server):
-    demo = _load_example("pyqt5_demo").Demo()
+    demo = _load_example("pyside6_demo").Demo()
     demo.host.setText("127.0.0.1")
     demo.port.setValue(ssh_server.port)
     demo.user.setText("u")

@@ -13,14 +13,14 @@ import threading
 import time
 from collections import deque
 
-from PyQt5.QtCore import QThread, pyqtSignal
+from PySide6.QtCore import QThread, Signal
 
 
 class ReaderThread(QThread):
     """Pumps raw bytes from a channel/port into a capped buffer. The GUI pulls
     from it on a timer (pull()), so a flood of output never blocks the UI thread.
     """
-    closed = pyqtSignal()
+    closed = Signal()
 
     def __init__(self, read_fn, encoding="utf-8", cap=4 * 1024 * 1024):
         super().__init__()

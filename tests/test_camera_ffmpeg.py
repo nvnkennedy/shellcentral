@@ -15,9 +15,9 @@ import zipfile
 
 import pytest
 
-pytest.importorskip("PyQt5")
+pytest.importorskip("PySide6")
 
-from PyQt5.QtTest import QTest  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 
 from turbossh.gui import ffmpeg_tools  # noqa: E402
 

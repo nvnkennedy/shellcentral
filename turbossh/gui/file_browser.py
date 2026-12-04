@@ -30,14 +30,14 @@ import time
 
 from collections import OrderedDict
 
-from PyQt5.QtCore import (QDir, QDirIterator, QFile, QFileInfo, QFileSystemWatcher,
-                          QItemSelectionModel, QMimeData, QPoint, QStandardPaths, Qt,
-                          QTimer, QUrl, pyqtSignal)
-from PyQt5.QtGui import QDesktopServices, QGuiApplication, QIcon, QKeySequence
-from PyQt5.QtWidgets import (QAbstractItemView, QApplication, QComboBox,
-                             QFileIconProvider, QHBoxLayout, QInputDialog, QLabel,
-                             QLineEdit, QMenu, QMessageBox, QPushButton, QShortcut,
-                             QSplitter, QStyle, QVBoxLayout, QWidget)
+from PySide6.QtCore import (QDir, QDirIterator, QFile, QFileInfo, QFileSystemWatcher,
+                            QItemSelectionModel, QMetaMethod, QMimeData, QPoint,
+                            QStandardPaths, Qt, QTimer, QUrl, Signal)
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon, QKeySequence
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileIconProvider,
+                               QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox,
+                               QPushButton, QSplitter, QStyle, QVBoxLayout, QWidget)
+from PySide6.QtGui import QShortcut
 
 from . import glyphs
 from .qtutil import close_jobs, run_job
@@ -78,9 +78,9 @@ def _com():
 
 
 def _moved_to_trash(path) -> bool:
-    """``QFile.moveToTrash(path)``. PyQt5's static form returns ``(ok, path in
-    the recycle bin)`` — and a tuple is always true, ``(False, '')`` included,
-    so every failed move counted as done. A plain bool is taken as it is."""
+    """``QFile.moveToTrash(path)``. PySide6's static form returns a bool; the
+    form ``(ok, path in the recycle bin)`` (PyQt5's) is always true, ``(False,
+    '')`` included, so it is unpacked: a failed move never counts as done."""
     result = QFile.moveToTrash(path)
     if isinstance(result, tuple):
         result = result[0] if result else False
@@ -733,9 +733,9 @@ class _LocalView(ListTree):
     so files are never moved around on disk by a slip of the mouse — and so are
     rows dragged from another session's remote pane: their names would be
     looked up in THIS pane's remote folder, and a different file downloaded."""
-    remote_dropped = pyqtSignal(list)    # names of remote entries dropped here
-    refused = pyqtSignal(str)            # why a drag from elsewhere is not taken
-    shown_more = pyqtSignal()            # resized: other rows may be in view
+    remote_dropped = Signal(list)    # names of remote entries dropped here
+    refused = Signal(str)            # why a drag from elsewhere is not taken
+    shown_more = Signal()            # resized: other rows may be in view
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -837,11 +837,11 @@ class _DriveCombo(QComboBox):
 class LocalPane(QWidget):
     """This PC. ``cwd`` is the folder shown ("" = the list of drives); it
     changes at once, its listing follows from a worker."""
-    upload_requested = pyqtSignal(list)  # local paths to send to the remote pane
-    message = pyqtSignal(str)
-    deleted = pyqtSignal(int)            # a delete finished: how many items went
-    copy_requested = pyqtSignal(list)    # Copy: local paths for the page's clipboard
-    paste_requested = pyqtSignal()       # Paste: the page knows what was copied
+    upload_requested = Signal(list)  # local paths to send to the remote pane
+    message = Signal(str)
+    deleted = Signal(int)            # a delete finished: how many items went
+    copy_requested = Signal(list)    # Copy: local paths for the page's clipboard
+    paste_requested = Signal()       # Paste: the page knows what was copied
 
     def __init__(self, start_dir: str = "", parent=None):
         super().__init__(parent)
@@ -1405,7 +1405,7 @@ class LocalPane(QWidget):
                 "\n".join(paths)))
         menu.addSeparator()
         menu.addAction("Refresh (F5)", self.refresh)
-        menu.exec_(self.view.viewport().mapToGlobal(pos))
+        menu.exec(self.view.viewport().mapToGlobal(pos))
 
     def do_new_folder(self, name: str) -> bool:
         name = (name or "").strip()
@@ -1691,10 +1691,10 @@ def _transfer_button(text, glyph, tone, tip) -> QPushButton:
 
 class FileBrowser(QWidget):
     """Quick links | local pane, Push / Pull, remote pane | the Transfers panel."""
-    log = pyqtSignal(str)
-    notify = pyqtSignal(str, str)        # text, kind — the main window's toasts
+    log = Signal(str)
+    notify = Signal(str, str)        # text, kind — the main window's toasts
     # (remote folder, local folder): open another Files tab there
-    new_tab_requested = pyqtSignal(str, str)
+    new_tab_requested = Signal(str, str)
 
     def __init__(self, handler, parent=None, *, local_start=None, remote_start=".",
                  save_start=True):
@@ -2056,7 +2056,10 @@ class FileBrowser(QWidget):
 
     def showEvent(self, event):  # noqa: N802 - Qt API
         super().showEvent(event)
-        self.new_tab_btn.setVisible(self.receivers(self.new_tab_requested) > 0)
+        # (receivers() takes a signature string in PySide6: given the signal
+        # itself, Qt read freed memory and the process crashed)
+        self.new_tab_btn.setVisible(
+            self.isSignalConnected(QMetaMethod.fromSignal(self.new_tab_requested)))
 
     def _request_new_tab(self):
         self.new_tab_requested.emit(self.remote.cwd, self.local.cwd)

@@ -8,12 +8,12 @@ import threading
 import time
 from collections import deque
 
-from PyQt5.QtCore import Qt, QThread, pyqtSignal, QTimer
-from PyQt5.QtGui import (QColor, QFont, QKeySequence, QSyntaxHighlighter,
-                         QTextCharFormat, QTextCursor, QTextDocument)
-from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
-                             QLineEdit, QPushButton, QPlainTextEdit, QFileDialog,
-                             QShortcut, QCheckBox)
+from PySide6.QtCore import Qt, QThread, Signal, QTimer
+from PySide6.QtGui import (QColor, QFont, QKeySequence, QSyntaxHighlighter,
+                           QTextCharFormat, QTextCursor, QTextDocument)
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QLineEdit,
+                               QPushButton, QPlainTextEdit, QFileDialog, QCheckBox)
+from PySide6.QtGui import QShortcut
 
 from ..results import strip_ansi
 from . import qtutil
@@ -79,7 +79,7 @@ class _LogThread(QThread):
     """Buffers log lines; the GUI pulls them on a timer so a flood never freezes
     the UI thread. Past *cap* undrained lines the oldest are dropped — and
     counted, so the view says so instead of silently leaving a gap."""
-    stopped = pyqtSignal()
+    stopped = Signal()
 
     def __init__(self, handler, command, stop_event, get_pty=True, cap=200000):
         super().__init__()
@@ -126,8 +126,8 @@ class _LogThread(QThread):
 
 class LogsTab(QWidget):
     title = "Logs"
-    _save_done = pyqtSignal(str)            # status text, from the save worker
-    _find_done = pyqtSignal(int, int)       # search id, matches: from the find worker
+    _save_done = Signal(str)            # status text, from the save worker
+    _find_done = Signal(int, int)       # search id, matches: from the find worker
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -503,7 +503,7 @@ class LogsTab(QWidget):
             return True
         # not found from here: wrap round once
         cursor = self.view.textCursor()
-        cursor.movePosition(cursor.End if backward else cursor.Start)
+        cursor.movePosition(QTextCursor.End if backward else QTextCursor.Start)
         self.view.setTextCursor(cursor)
         if self.view.find(needle, flags):
             self._find_status.setText("wrapped")

@@ -17,19 +17,19 @@ import weakref
 from collections import deque
 
 import pyte
-from PyQt5 import sip
-from PyQt5.QtCore import QEvent, QObject, QRect, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QFont, QFontMetrics, QPainter
-from PyQt5.QtWidgets import (QApplication, QCheckBox, QFileDialog, QMenu,
-                             QMessageBox, QScrollBar, QToolTip, QWidget)
+import shiboken6
+from PySide6.QtCore import QEvent, QObject, QRect, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QFontMetricsF, QPainter
+from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QMenu,
+                               QMessageBox, QScrollBar, QToolTip, QWidget)
 
 from .. import paths
 from .qtutil import SignalGate
 from .termscreen import TermScreen, rows_text
 
 # 16-color ANSI palette (xterm-ish), on a dark background. The terminal is ALWAYS
-# dark (black bg, light text) regardless of app theme — like MobaXterm and most
-# terminals; a white terminal looked bad.
+# dark (black bg, light text) regardless of app theme, as in most terminals; a
+# white terminal looked bad.
 _PALETTE = {
     "black": "#1c1c1c", "red": "#e25c52", "green": "#5fd38a",
     "brown": "#d4b86a", "yellow": "#d4b86a", "blue": "#4f9bea",
@@ -45,7 +45,7 @@ _BRIGHT = {
 _BG_DEFAULT = "#000000"
 _SELECTION_BG = "#264f78"
 
-# MobaXterm-style keyword highlighting: colour these words in OTHERWISE-plain
+# Keyword highlighting: colour these words in OTHERWISE-plain
 # output. We only ever recolour cells the server left at the default colour, so
 # real ANSI colours are never overridden. Conservative word lists to avoid noise.
 _HIGHLIGHTS = [
@@ -89,8 +89,8 @@ def _monospaced(fm: QFontMetrics) -> bool:
 
 def _terminal_font(families, size: int) -> QFont:
     font = QFont(families[0], size)
-    # crisp, MobaXterm-like rendering: monospace hint, antialiasing, and a
-    # fallback chain for glyphs the first family does not have
+    # crisp rendering: monospace hint, antialiasing, and a fallback chain for
+    # glyphs the first family does not have
     font.setStyleHint(QFont.Monospace, QFont.PreferAntialias)
     try:
         font.setFamilies(list(families))
@@ -98,6 +98,14 @@ def _terminal_font(families, size: int) -> QFont:
         pass
     font.setFixedPitch(True)
     font.setHintingPreference(QFont.PreferFullHinting)
+    # Qt 6 lays text out in fractional pixels: Cascadia Mono 11 pt advances
+    # 8.78 px at 96 dpi. A whole number of pixels per cell keeps every run of
+    # text on the cell grid (and drawn in one call): the difference goes in as
+    # letter spacing.
+    advance = QFontMetricsF(font).horizontalAdvance("M")
+    whole = max(1, round(advance))
+    if abs(whole - advance) > 0.001:
+        font.setLetterSpacing(QFont.AbsoluteSpacing, whole - advance)
     return font
 
 
@@ -161,7 +169,7 @@ class _Pump(QObject):
         live = []
         for ref in self._terms:
             term = ref()
-            if term is not None and not sip.isdeleted(term):
+            if term is not None and shiboken6.isValid(term):
                 live.append(term)
         if len(live) != len(self._terms):
             self._terms = [weakref.ref(term) for term in live]
@@ -200,7 +208,7 @@ _PUMP = None
 
 def _pump() -> _Pump:
     global _PUMP
-    if _PUMP is None or sip.isdeleted(_PUMP):
+    if _PUMP is None or not shiboken6.isValid(_PUMP):
         # owned by the application, so it lives exactly as long as the event loop
         _PUMP = _Pump(QApplication.instance())
     return _PUMP
@@ -210,8 +218,8 @@ class Vt100Terminal(QWidget):
     """Renders a terminal screen; forwards keystrokes via ``send_fn(bytes)``.
     Emits ``resized(cols, rows)`` so the caller can resize the remote PTY."""
 
-    resized = pyqtSignal(int, int)
-    _saved = pyqtSignal(str, str)           # path, error ("" = ok); from the save worker
+    resized = Signal(int, int)
+    _saved = Signal(str, str)           # path, error ("" = ok); from the save worker
 
     # seconds of escape-sequence parsing allowed per timer tick, for ALL the
     # terminals together (see _Pump): the backlogs are fed in slices until this
@@ -1047,7 +1055,7 @@ class Vt100Terminal(QWidget):
     def mousePressEvent(self, event):
         self.setFocus()
         if event.button() == Qt.LeftButton:
-            cell = self._cell_at(event.pos())
+            cell = self._cell_at(event.position().toPoint())
             self._selecting = True
             self._anchor = cell
             self.clear_selection()
@@ -1058,11 +1066,11 @@ class Vt100Terminal(QWidget):
         # _selecting says it was the left one)
         if self._selecting:
             # dragging past the top / bottom edge scrolls through the scrollback
-            if event.pos().y() < 0:
+            if event.position().toPoint().y() < 0:
                 self._scroll_lines(1)
-            elif event.pos().y() > self.height():
+            elif event.position().toPoint().y() > self.height():
                 self._scroll_lines(-1)
-            cell = self._cell_at(event.pos())
+            cell = self._cell_at(event.position().toPoint())
             if cell != self._anchor or self._sel is not None:
                 self._sel = (self._anchor, cell)
                 self.update()
@@ -1077,7 +1085,7 @@ class Vt100Terminal(QWidget):
         """Select the word under the pointer."""
         if event.button() != Qt.LeftButton:
             return
-        row_id, col = self._cell_at(event.pos())
+        row_id, col = self._cell_at(event.position().toPoint())
         text = self.screen.row_text(row_id - self._row_base())
         if not text or col >= len(text) or text[col].isspace():
             return
@@ -1142,7 +1150,7 @@ class Vt100Terminal(QWidget):
         box.setDefaultButton(QMessageBox.No)
         again = QCheckBox("Don't ask again")
         box.setCheckBox(again)
-        ok = box.exec_() == QMessageBox.Yes
+        ok = box.exec() == QMessageBox.Yes
         if ok and again.isChecked():
             settings.save({"confirm_multiline_paste": False})
         return ok
@@ -1157,12 +1165,13 @@ class Vt100Terminal(QWidget):
         m.addAction(theme.emoji_icon("🧹"), "Clear screen", self.clear)
         m.addSeparator()
         m.addAction(theme.emoji_icon("💾"), "Save all output…", self.save_output)
-        m.exec_(event.globalPos())
+        m.exec(event.globalPos())
 
     # ---- save ----
     def save_output(self):
-        """Save the whole session (ANSI stripped) from the disk capture. The copy
-        runs on a worker thread: a long session is hundreds of MB."""
+        """Save the whole session from the disk capture, each line as the
+        terminal showed it (results.terminal_text). The copy runs on a worker
+        thread: a long session is hundreds of MB."""
         path, _ = QFileDialog.getSaveFileName(self, "Save all terminal output",
                                               "terminal.txt")
         if not path:
@@ -1192,7 +1201,7 @@ class Vt100Terminal(QWidget):
         """*sources*: the capture's parts in order (or one path, or None);
         *fallback*: what to write without a capture — text, or rows; *trimmed*:
         the oldest output was dropped already (the size limit)."""
-        from ..results import strip_ansi
+        from ..results import terminal_text
         if isinstance(sources, str):
             sources = [sources]
         # Every part is opened first, so one that is gone — dropped since the
@@ -1212,7 +1221,10 @@ class Vt100Terminal(QWidget):
 
                 def emit(raw: bytes):
                     nonlocal wrote
-                    text = strip_ansi(raw.decode("utf-8", "replace"))
+                    # each line as the screen showed it: a shell's redraw of
+                    # the typed line (Tab completion) used to leave a Tab and
+                    # the overwritten text behind
+                    text = terminal_text(raw.decode("utf-8", "replace"))
                     if text:
                         out.write(text if text.endswith("\n") else text + "\n")
                         wrote = wrote or bool(text.strip())

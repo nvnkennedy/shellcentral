@@ -35,6 +35,134 @@ def strip_ansi(text: str) -> str:
     return _CTRL_RE.sub("", text)
 
 
+# The edits a shell makes to the line being typed (Tab completion, history,
+# backspace): a backspace, a carriage return that does not end the line, and
+# cursor moves and erases within the line.
+_EDIT_RE = re.compile(r"\x08|\r(?!\r*\n|\r*$)|\x1b\[[0-?]*[ -/]*[@CDGKPXJ`]")
+_CSI_RE = re.compile(r"\x1b\[([0-?]*)[ -/]*([@-~])")
+
+
+def terminal_text(text: str, tab_size: int = 8) -> str:
+    """*text* as a terminal shows it, line by line: the escape codes removed (as
+    :func:`strip_ansi` does) and the edits made to a line applied. A backspace
+    or a carriage return moves back and what comes next overwrites; a Tab moves
+    to the next tab stop; cursor moves and erases act within the line.
+
+    Without them, a line where a shell redrew what was typed (Tab completion,
+    for one) was saved with what the screen had overwritten, a Tab where the
+    completion was. A line with no such edit comes out as strip_ansi gives it,
+    so a Tab in a program's output stays a Tab. Moves to other lines (a
+    full-screen program) cannot be shown in plain text and are left out."""
+    if not text or not _EDIT_RE.search(text):
+        return strip_ansi(text)
+    return "\n".join(_edited_line(line, tab_size) if _EDIT_RE.search(line)
+                     else strip_ansi(line) for line in text.split("\n"))
+
+
+def _edited_line(line: str, tab_size: int) -> str:
+    """One line (no newline in it) with its edits applied; see terminal_text."""
+    # each cell is [character, kind]: kind 0 is a character written there, -1
+    # a blank nothing wrote (padding, erased), and a positive number the id of
+    # the Tab whose gap the cell is part of. A Tab's gap that nothing touched
+    # is written back as a Tab; one written over, cut or moved is spaces.
+    # Blanks at the end of the line show nothing on screen: they are dropped.
+    cells: list = []
+    gaps: dict = {}              # tab id -> width, while that gap is untouched
+    cur = 0
+    next_id = 1
+
+    def spoil(lo, hi=None):
+        for cell in cells[lo:hi]:
+            if cell[1] > 0:
+                gaps.pop(cell[1], None)
+
+    def blank():
+        return [" ", -1]
+
+    i, end = 0, len(line)
+    while i < end:
+        ch = line[i]
+        if ch == "\x1b":
+            csi = _CSI_RE.match(line, i)
+            if csi is None:
+                other = _ANSI_RE.match(line, i)
+                i = other.end() if other else i + 1
+                continue
+            i = csi.end()
+            params, final = csi.group(1), csi.group(2)
+            try:
+                count = int(params.lstrip("?").split(";")[0] or 0)
+            except ValueError:
+                count = 0
+            step = max(1, count)
+            if final == "D":
+                cur = max(0, cur - step)
+            elif final == "C":
+                cur += step
+            elif final in "G`":
+                cur = step - 1
+            elif final in "KJ":
+                if count == 0:                       # to the end of the line
+                    spoil(cur)
+                    del cells[cur:]
+                elif count == 1:                     # from the start to the cursor
+                    spoil(0, cur + 1)
+                    for k in range(min(cur + 1, len(cells))):
+                        cells[k] = blank()
+                else:                                # the whole line
+                    cells.clear()
+                    gaps.clear()
+            elif final == "P":                       # delete characters
+                spoil(cur)
+                del cells[cur:cur + step]
+            elif final == "@":                       # insert blanks
+                if cur < len(cells):
+                    spoil(cur)
+                    cells[cur:cur] = [blank() for _ in range(step)]
+            elif final == "X":                       # erase characters
+                spoil(cur, cur + step)
+                for k in range(cur, min(cur + step, len(cells))):
+                    cells[k] = blank()
+            # colours, and moves to other lines: nothing to show here
+            continue
+        if ch == "\r":
+            cur = 0
+        elif ch == "\x08":
+            cur = max(0, cur - 1)
+        elif ch == "\t":
+            stop = (cur // tab_size + 1) * tab_size
+            if cur >= len(cells):                    # past the text: a real gap
+                cells.extend(blank() for _ in range(cur - len(cells)))
+                cells.extend([" ", next_id] for _ in range(stop - cur))
+                gaps[next_id] = stop - cur
+                next_id += 1
+            cur = stop
+        elif ch >= " " and ch != "\x7f":
+            if cur > len(cells):
+                cells.extend(blank() for _ in range(cur - len(cells)))
+            if cur == len(cells):
+                cells.append([ch, 0])
+            else:
+                spoil(cur, cur + 1)
+                cells[cur] = [ch, 0]
+            cur += 1
+        i += 1
+    last = len(cells)
+    while last and (cells[last - 1][1] < 0
+                    or (cells[last - 1][1] > 0 and cells[last - 1][1] not in gaps)):
+        last -= 1
+    out, k = [], 0
+    while k < last:
+        ch, kind = cells[k]
+        if kind > 0 and kind in gaps:
+            out.append("\t")
+            k += gaps[kind]
+        else:
+            out.append(ch)
+            k += 1
+    return "".join(out)
+
+
 def _human_size(num: float) -> str:
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if abs(num) < 1024.0:

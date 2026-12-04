@@ -1,5 +1,5 @@
-"""Put the TurboSSH GUI inside any application — Tk, wxPython, PySide6, PyQt6,
-a test framework's window — and drive it. No Qt needed on this side.
+"""Put the TurboSSH GUI inside any application — Tk, wxPython, PyQt5, PyQt6,
+PySide6, a test framework's window — and drive it. No Qt needed on this side.
 
     from turbossh.embed_client import TurboSSHProcess
 
@@ -11,7 +11,7 @@ a test framework's window — and drive it. No Qt needed on this side.
     gui.close()
 
 TurboSSH runs as a process of its own (``python -m turbossh.gui``, or the
-bundled exe where this Python has no PyQt5) started with ``--embed`` and
+bundled exe where this Python has no PySide6) started with ``--embed`` and
 ``--control stdio``; this module speaks the JSON-lines protocol described in
 EMBEDDING.md. Hosts in other languages speak the same protocol directly.
 
@@ -59,15 +59,15 @@ class TurboSSHError(RuntimeError):
 
 
 def gui_command() -> List[str]:
-    """How to start the TurboSSH GUI from here: this Python when it has PyQt5,
-    otherwise the Windows exe bundled in the wheel."""
-    if not getattr(sys, "frozen", False) and importlib.util.find_spec("PyQt5"):
+    """How to start the TurboSSH GUI from here: this Python when it has
+    PySide6, otherwise the Windows exe bundled in the wheel."""
+    if not getattr(sys, "frozen", False) and importlib.util.find_spec("PySide6"):
         return [sys.executable, "-m", "turbossh.gui"]
     exe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin",
                        "turbossh-gui.exe")
     if os.path.exists(exe):
         return [exe]
-    raise TurboSSHError('the TurboSSH GUI needs PyQt5 (pip install "turbossh[gui]") '
+    raise TurboSSHError('the TurboSSH GUI needs PySide6 (pip install "turbossh[gui]") '
                         "or the bundled Windows exe")
 
 

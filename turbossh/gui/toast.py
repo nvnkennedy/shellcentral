@@ -9,8 +9,8 @@ out of the way. Errors stay longer, and a click dismisses any toast early.
 
 from __future__ import annotations
 
-from PyQt5.QtCore import QEvent, QObject, Qt, QTimer
-from PyQt5.QtWidgets import QFrame, QHBoxLayout, QLabel
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel
 
 # kind -> (text colour, background, seconds on screen)
 KINDS = {

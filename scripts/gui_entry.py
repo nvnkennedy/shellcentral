@@ -18,7 +18,7 @@ def _fatal(message: str):
             fh.write(message + "\n")
     except Exception:
         pass
-    # native Windows popup — works even if PyQt5/Qt failed to load
+    # native Windows popup — works even if PySide6/Qt failed to load
     try:
         import ctypes
         ctypes.windll.user32.MessageBoxW(

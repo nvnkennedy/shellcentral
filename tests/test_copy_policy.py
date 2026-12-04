@@ -1,5 +1,5 @@
 """A copy on the remote host is written by the upload policy, but never in a
-way that could empty its own source (no PyQt5 needed: runs on every CI job)."""
+way that could empty its own source (no Qt needed: runs on every CI job)."""
 
 from __future__ import annotations
 

@@ -10,12 +10,12 @@ import time
 
 import pytest
 
-pytest.importorskip("PyQt5")
+pytest.importorskip("PySide6")
 
-from PyQt5.QtCore import QEvent, QPoint, Qt  # noqa: E402
-from PyQt5.QtGui import QKeyEvent, QKeySequence  # noqa: E402
-from PyQt5.QtTest import QTest  # noqa: E402
-from PyQt5.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
+from PySide6.QtCore import QEvent, QPoint, Qt  # noqa: E402
+from PySide6.QtGui import QKeyEvent, QKeySequence  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
 
 
 def wait_until(predicate, timeout=15.0):
@@ -80,7 +80,7 @@ def handle_shown(win):
 
 
 def test_the_sessions_list_cannot_be_closed_or_floated_away(window):
-    from PyQt5.QtWidgets import QDockWidget
+    from PySide6.QtWidgets import QDockWidget
     dock = window._sidebar_dock
     assert dock.features() == QDockWidget.NoDockWidgetFeatures
     assert dock.titleBarWidget() is not None          # no ✕ / float buttons
@@ -110,8 +110,10 @@ def test_the_arrow_hides_the_list_and_the_edge_bar_brings_it_back(window):
 
 def test_hidden_any_way_the_list_comes_back(window):
     dock = window._sidebar_dock
-    # the docks' own menu (a right-click on the ribbon) used to hide it for good
-    dock.toggleViewAction().trigger()
+    # the docks' own menu (a right-click on the ribbon) used to hide it for good;
+    # that action is out of the menu now (and in Qt 6 an action that is not
+    # visible cannot be triggered at all), so hide it some other way
+    dock.setVisible(False)
     assert dock.isHidden() and handle_shown(window)
     window._sidebar_act.trigger()                      # View → Sessions list
     assert dock.isVisible() and not handle_shown(window)
@@ -185,9 +187,9 @@ def test_the_ribbon_has_no_box_between_its_buttons(window):
     # drawn on its own over nothing: it must leave the ribbon showing through
     # (offscreen the buttons can overflow the ribbon and hide the stretch, so
     # sampling the ribbon itself would depend on the fonts there are)
-    from PyQt5.QtCore import QPoint
-    from PyQt5.QtGui import QImage, QRegion
-    from PyQt5.QtWidgets import QToolBar
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QImage, QRegion
+    from PySide6.QtWidgets import QToolBar
     from turbossh.gui import theme
     spacer = window.findChild(QWidget, "ribbonSpacer")
     assert isinstance(spacer.parentWidget(), QToolBar)
@@ -437,7 +439,7 @@ def test_the_lists_claim_ctrl_c_and_ctrl_v_over_a_hosts_shortcut(browser):
     """No QShortcut of ours on Copy / Paste: a window-wide one of an embedding
     application would make the key ambiguous, and Qt fires neither. The list
     claims the key while it has the keyboard instead."""
-    from PyQt5.QtWidgets import QShortcut
+    from PySide6.QtGui import QShortcut
     host = []
     QShortcut(QKeySequence(QKeySequence.Copy), browser, activated=lambda: host.append(1),
               context=Qt.WindowShortcut)
@@ -708,8 +710,8 @@ def test_windows_names_with_a_colon_are_refused(browser, monkeypatch):
 
 
 def test_the_white_delete_glyph_shows_on_a_light_button(qapp):
-    from PyQt5.QtCore import QSize
-    from PyQt5.QtGui import QColor, QImage, QPainter
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QColor, QImage, QPainter
     from turbossh.gui import glyphs
     image = QImage(QSize(32, 32), QImage.Format_ARGB32)
     image.fill(QColor("#f0f0f0"))
@@ -819,7 +821,7 @@ def test_only_folders_made_for_opened_files_are_tidied(monkeypatch, tmp_path):
 # 2.6.0: the Files tab as TurboADB's, also embedded in a host's own look
 # --------------------------------------------------------------------------- #
 def _solid(color, side=16):
-    from PyQt5.QtGui import QColor, QImage
+    from PySide6.QtGui import QColor, QImage
     image = QImage(side, side, QImage.Format_ARGB32_Premultiplied)
     image.fill(QColor(color))
     return image
@@ -874,7 +876,7 @@ def test_remote_rows_get_the_systems_icon_by_type(qapp, ssh, ssh_server, tmp_pat
 
 
 def test_a_row_waits_with_its_glyph_and_takes_the_icon_when_it_comes(qapp):
-    from PyQt5.QtGui import QIcon
+    from PySide6.QtGui import QIcon
     from turbossh.gui import file_icons
 
     class Shell:
@@ -896,7 +898,7 @@ def test_a_row_waits_with_its_glyph_and_takes_the_icon_when_it_comes(qapp):
     glyph = QIcon()
     icon, ready = icons.row_icon_ready("a.log", False, False, False, glyph)
     assert icon is glyph and not ready
-    from PyQt5.QtGui import QPixmap
+    from PySide6.QtGui import QPixmap
     shell.icons[".log"] = QIcon(QPixmap.fromImage(_solid("#123456")))
     icon, ready = icons.row_icon_ready("a.log", False, False, False, glyph)
     assert ready and icon is shell.icons[".log"]
@@ -936,7 +938,7 @@ def test_the_files_tab_buttons_are_flat_in_any_look(browser):
     """Embedded in a host's own look (theme="inherit", no stylesheet of ours)
     the Files tab's buttons were the host's plain boxed ones: they are flat
     buttons, as TurboADB's, so no style draws a box round them."""
-    from PyQt5.QtWidgets import QPushButton
+    from PySide6.QtWidgets import QPushButton
     found = [b for b in browser.findChildren(QPushButton)
              if b.objectName() in ("paneOp", "quickLink")]
     ghost = [b for b in found if b.property("role") != "danger"]
@@ -955,7 +957,7 @@ def test_turbosshs_own_windows_use_segoe_ui_not_tahoma(qapp, monkeypatch):
 
 
 def test_a_themed_window_takes_the_ui_font_and_inherit_gives_it_back(qapp, monkeypatch):
-    from PyQt5.QtGui import QFont
+    from PySide6.QtGui import QFont
     from turbossh.gui import theme
     from turbossh.gui.main_window import INHERIT_THEME, MainWindow, WindowOptions
     monkeypatch.setattr(theme, "ui_font", lambda: QFont("Segoe UI", 9))

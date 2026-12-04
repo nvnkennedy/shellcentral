@@ -28,7 +28,7 @@ DEFAULTS = {
     # crisp modern monospace (ships with Win10/11); falls back to Consolas/Courier
     "term_font": "Cascadia Mono",
     "compact_ribbon": False,    # icons-only ribbon (no text) when True
-    # MobaXterm-style keyword colouring in the terminal: tints plain words like
+    # Keyword colouring in the terminal: tints plain words like
     # error/warning/success. Never overrides the server's own ANSI colours.
     "highlight_keywords": True,
     # in-widget scrollback (lines kept in memory for wheel-scrolling). pyte costs

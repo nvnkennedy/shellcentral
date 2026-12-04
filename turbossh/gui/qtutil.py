@@ -17,9 +17,10 @@ from __future__ import annotations
 
 import threading
 import time
+import warnings
 
-from PyQt5.QtCore import QThread, pyqtSignal
-from PyQt5.QtWidgets import QMainWindow
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtWidgets import QMainWindow
 
 
 class SignalGate:
@@ -78,7 +79,11 @@ def park_thread(thread, orphan: dict | None = None) -> None:
         signal = getattr(thread, name, None)
         if signal is not None:
             try:
-                signal.disconnect()
+                # nothing connected: PySide6 says so with a RuntimeWarning
+                # (PyQt5 raised), which is no news here
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", RuntimeWarning)
+                    signal.disconnect()
             except Exception:
                 pass
     try:
@@ -101,8 +106,8 @@ def park_thread(thread, orphan: dict | None = None) -> None:
 
 class FunctionThread(QThread):
     """Run one callable off the GUI thread; ``done(result)`` or ``fail(text)``."""
-    done = pyqtSignal(object)
-    fail = pyqtSignal(str)
+    done = Signal(object)
+    fail = Signal(str)
 
     def __init__(self, fn, parent=None):
         super().__init__(parent)

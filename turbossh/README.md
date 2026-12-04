@@ -7,8 +7,8 @@
 SSH, serial, and SFTP for people who work on embedded and automotive boxes all
 day. One toolkit, three ways to drive it: a **Python library** for your test
 framework, a **command-line tool** for scripts, and a **desktop GUI** with a
-real VT100 terminal. The GUI ships as a self-contained Windows `.exe` with PyQt5
-baked in, so you don't have to fight a PyQt install to use it.
+real VT100 terminal. The GUI ships as a self-contained Windows `.exe` with Qt
+(PySide6) baked in, so you don't have to fight a Qt install to use it.
 
 It came out of a specific headache: getting a shell on a QNX target that's only
 reachable through a Windows RDP jump box, reading a debug board hanging off a
@@ -49,8 +49,8 @@ pip install turbossh
 ```
 
 That gives you the `turbossh` library, the `turbossh` CLI, and `turbossh-gui`.
-On Windows the GUI runs from a bundled executable, so PyQt5 doesn't need to
-install. To run the GUI from source on a platform with PyQt5 wheels instead:
+On Windows the GUI runs from a bundled executable, so PySide6 doesn't need to
+install. To run the GUI from source on a platform with PySide6 wheels instead:
 
 ```bash
 pip install "turbossh[gui]"
@@ -725,8 +725,9 @@ package and the bundled exe; [examples/embed_host_tk.py](examples/embed_host_tk.
 and [examples/embed_host_winforms.cs](examples/embed_host_winforms.cs) are complete
 host applications.
 
-**PyQt5 applications** can also take the whole GUI as a plain `QWidget`, in
-their own process:
+**PySide6 applications** can also take the whole GUI as a plain `QWidget`, in
+their own process (a PyQt5 or PyQt6 application embeds the TurboSSH process
+above instead: two Qt bindings cannot share one process):
 
 ```python
 from turbossh.gui import TurboSSHWidget

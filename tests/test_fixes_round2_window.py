@@ -16,7 +16,7 @@ import pytest
 
 
 def wait_until(predicate, timeout=20.0):
-    from PyQt5.QtTest import QTest
+    from PySide6.QtTest import QTest
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if predicate():
@@ -26,7 +26,7 @@ def wait_until(predicate, timeout=20.0):
 
 
 def pause(ms):
-    from PyQt5.QtTest import QTest
+    from PySide6.QtTest import QTest
     QTest.qWait(ms)
 
 
@@ -144,7 +144,7 @@ def bridge(qapp, monkeypatch):
 @pytest.fixture()
 def ending(monkeypatch):
     """The end of the process, recorded instead of done: (waits, quits)."""
-    from PyQt5.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication
     from turbossh.gui import qtutil
     waits, quits = [], []
     monkeypatch.setattr(qtutil, "wait_for_teardowns", lambda t=6.0: waits.append(t) or True)
@@ -187,7 +187,7 @@ def test_a_save_keeps_this_windows_theme_and_camera(settings_file):
 
 def test_settings_ok_does_not_close_camera_tabs_another_process_turned_off(
         settings_file, window, monkeypatch):
-    from PyQt5.QtWidgets import QDialog
+    from PySide6.QtWidgets import QDialog
     from turbossh.gui.settings_dialog import SettingsDialog
     s = settings_file
     window.set_camera_enabled(True)
@@ -197,7 +197,7 @@ def test_settings_ok_does_not_close_camera_tabs_another_process_turned_off(
     _another_process_saves(s, camera_enabled=False)
     s.save({"local_browser_dir": os.path.dirname(s._FILE)})   # an unrelated save
     assert window.camera_enabled()
-    monkeypatch.setattr(SettingsDialog, "exec_", lambda self: QDialog.Accepted)
+    monkeypatch.setattr(SettingsDialog, "exec", lambda self: QDialog.Accepted)
     window.show_settings()                           # OK, nothing changed
     assert closed == [] and window.camera_enabled()
 
@@ -476,7 +476,7 @@ def test_a_sessions_file_locked_at_start_up_is_read_once_it_can_be(qapp, monkeyp
     sidebar and Home for the whole run, and told the user to restore a copy that
     was never made."""
     pytest.importorskip("pyte")
-    from PyQt5.QtWidgets import QMessageBox
+    from PySide6.QtWidgets import QMessageBox
     from turbossh._jsonstore import ReadProblem
     from turbossh.gui import sessions, settings
     from turbossh.gui.main_window import MainWindow

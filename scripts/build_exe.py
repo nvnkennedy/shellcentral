@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """
-Build the turbossh PyQt5 app into a standalone Windows executable with the
+Build the turbossh Qt (PySide6) app into a standalone Windows executable with the
 bundled automotive-SSH icon, using PyInstaller.
 
     pip install "turbossh[gui]" pyinstaller

@@ -17,15 +17,17 @@ import stat
 import weakref
 from collections import namedtuple
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QFont, QKeySequence
-from PyQt5.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox,
-                             QPlainTextEdit, QPushButton, QShortcut, QVBoxLayout)
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont, QKeySequence
+from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox,
+                               QPlainTextEdit, QPushButton, QVBoxLayout)
+from PySide6.QtGui import QShortcut
 
 from .. import _transfer
 from .qtutil import close_jobs, run_job
 from .sftp_browser import (_attr_type, _part_name, kind_problem, local_name,
-                           resolve_remote_link, sip)
+                           resolve_remote_link)
+import shiboken6
 
 MAX_EDIT_BYTES = 2 * 1024 * 1024     # larger files: download them instead
 
@@ -243,7 +245,7 @@ def _lossy(text) -> str:
 def unsaved_editors() -> list:
     """Editor windows with changes not saved anywhere — for whoever is about to
     quit the application (an offline editor outlives its session tab)."""
-    return [d for d in list(_OPEN) if not sip.isdeleted(d) and d.has_unsaved_changes()]
+    return [d for d in list(_OPEN) if shiboken6.isValid(d) and d.has_unsaved_changes()]
 
 
 class RemoteEditDialog(QDialog):

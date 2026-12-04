@@ -71,9 +71,9 @@ def test_the_cursor_shows_again_after_a_redraw_hid_it(qapp):
 
 # ====================================================================== blink
 def test_the_cursor_blinks_while_focused_and_is_solid_while_typing(qapp, monkeypatch):
-    from PyQt5.QtCore import Qt
-    from PyQt5.QtTest import QTest
-    from PyQt5.QtWidgets import QApplication
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
     term = _term(qapp)
     try:
         monkeypatch.setattr(QApplication, "cursorFlashTime", staticmethod(lambda: 1000))
@@ -156,7 +156,7 @@ def test_one_run_is_drawn_at_once_only_when_every_character_is_as_wide(qapp, mon
 
 def test_a_terminal_with_a_proportional_font_setting_keeps_text_on_the_grid(qapp):
     """With a real proportional font of this machine, if there is one."""
-    from PyQt5.QtGui import QFont, QFontDatabase, QFontMetrics
+    from PySide6.QtGui import QFont, QFontDatabase, QFontMetrics
     from turbossh.gui import settings
     from turbossh.gui import vt100
     proportional = None
@@ -205,8 +205,8 @@ def test_the_font_picker_offers_monospaced_fonts_and_keeps_an_untouched_setting(
     """OK in Settings saved whatever the picker showed: for a font not installed
     here that was some other font (the first in the list), often a proportional
     one. The setting changes only when another font is picked."""
-    from PyQt5.QtGui import QFont
-    from PyQt5.QtWidgets import QFontComboBox
+    from PySide6.QtGui import QFont
+    from PySide6.QtWidgets import QFontComboBox
     from turbossh.gui import settings
     from turbossh.gui.settings_dialog import SettingsDialog
     old = settings.get("term_font")
@@ -378,8 +378,8 @@ def test_the_local_terminal_tab_runs_the_shell_in_a_console(qapp, console_ctrl_c
     """The tab end to end: Tab completes, Ctrl+C (the key) stops a running
     command, the cursor is where the shell put it, exit is noticed."""
     _console_or_skip()
-    from PyQt5.QtCore import Qt
-    from PyQt5.QtTest import QTest
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
     from turbossh.gui import qtutil
     from turbossh.gui.local_terminal import LocalTerminalWidget
 
@@ -520,7 +520,7 @@ def test_a_hint_showing_when_the_tab_closes_does_not_end_the_app(qapp, monkeypat
     closed tab, and an error in a slot aborts a PyQt application. The timer is
     the tab's own now; the hint also leaves a status that changed alone."""
     pytest.importorskip("pyte")
-    from PyQt5.QtTest import QTest
+    from PySide6.QtTest import QTest
     from turbossh.gui import local_terminal, qtutil
     monkeypatch.setattr(local_terminal.LocalTerminalWidget, "_HINT_MS", 200)
 
@@ -622,7 +622,7 @@ def _console_tab(monkeypatch, label):
 ])
 def test_clear_in_a_console_tab(qapp, monkeypatch, label, screen, expect):
     pytest.importorskip("pyte")
-    from PyQt5.QtTest import QTest
+    from PySide6.QtTest import QTest
     from turbossh.gui import qtutil
     widget, shell = _console_tab(monkeypatch, label)
     try:
@@ -656,12 +656,12 @@ def test_close_session_tears_down_when_the_tab_is_already_deleted(qapp, monkeypa
     copes with that): stopping the hint timer raised on the deleted Qt object
     first, and the shell and its reader thread were left running."""
     pytest.importorskip("pyte")
-    from PyQt5 import sip
+    import shiboken6
     from turbossh.gui import qtutil
     widget, shell = _console_tab(monkeypatch, "PowerShell")
     widget._hint("a hint")
     reader = widget.reader
-    sip.delete(widget)
+    shiboken6.delete(widget)
     widget.close_session()
     assert widget.shell is None and widget.reader is None
     assert qtutil.wait_for_teardowns(5) and shell.closed
@@ -710,7 +710,7 @@ def test_clear_and_restart_keep_the_console_in_step(qapp, label, console_ctrl_c,
     `Read-Host`). Restart kept nothing of the previous screen (the new console
     wipes it)."""
     _console_or_skip()
-    from PyQt5.QtTest import QTest
+    from PySide6.QtTest import QTest
     from turbossh.gui import qtutil
     from turbossh.gui.local_terminal import LocalTerminalWidget
 

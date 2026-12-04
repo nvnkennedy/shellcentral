@@ -18,17 +18,14 @@ from __future__ import annotations
 
 import weakref
 
-from PyQt5.QtCore import QEvent, QObject, QPointF, QRectF, Qt
-from PyQt5.QtGui import QColor, QPainter, QPalette, QPen
-from PyQt5.QtWidgets import (QApplication, QCheckBox, QProxyStyle, QRadioButton,
-                             QStyle, QStyleFactory)
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QPainter, QPalette, QPen, QPolygonF
+from PySide6.QtWidgets import (QApplication, QCheckBox, QProxyStyle, QRadioButton,
+                               QStyle, QStyleFactory)
 
 from . import theme
 
-try:
-    from PyQt5 import sip
-except ImportError:                      # PyQt5 < 5.11 ships it on its own
-    import sip
+import shiboken6
 
 _MARK = "turbossh_indicator"   # property set on a widget given the style
 _STYLES = {}                   # base style key -> IndicatorStyle (owned by the app)
@@ -158,10 +155,18 @@ def paint_indicator(painter, option, radio: bool, widget=None) -> None:
         if partial:
             painter.drawLine(QPointF(x + s * 0.25, y + s * 0.5), QPointF(x + s * 0.75, y + s * 0.5))
         elif on:
-            painter.drawPolyline(QPointF(x + s * 0.2, y + s * 0.52),
-                                 QPointF(x + s * 0.42, y + s * 0.74),
-                                 QPointF(x + s * 0.8, y + s * 0.28))
+            # one QPolygonF: loose QPointF arguments are the C++ (pointer,
+            # count) overload in PySide6, and Qt aborts the process
+            painter.drawPolyline(QPolygonF([QPointF(x + s * 0.2, y + s * 0.52),
+                                            QPointF(x + s * 0.42, y + s * 0.74),
+                                            QPointF(x + s * 0.8, y + s * 0.28)]))
     painter.restore()
+
+
+def _marked_children(window):
+    """The radio buttons and check boxes inside *window*. (One findChildren
+    per class: PySide6 takes one class, not a tuple of them.)"""
+    return window.findChildren(QRadioButton) + window.findChildren(QCheckBox)
 
 
 class IndicatorStyle(QProxyStyle):
@@ -197,7 +202,7 @@ def _base_key() -> str:
 
 def _style(key) -> IndicatorStyle:
     style = _STYLES.get(key)
-    if style is None or sip.isdeleted(style):            # (a new application)
+    if style is None or not shiboken6.isValid(style):            # (a new application)
         style = IndicatorStyle(QStyleFactory.create(key))     # it owns its base
         style.setParent(QApplication.instance())              # the app owns it
         _STYLES[key] = style
@@ -235,7 +240,7 @@ def _give(widget, again=False) -> None:
 
 
 def _restyle(window) -> None:
-    for widget in window.findChildren((QRadioButton, QCheckBox)):
+    for widget in _marked_children(window):
         if widget.property(_MARK) or not widget.testAttribute(Qt.WA_SetStyle):
             _give(widget, again=True)
 
@@ -265,7 +270,7 @@ def _forget(key) -> None:
     _WINDOWS.pop(key, None)
     if not _WINDOWS and _installed:
         app = QApplication.instance()
-        if app is not None and _filter is not None and not sip.isdeleted(_filter):
+        if app is not None and _filter is not None and shiboken6.isValid(_filter):
             app.removeEventFilter(_filter)
         _installed = False
 
@@ -286,7 +291,7 @@ def follow(window) -> None:
     app = QApplication.instance()
     if app is None:
         return
-    if _filter is None or sip.isdeleted(_filter):        # (or a new application)
+    if _filter is None or not shiboken6.isValid(_filter):        # (or a new application)
         _filter, _installed = _Polisher(app), False
     if not _installed:
         app.installEventFilter(_filter)
@@ -312,7 +317,7 @@ def leave(window) -> None:
     if id(window) not in _WINDOWS:
         return
     _forget(id(window))
-    for widget in window.findChildren((QRadioButton, QCheckBox)):
+    for widget in _marked_children(window):
         if widget.property(_MARK):
             widget.setProperty(_MARK, None)
             widget.setStyle(None)

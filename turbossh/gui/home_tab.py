@@ -1,14 +1,14 @@
-"""Welcome / Home tab — a landing screen (MobaXterm-style) with quick actions and
+"""Welcome / Home tab — a landing screen with quick actions and
 one-click access to saved sessions. Shown at startup; reopen from File → Home."""
 
 from __future__ import annotations
 
 import os
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QPixmap
-from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
-                             QPushButton, QListWidget, QListWidgetItem, QScrollArea)
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
+                               QPushButton, QListWidget, QListWidgetItem, QScrollArea)
 
 from . import theme
 

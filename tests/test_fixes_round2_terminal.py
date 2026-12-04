@@ -17,7 +17,7 @@ from turbossh.gui.localshell import LocalShell
 
 
 def wait_until(predicate, timeout=20.0):
-    from PyQt5.QtTest import QTest
+    from PySide6.QtTest import QTest
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if predicate():
@@ -187,7 +187,7 @@ def test_ctrl_c_on_a_full_pty_signals_at_once_and_the_byte_follows(pty_tab):
 
 # ====================================================================== writer
 def _writer(write_fn, **kwargs):
-    pytest.importorskip("PyQt5")
+    pytest.importorskip("PySide6")
     from turbossh.gui.terminal import Writer
     errors = []
     return Writer(write_fn, on_error=errors.append, **kwargs), errors
@@ -285,7 +285,7 @@ def test_a_save_result_is_not_wiped_by_the_live_status(qapp, tmp_path, monkeypat
     """While live, "● live — N lines" was re-set every 50 ms tick, new lines or
     not: "saved N lines to …" flashed for < 50 ms, and a failed save went
     unreported."""
-    from PyQt5.QtTest import QTest
+    from PySide6.QtTest import QTest
     from turbossh.gui import logs_tab
     monkeypatch.setattr(logs_tab, "_NOTE_SECONDS", 1.0, raising=False)
     tab = logs_tab.LogsTab()

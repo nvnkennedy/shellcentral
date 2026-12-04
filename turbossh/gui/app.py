@@ -10,8 +10,8 @@ import threading
 import traceback
 import webbrowser
 
-from PyQt5.QtCore import QObject, Qt, QTimer, pyqtSignal
-from PyQt5.QtWidgets import QApplication, QMessageBox
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from .. import paths
 from .main_window import MainWindow
@@ -49,7 +49,7 @@ class _ErrorRelay(QObject):
     box per error — opened from whatever thread raised — stacked dialogs without
     end; this reuses a single box and counts.
     """
-    error = pyqtSignal(str, str)         # one-line summary, full traceback
+    error = Signal(str, str)         # one-line summary, full traceback
 
     def __init__(self):
         super().__init__()
@@ -208,6 +208,7 @@ def main(argv=None):
     # apply the saved theme + its matching app/taskbar icon (dark = original
     # artwork, light = generated light-tile variant)
     from . import theme, settings as settings_mod
+    theme.apply_app_style(app)
     _font = theme.ui_font()              # Segoe UI, as TurboADB (not Tahoma)
     if _font is not None:
         app.setFont(_font)
@@ -236,7 +237,7 @@ def main(argv=None):
 
     # Update check is on-demand via the ribbon "Check updates" button — not on
     # startup, so the app opens instantly.
-    return app.exec_()
+    return app.exec()
 
 
 if __name__ == "__main__":

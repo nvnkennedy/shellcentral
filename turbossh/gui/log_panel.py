@@ -6,10 +6,10 @@ from __future__ import annotations
 import time
 import webbrowser
 
-from PyQt5.QtCore import QTimer, pyqtSignal
-from PyQt5.QtGui import QFont, QTextCursor, QTextCharFormat, QColor
-from PyQt5.QtWidgets import (QGroupBox, QVBoxLayout, QHBoxLayout, QPushButton,
-                             QPlainTextEdit, QFileDialog, QComboBox, QLabel)
+from PySide6.QtCore import QTimer, Signal
+from PySide6.QtGui import QFont, QTextCursor, QTextCharFormat, QColor
+from PySide6.QtWidgets import (QGroupBox, QVBoxLayout, QHBoxLayout, QPushButton,
+                               QPlainTextEdit, QFileDialog, QComboBox, QLabel)
 
 from . import theme
 
@@ -25,7 +25,7 @@ _RECOLOR_MS = 150               # theme changes this close together re-draw once
 
 
 class LogPanel(QGroupBox):
-    appended = pyqtSignal(str)          # every line, for an embedding application
+    appended = Signal(str)          # every line, for an embedding application
 
     def __init__(self, parent=None):
         super().__init__("Log", parent)

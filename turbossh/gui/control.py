@@ -33,9 +33,9 @@ import sys
 import threading
 import traceback
 
-from PyQt5.QtCore import QEvent, QObject, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QWindow
-from PyQt5.QtWidgets import QApplication, QWidget
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QWindow
+from PySide6.QtWidgets import QApplication, QWidget
 
 from .. import __version__
 from . import embed as embed_mod
@@ -294,7 +294,7 @@ class NativeParent(QObject):
     it filling that window (or where the host puts it), and gets it the keyboard
     when it is clicked."""
 
-    gone = pyqtSignal()              # the host's window no longer exists
+    gone = Signal()              # the host's window no longer exists
 
     def __init__(self, widget: QWidget, handle: int):
         super().__init__(widget)
@@ -427,7 +427,7 @@ def end_process(widget: TurboSSHWidget, wait: float = _QUIT_WAIT) -> None:
         pass
     widget.shutdown(wait=wait)
     embed_mod._quit_wait_done()
-    QApplication.instance().quit()
+    QApplication.quit()
 
 
 class _Opening:
@@ -451,8 +451,8 @@ class _Queued:
 class ControlBridge(QObject):
     """Serves one host over a pair of byte streams (one JSON object per line)."""
 
-    _line = pyqtSignal(bytes)        # from the reader thread
-    host_gone = pyqtSignal()         # the host closed its end (or went away)
+    _line = Signal(bytes)        # from the reader thread
+    host_gone = Signal()         # the host closed its end (or went away)
 
     def __init__(self, widget: TurboSSHWidget, out, native: NativeParent = None):
         super().__init__()
@@ -971,10 +971,12 @@ def run_hosted(args) -> int:
         proto_in, proto_out = claim_stdio()
     qt_args = match_dpi_awareness(args.embed, args.qt_args) if args.embed else args.qt_args
     app = QApplication.instance() or QApplication([sys.argv[0]] + list(qt_args))
+    from . import theme
+    theme.apply_app_style(app)           # this process is TurboSSH's own
     widget, bridge = build_hosted(args, app, proto_out)
     if bridge is not None:
         bridge.start(proto_in)
-    code = app.exec_()
+    code = app.exec()
     if bridge is not None:
         bridge.flush()
     return code

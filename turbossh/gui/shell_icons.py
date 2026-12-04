@@ -24,8 +24,8 @@ import time
 from types import SimpleNamespace
 from typing import List, Optional
 
-from PyQt5.QtCore import QCoreApplication, QObject, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QIcon, QImage, QPixmap
+from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QIcon, QImage, QPixmap
 
 # File types whose icon is the file's own (a program, a shortcut, an icon
 # file, ...): looked up by path.  Every other file is looked up by its type,
@@ -217,8 +217,8 @@ class ShellIcons(QObject):
     shell has none), else None: the caller shows its glyph, and asks again
     after :attr:`changed`.  Only the window's thread calls them."""
 
-    changed = pyqtSignal()  # icons came in: rows still waiting can ask again
-    _arrived = pyqtSignal()
+    changed = Signal()  # icons came in: rows still waiting can ask again
+    _arrived = Signal()
 
     def __init__(self, parent=None, *, lookup=None):
         super().__init__(parent)

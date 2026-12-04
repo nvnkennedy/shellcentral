@@ -32,7 +32,7 @@ The suite needs no network, no SSH server, no serial port and no display:
   password / key auth with a log of every attempt, jump-host forwarding. The
   `ssh_server`, `make_config` and `ssh` fixtures in `tests/conftest.py` use it.
 - GUI tests run on Qt's `offscreen` platform (set by `conftest.py`) and skip
-  themselves when PyQt5 is not installed.
+  themselves when PySide6 is not installed.
 - `conftest.py` points `TURBOSSH_HOME`, `HOME` and `USERPROFILE` at a temp folder
   and routes `keyring` to an in-memory backend, so a test can never touch your
   real `~/.turbossh` or credential vault.

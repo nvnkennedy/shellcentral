@@ -56,12 +56,12 @@ def test_cancelling_a_long_queue_is_not_quadratic():
 
 
 # ------------------------------------------------------------ Qt from here on
-pytest.importorskip("PyQt5")
+pytest.importorskip("PySide6")
 
-from PyQt5.QtCore import QFile, QMimeData, QPoint, QPointF, Qt  # noqa: E402
-from PyQt5.QtGui import QDragEnterEvent, QDropEvent  # noqa: E402
-from PyQt5.QtTest import QTest  # noqa: E402
-from PyQt5.QtWidgets import QHeaderView, QMessageBox  # noqa: E402
+from PySide6.QtCore import QFile, QMimeData, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QDragEnterEvent, QDropEvent  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QHeaderView, QMessageBox  # noqa: E402
 
 from turbossh.gui import ffmpeg_tools, qtutil  # noqa: E402
 from turbossh.gui import sftp_browser as sb  # noqa: E402
@@ -296,7 +296,7 @@ def test_closing_the_browser_keeps_a_modified_editor_open_offline(remote, ssh_se
     changed.edit.document().setModified(True)
     remote.close_browser()
     QTest.qWait(50)
-    assert sb.sip.isdeleted(untouched) or not untouched.isVisible()
+    assert not sb.shiboken6.isValid(untouched) or not untouched.isVisible()
     assert changed.isVisible() and changed.offline and changed.has_unsaved_changes()
     assert not changed.save_btn.isEnabled() and changed.copy_btn.isEnabled()
     assert "NOT saved" in changed.status.text()
@@ -315,7 +315,7 @@ def test_closing_the_browser_keeps_a_modified_editor_open_offline(remote, ssh_se
 def test_a_closed_editor_deletes_itself(remote):
     dialog = open_editor(remote, "alpha.txt")
     dialog.close()
-    assert wait_until(lambda: sb.sip.isdeleted(dialog))
+    assert wait_until(lambda: not sb.shiboken6.isValid(dialog))
     assert remote._live_editors() == []
 
 

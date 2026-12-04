@@ -14,11 +14,11 @@ import time
 import threading
 import subprocess
 
-from PyQt5.QtCore import Qt, QThread, pyqtSignal, QTimer
-from PyQt5.QtGui import QImage, QPixmap, QTransform
-from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-                             QComboBox, QLineEdit, QFileDialog, QMessageBox,
-                             QSizePolicy, QProgressDialog)
+from PySide6.QtCore import Qt, QThread, Signal, QTimer
+from PySide6.QtGui import QImage, QPixmap, QTransform
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+                               QComboBox, QLineEdit, QFileDialog, QMessageBox,
+                               QSizePolicy, QProgressDialog)
 
 from ..core import SSHHandler
 from ..config import SSHConfig
@@ -227,9 +227,9 @@ class _FrameReader(threading.Thread):
 
 class _LocalPrep(QThread):
     """``cancel`` stops the one-time ffmpeg download (CameraPanel._drop_prep)."""
-    progress = pyqtSignal(str)
-    done = pyqtSignal(str, list)        # ffmpeg path, cameras
-    fail = pyqtSignal(str)
+    progress = Signal(str)
+    done = Signal(str, list)        # ffmpeg path, cameras
+    fail = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -246,9 +246,9 @@ class _LocalPrep(QThread):
 class _RemotePrep(QThread):
     """``cancel`` stops the ffmpeg download and the upload to the remote: a scan
     the user walked away from used to move ~160 MB to the end regardless."""
-    progress = pyqtSignal(str)
-    done = pyqtSignal(object, str, list, str)   # handler, remote ffmpeg, cameras, diag
-    fail = pyqtSignal(str)
+    progress = Signal(str)
+    done = Signal(object, str, list, str)   # handler, remote ffmpeg, cameras, diag
+    fail = Signal(str)
 
     def __init__(self, cfg):
         super().__init__()
@@ -293,7 +293,7 @@ class _RemoteProbe(QThread):
     (device in use / privacy block / can't open in this session) is visible
     instead of a blind 'force open?'. Bounded to ~10s and closes the channel
     (killing ffmpeg) so a hung dshow open can't wedge anything."""
-    done = pyqtSignal(str)
+    done = Signal(str)
 
     def __init__(self, handler, ffmpeg, camera):
         super().__init__()
@@ -347,8 +347,8 @@ class _RemoteProbe(QThread):
 class _RemoteStart(QThread):
     """Open the remote webcam channel off the UI thread — it now clears any stale
     ffmpeg and waits for the binary-clean tunnel to connect, which takes a moment."""
-    ok = pyqtSignal(object)         # data channel
-    fail = pyqtSignal(str)
+    ok = Signal(object)         # data channel
+    fail = Signal(str)
 
     def __init__(self, handler, camera, ffmpeg, width, height, fps, force):
         super().__init__()
@@ -367,8 +367,8 @@ class _RemoteStart(QThread):
 
 class CameraPanel(QWidget):
     session_kind = "camera"
-    log = pyqtSignal(str)
-    _rec_done = pyqtSignal(str, bool, str)      # path, saved?, ffmpeg's last words
+    log = Signal(str)
+    _rec_done = Signal(str, bool, str)      # path, saved?, ffmpeg's last words
 
     def __init__(self, store=None, parent=None):
         super().__init__(parent)
@@ -987,21 +987,21 @@ class CameraPanel(QWidget):
         return img.transformed(QTransform().rotate(deg)) if deg else img
 
     def _view_menu(self, pos):
-        from PyQt5.QtWidgets import QMenu
+        from PySide6.QtWidgets import QMenu
         from . import theme as _t
         m = QMenu(self)
         a_copy = m.addAction(_t.emoji_icon("📋"), "Copy image to clipboard")
         a_snap = m.addAction(_t.emoji_icon("📷"), "Save snapshot…")
         has = self.reader is not None and self.reader.latest_image() is not None
         a_copy.setEnabled(has); a_snap.setEnabled(has)
-        chosen = m.exec_(self.view.mapToGlobal(pos))
+        chosen = m.exec(self.view.mapToGlobal(pos))
         if chosen == a_copy:
             self._copy_frame()
         elif chosen == a_snap:
             self._snapshot()
 
     def _copy_frame(self):
-        from PyQt5.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication
         img = self._current_frame_image()
         if img is None:
             self._set_status("No frame to copy yet.", "warn"); return

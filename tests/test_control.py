@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def wait_until(predicate, timeout=20.0):
-    from PyQt5.QtTest import QTest
+    from PySide6.QtTest import QTest
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if predicate():
@@ -74,7 +74,7 @@ def test_gui_help_prints_on_any_console():
 
 def test_the_client_imports_without_qt():
     import subprocess
-    code = ("import sys, turbossh.embed_client as c; assert 'PyQt5' not in sys.modules;"
+    code = ("import sys, turbossh.embed_client as c; assert 'PySide6' not in sys.modules;"
             " print(c.PROTOCOL)")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True,
                          text=True, timeout=60)
@@ -259,7 +259,7 @@ def test_window_commands_happen_after_the_answer(bridge):
 
 
 def test_confirm_close_is_answered_when_the_user_has(bridge, monkeypatch):
-    from PyQt5.QtWidgets import QMessageBox
+    from PySide6.QtWidgets import QMessageBox
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.No)
     rid = bridge.request("confirm_close")
     assert bridge.out.reply(rid) is None
@@ -283,7 +283,7 @@ def test_a_host_that_stopped_listening_ends_it(bridge):
 
 
 def test_shutdown_answers_then_closes_and_quits(bridge, monkeypatch, ssh_server):
-    from PyQt5.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication
     quits = []
     monkeypatch.setattr(QApplication, "quit", lambda *a: quits.append(True))
     rid = bridge.request("connect_ssh", host="127.0.0.1", port=ssh_server.port,
@@ -292,13 +292,16 @@ def test_shutdown_answers_then_closes_and_quits(bridge, monkeypatch, ssh_server)
     rid = bridge.request("shutdown", wait=5)
     assert bridge.out.reply(rid)["ok"]
     assert wait_until(lambda: quits == [True])
-    assert bridge.widget.is_shut_down and bridge.out.events("session_closed")
+    assert bridge.widget.is_shut_down
+    # the writer delivers on a thread of its own: the event may still be on
+    # its way when quit is asked for
+    assert wait_until(lambda: bridge.out.events("session_closed"))
 
 
 # ------------------------------------------------------------------ the reference
 def test_every_command_event_and_client_method_is_in_the_reference():
     """EMBEDDING.md is the contract for hosts in other languages: it cannot drift.
-    Read from the source, not imported: this check also runs where PyQt5 is not
+    Read from the source, not imported: this check also runs where PySide6 is not
     installed (the library and Python 3.8 CI jobs)."""
     import re
     from turbossh.embed_client import TurboSSHProcess
@@ -331,7 +334,7 @@ def _launch(**kwargs):
 
 
 def test_child_process_end_to_end(ssh_server):
-    pytest.importorskip("PyQt5")
+    pytest.importorskip("PySide6")
     from turbossh.embed_client import TurboSSHError
     gui = _launch(hide=["log_dock"], theme="paper", camera=False)
     try:
@@ -366,14 +369,14 @@ def test_child_process_end_to_end(ssh_server):
 
 
 def test_child_process_ends_when_the_host_hangs_up():
-    pytest.importorskip("PyQt5")
+    pytest.importorskip("PySide6")
     gui = _launch()
     gui.process.stdin.close()                       # the host went away
     assert gui.process.wait(timeout=30) == 0
 
 
 def test_a_window_handle_that_does_not_exist_is_reported():
-    pytest.importorskip("PyQt5")
+    pytest.importorskip("PySide6")
     if os.name != "nt":
         pytest.skip("handle checking is Windows-only")
     from turbossh.embed_client import TurboSSHError

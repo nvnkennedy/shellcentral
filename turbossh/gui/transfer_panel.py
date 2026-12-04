@@ -6,12 +6,12 @@ from __future__ import annotations
 
 import os
 
-from PyQt5.QtCore import (QAbstractTableModel, QModelIndex, QSortFilterProxyModel,
-                          Qt, QTimer, QUrl, pyqtSignal)
-from PyQt5.QtGui import QColor, QDesktopServices
-from PyQt5.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileDialog,
-                             QFrame, QHBoxLayout, QHeaderView, QLabel, QMenu,
-                             QPushButton, QTableView, QVBoxLayout)
+from PySide6.QtCore import (QAbstractTableModel, QModelIndex, QSortFilterProxyModel,
+                            Qt, QTimer, QUrl, Signal)
+from PySide6.QtGui import QColor, QDesktopServices
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileDialog,
+                               QFrame, QHBoxLayout, QHeaderView, QLabel, QMenu,
+                               QPushButton, QTableView, QVBoxLayout)
 
 from . import transfer_log as tl
 
@@ -159,8 +159,8 @@ class _StatusFilter(QSortFilterProxyModel):
 class TransferPanel(QFrame):
     """``retry_requested`` carries the TransferItems to run again;
     ``cancel_requested`` asks the owner to stop the running transfer and queue."""
-    retry_requested = pyqtSignal(list)
-    cancel_requested = pyqtSignal()
+    retry_requested = Signal(list)
+    cancel_requested = Signal()
 
     def __init__(self, log: tl.TransferLog, parent=None, *, hide_when_empty=False):
         """*hide_when_empty*: the panel is there only while the history has
@@ -346,7 +346,7 @@ class TransferPanel(QFrame):
         if any(i.finished for i in items):
             menu.addSeparator()
             menu.addAction("Remove from list", self._remove_selected)
-        menu.exec_(self.table.viewport().mapToGlobal(pos))
+        menu.exec(self.table.viewport().mapToGlobal(pos))
 
     def close_panel(self) -> None:
         self._timer.stop()

@@ -1,5 +1,5 @@
 """
-The whole TurboSSH GUI inside your own PyQt5 application.
+The whole TurboSSH GUI inside your own PySide6 application.
 
     pip install "turbossh[gui]"
     python examples/embed_demo.py
@@ -12,8 +12,8 @@ EMBEDDING.md is the full reference.
 
 import sys
 
-from PyQt5.QtWidgets import (QApplication, QFormLayout, QLabel, QLineEdit, QMainWindow,
-                             QPushButton, QTabWidget, QWidget)
+from PySide6.QtWidgets import (QApplication, QFormLayout, QLabel, QLineEdit, QMainWindow,
+                               QPushButton, QTabWidget, QWidget)
 
 from turbossh.gui import TurboSSHWidget
 
@@ -82,4 +82,4 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = HostWindow()
     window.show()
-    sys.exit(app.exec_())
+    sys.exit(app.exec())

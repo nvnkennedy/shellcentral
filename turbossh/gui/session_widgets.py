@@ -9,9 +9,9 @@ from __future__ import annotations
 import socket
 import time
 
-from PyQt5.QtCore import QThread, pyqtSignal, QTimer, Qt
-from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
-                             QLabel, QTabWidget, QTabBar, QToolButton, QMessageBox)
+from PySide6.QtCore import QThread, Signal, QTimer, Qt
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
+                               QLabel, QTabWidget, QTabBar, QToolButton, QMessageBox)
 
 from ..config import SSHConfig
 from ..core import SSHHandler
@@ -119,8 +119,8 @@ def _close_handler(handler):
 
 
 class _SshConnectThread(QThread):
-    ok = pyqtSignal(object, object)     # handler, shell
-    fail = pyqtSignal(str)
+    ok = Signal(object, object)     # handler, shell
+    fail = Signal(str)
 
     def __init__(self, cfg, log_callback=None):
         super().__init__()
@@ -155,10 +155,10 @@ class _SshConnectThread(QThread):
 
 class SshSessionWidget(QWidget):
     session_kind = "ssh"
-    log = pyqtSignal(str)
-    connected = pyqtSignal(bool, str)        # ok, message  -> main window status
-    failed = pyqtSignal(str)                 # error message -> main window status
-    notify = pyqtSignal(str, str)            # text, kind   -> main window toast
+    log = Signal(str)
+    connected = Signal(bool, str)        # ok, message  -> main window status
+    failed = Signal(str)                 # error message -> main window status
+    notify = Signal(str, str)            # text, kind   -> main window toast
 
     def __init__(self, session: dict, password: str, jump_password: str, parent=None):
         super().__init__(parent)
@@ -603,8 +603,8 @@ class SshSessionWidget(QWidget):
 
 
 class _SerialConnectThread(QThread):
-    ok = pyqtSignal(object)
-    fail = pyqtSignal(str)
+    ok = Signal(object)
+    fail = Signal(str)
 
     def __init__(self, device, baud):
         super().__init__()
@@ -628,8 +628,8 @@ class _SerialSshConnectThread(QThread):
     """Connect the SSH handler and check whether the target serial port is busy
     (so the GUI can ask before forcibly taking it). Serial-over-SSH then runs a
     native bridge channel via handler.serial_bridge()."""
-    ok = pyqtSignal(object, bool)       # handler, busy
-    fail = pyqtSignal(str)
+    ok = Signal(object, bool)       # handler, busy
+    fail = Signal(str)
 
     def __init__(self, cfg, device, log_callback=None):
         super().__init__()
@@ -661,9 +661,9 @@ class _SerialSshConnectThread(QThread):
 
 class SerialSessionWidget(QWidget):
     session_kind = "serial"
-    log = pyqtSignal(str)
-    connected = pyqtSignal(bool, str)
-    failed = pyqtSignal(str)
+    log = Signal(str)
+    connected = Signal(bool, str)
+    failed = Signal(str)
 
     def __init__(self, session: dict, password: str = "", jump_password: str = "",
                  parent=None):
@@ -785,7 +785,7 @@ class SerialSessionWidget(QWidget):
         baud = self.session.get("baud", 115200)
         force = False
         if busy:
-            from PyQt5.QtWidgets import QMessageBox
+            from PySide6.QtWidgets import QMessageBox
             r = QMessageBox.question(
                 self, "Port already in use",
                 f"{dev} is already in use on {self.session.get('host')}.\n\n"
@@ -858,7 +858,7 @@ class SerialSessionWidget(QWidget):
     def _on_fail(self, msg):
         if self._closed:
             return
-        from PyQt5.QtWidgets import QMessageBox
+        from PySide6.QtWidgets import QMessageBox
         self.status.setText("Open failed")
         dev = self.session.get("device", "the port")
         low = (msg or "").lower()

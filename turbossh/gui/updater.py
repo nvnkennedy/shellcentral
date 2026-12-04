@@ -15,15 +15,15 @@ from __future__ import annotations
 import os
 import sys
 
-from PyQt5.QtCore import QThread, pyqtSignal
-from PyQt5.QtWidgets import QMessageBox
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtWidgets import QMessageBox
 
 from .. import __version__, update
 
 
 class _CheckThread(QThread):
     """Fetches the latest version from PyPI off the UI thread."""
-    result = pyqtSignal(str)        # latest version string ("" on failure)
+    result = Signal(str)        # latest version string ("" on failure)
 
     def run(self):
         self.result.emit(update.latest_version() or "")
@@ -106,7 +106,7 @@ def _on_result(window, latest: str, manual: bool = False):
         box.setInformativeText("You're running from source — update with "
                                "'pip install -U turbossh' (or git pull).")
         box.setStandardButtons(QMessageBox.Ok)
-        box.exec_()
+        box.exec()
         return
     python = update.owning_python(sys.executable)
     if python is None:
@@ -118,13 +118,13 @@ def _on_result(window, latest: str, manual: bool = False):
             f"Download the new version from:\n{update.RELEASES_URL}\n\n"
             "(or install with 'pip install -U turbossh').")
         box.setStandardButtons(QMessageBox.Ok)
-        box.exec_()
+        box.exec()
         return
     box.setInformativeText("Update now? TurboSSH will close, update, and reopen.")
     update_btn = box.addButton("Update now", QMessageBox.AcceptRole)
     box.addButton("Later", QMessageBox.RejectRole)
     box.setDefaultButton(update_btn)
-    box.exec_()
+    box.exec()
     if box.clickedButton() is not update_btn:
         return
     # Close through the window's own closeEvent (it asks about open sessions and

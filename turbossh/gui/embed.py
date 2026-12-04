@@ -1,4 +1,7 @@
-"""Put the whole TurboSSH GUI inside another PyQt5 application.
+"""Put the whole TurboSSH GUI inside another PySide6 application.
+
+(An application on another Qt binding — PyQt5, PyQt6 — or another toolkit
+embeds TurboSSH as a process of its own instead: turbossh.embed_client.)
 
     from turbossh.gui import TurboSSHWidget
 
@@ -22,8 +25,9 @@ import sys
 import traceback
 from typing import Dict, List, Optional, Sequence, Union
 
-from PyQt5.QtCore import QCoreApplication, QObject, QSize, pyqtSignal
-from PyQt5.QtWidgets import QAction, QMenu, QMessageBox, QVBoxLayout, QWidget
+from PySide6.QtCore import QCoreApplication, QObject, QSize, Signal
+from PySide6.QtWidgets import QMenu, QMessageBox, QVBoxLayout, QWidget
+from PySide6.QtGui import QAction
 
 from . import qtutil
 from . import theme as theme_mod
@@ -69,9 +73,10 @@ def _reap(key: int) -> None:
 
 
 def _install_crash_guard() -> None:
-    """PyQt5 aborts the process when an exception escapes a slot, unless
-    ``sys.excepthook`` has been replaced: without this, one bug in a TurboSSH slot
-    would take the host down. A host that installed its own hook keeps it."""
+    """An exception that escapes a TurboSSH slot goes to ``sys.excepthook``:
+    this puts it in TurboSSH's log as well as on stderr (where a windowed host
+    has none), so a bug in a TurboSSH slot is seen and never takes the host
+    down. A host that installed its own hook keeps it."""
     if sys.excepthook is not sys.__excepthook__:
         return
 
@@ -95,10 +100,10 @@ class EmbeddedSession(QObject):
     """One open tab: returned by the ``open_*`` / ``connect_*`` methods of
     :class:`TurboSSHWidget` and delivered by its ``session_opened`` signal."""
 
-    connected = pyqtSignal()            # the link is up (again, after a reconnect)
-    disconnected = pyqtSignal(str)      # the link dropped; SSH retries by itself
-    failed = pyqtSignal(str)            # it could not connect at all
-    closed = pyqtSignal()               # the tab is gone
+    connected = Signal()            # the link is up (again, after a reconnect)
+    disconnected = Signal(str)      # the link dropped; SSH retries by itself
+    failed = Signal(str)            # it could not connect at all
+    closed = Signal()               # the tab is gone
 
     def __init__(self, owner: "TurboSSHWidget", page: QWidget, name: str):
         super().__init__()
@@ -196,7 +201,7 @@ class EmbeddedSession(QObject):
 
 
 class TurboSSHWidget(QWidget):
-    """The entire TurboSSH GUI as a QWidget for another PyQt5 application.
+    """The entire TurboSSH GUI as a QWidget for another PySide6 application.
 
     ``menu_bar``, ``ribbon``, ``sidebar``, ``log_dock``, ``status_bar`` and
     ``home`` choose what is shown around the tabs. ``camera`` is ``None`` to
@@ -205,12 +210,12 @@ class TurboSSHWidget(QWidget):
     ``theme.THEME_NAMES``, or ``"inherit"`` to keep the host's own styling.
     """
 
-    session_opened = pyqtSignal(object)             # EmbeddedSession
-    session_closed = pyqtSignal(object)             # EmbeddedSession
-    current_session_changed = pyqtSignal(object)    # EmbeddedSession or None
-    log_message = pyqtSignal(str)                   # every line of the log dock
-    theme_changed = pyqtSignal(str)
-    camera_enabled_changed = pyqtSignal(bool)
+    session_opened = Signal(object)             # EmbeddedSession
+    session_closed = Signal(object)             # EmbeddedSession
+    current_session_changed = Signal(object)    # EmbeddedSession or None
+    log_message = Signal(str)                   # every line of the log dock
+    theme_changed = Signal(str)
+    camera_enabled_changed = Signal(bool)
 
     def __init__(self, parent: Optional[QWidget] = None, *, menu_bar: bool = True,
                  ribbon: bool = True, sidebar: bool = True, log_dock: bool = True,

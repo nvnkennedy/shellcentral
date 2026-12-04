@@ -592,7 +592,7 @@ turbossh camera-grab <span class="o">--host</span> rdpbox <span class="o">--user
           <code>turbossh-gui.exe --embed &lt;window handle&gt; --control stdio</code>
           fills that window, and you drive it with JSON lines on its stdin / stdout
           (open sessions, type, read the screen, run commands, get connected /
-          dropped events). PyQt5 tools can also take it as a widget:
+          dropped events). PySide6 tools can also take it as a widget:
           <code>from turbossh.gui import TurboSSHWidget</code>. See
           <a href="https://github.com/nvnkennedy/turbossh/blob/main/EMBEDDING.md">EMBEDDING.md</a>.</p></div>
       </div>
@@ -611,7 +611,7 @@ sshd: <span class="r">authentication failure</span> for root<br>
 app: self-test <span class="g">passed</span> — system <span class="g">ready</span><br>
       </div>
       <div class="callout" style="margin-top:18px"><b>On Windows ARM64</b>, where
-        PyQt5 has no pip wheel, download the prebuilt <code>turbossh-gui.exe</code>
+        PySide6 has no pip wheel, download the prebuilt <code>turbossh-gui.exe</code>
         from the latest release and run it directly.</div>
     </div>
   </div>

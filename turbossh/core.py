@@ -5,7 +5,7 @@ file operations, optional SCP, jump-host chaining, and remote-OS awareness.
 Designed for three consumers from one object:
   * test-automation framework  -> raise-on-error (default)
   * standalone CLI script       -> see turbossh.cli
-  * PyQt5 GUI                    -> safe=True + log_callback (see turbossh.gui)
+  * Qt (PySide6) GUI             -> safe=True + log_callback (see turbossh.gui)
 """
 
 from __future__ import annotations

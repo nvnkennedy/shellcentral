@@ -6,12 +6,12 @@ one-line description so a first-time user knows exactly what to type and when.
 
 from __future__ import annotations
 
-from PyQt5.QtCore import Qt, QThread, pyqtSignal
-from PyQt5.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout,
-                             QLineEdit, QSpinBox, QComboBox, QCheckBox,
-                             QDialogButtonBox, QGroupBox, QLabel, QRadioButton,
-                             QButtonGroup, QCompleter, QScrollArea, QWidget,
-                             QPushButton, QMessageBox, QFileDialog)
+from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout,
+                               QLineEdit, QSpinBox, QComboBox, QCheckBox,
+                               QDialogButtonBox, QGroupBox, QLabel, QRadioButton,
+                               QButtonGroup, QCompleter, QScrollArea, QWidget,
+                               QPushButton, QMessageBox, QFileDialog)
 
 from . import qtutil
 from .sessions import SessionStore
@@ -21,8 +21,8 @@ from .widgets import HostCombo
 class _PortScanThread(QThread):
     """Connect over SSH and list the remote host's serial ports (off the UI
     thread so the dialog never freezes during the scan)."""
-    done = pyqtSignal(list)
-    fail = pyqtSignal(str)
+    done = Signal(list)
+    fail = Signal(str)
 
     def __init__(self, cfg):
         super().__init__()
@@ -327,7 +327,7 @@ class SessionDialog(QDialog):
         # otherwise), so don't warn for serial sessions where it isn't shown.
         uses_jump = self._type() == "ssh"
         if uses_jump and self.use_jump.isChecked() and not self.jhost.text().strip():
-            from PyQt5.QtWidgets import QMessageBox
+            from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(
                 self, "Jump host not set",
                 "‘Connect through a jump host’ is enabled but no jump host is "
@@ -337,7 +337,7 @@ class SessionDialog(QDialog):
         # gentle nudge if a serial-over-SSH session has no target host
         if (self._type() == "serial" and self.ser_via_ssh.isChecked()
                 and not self.host.text().strip()):
-            from PyQt5.QtWidgets import QMessageBox
+            from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(
                 self, "RDP host required",
                 "This port is marked as being on the RDP machine, so set ‘RDP host’ "
@@ -502,7 +502,7 @@ class SessionDialog(QDialog):
             "correct, then try again.")
 
     def _screen(self):
-        from PyQt5.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication
         par = self.parentWidget()
         if par is not None and par.screen() is not None:
             return par.screen()

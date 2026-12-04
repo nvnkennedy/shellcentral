@@ -8,5 +8,5 @@ keyring>=23.0     # confidential password storage (OS vault)
 pywinrm>=0.4.3    # WinRM bootstrap (enable sshd on Windows without SSH)
 pyte>=0.8.1       # VT100 emulation for the GUI terminal
 
-# Optional — the GUI:   pip install "PyQt5>=5.15"   (or: pip install "turbossh[gui]")
+# Optional — the GUI:   pip install "PySide6>=6.5"  (or: pip install "turbossh[gui]")
 # Optional — the tests: pip install pytest          (or: pip install "turbossh[test]")

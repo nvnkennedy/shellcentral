@@ -11,14 +11,14 @@ import os
 from dataclasses import dataclass
 from typing import Optional
 
-from PyQt5.QtCore import Qt, QEvent, QSize, QTimer, QThread, pyqtSignal
-from PyQt5.QtGui import QIcon, QKeySequence
-from PyQt5.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-                             QListWidget, QListWidgetItem, QPushButton,
-                             QTabWidget, QDockWidget, QLabel, QLineEdit, QMessageBox,
-                             QToolBar, QAction, QStatusBar, QShortcut,
-                             QToolButton, QApplication, QSplitter, QDialog, QFormLayout,
-                             QSpinBox, QDialogButtonBox)
+from PySide6.QtCore import Qt, QEvent, QSize, QTimer, QThread, Signal
+from PySide6.QtGui import QIcon, QKeySequence
+from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QListWidget,
+                               QListWidgetItem, QPushButton, QTabWidget, QDockWidget, QLabel,
+                               QLineEdit, QMessageBox, QToolBar, QStatusBar, QToolButton,
+                               QApplication, QSplitter, QDialog, QFormLayout, QSpinBox,
+                               QDialogButtonBox)
+from PySide6.QtGui import QAction, QShortcut
 
 from . import theme, qtutil
 from .. import __version__
@@ -116,8 +116,8 @@ class _RemoteInstallDialog(QDialog):
 
 
 class _RemoteInstallThread(QThread):
-    progress = pyqtSignal(str)
-    done = pyqtSignal(bool, str)
+    progress = Signal(str)
+    done = Signal(bool, str)
 
     def __init__(self, params, openssh_dir):
         super().__init__()
@@ -138,11 +138,11 @@ class _RemoteInstallThread(QThread):
 
 class MainWindow(QMainWindow):
     # for an embedding application (see embed.py)
-    session_opened = pyqtSignal(object, str)    # page widget, name
-    session_closed = pyqtSignal(object)         # page widget
-    current_page_changed = pyqtSignal(object)   # the tab now in front (None: no tab)
-    theme_changed = pyqtSignal(str)
-    camera_enabled_changed = pyqtSignal(bool)
+    session_opened = Signal(object, str)    # page widget, name
+    session_closed = Signal(object)         # page widget
+    current_page_changed = Signal(object)   # the tab now in front (None: no tab)
+    theme_changed = Signal(str)
+    camera_enabled_changed = Signal(bool)
 
     def __init__(self, parent=None, options: Optional[WindowOptions] = None):
         super().__init__(parent)
@@ -198,7 +198,7 @@ class MainWindow(QMainWindow):
         self._home = None
         self.refresh_sessions()
         if self.options.home:
-            self.open_home()    # MobaXterm-style welcome screen at startup
+            self.open_home()    # the welcome screen at startup
         self._apply_camera_visibility()
         if self.embedded:
             o = self.options
@@ -245,7 +245,7 @@ class MainWindow(QMainWindow):
         The font: TurboSSH's own (theme.ui_font, Segoe UI on Windows) on this
         window, unless the host's look is kept — then the host's."""
         from . import indicators
-        from PyQt5.QtGui import QFont
+        from PySide6.QtGui import QFont
         font = None if self._inherit_style else theme.ui_font()
         # QFont(): nothing of its own, the host's font comes through again
         self.setFont(font if font is not None else QFont())
@@ -435,7 +435,7 @@ class MainWindow(QMainWindow):
         remote_btn = box.addButton("A remote machine (WinRM)…", QMessageBox.ActionRole)
         box.addButton("Cancel", QMessageBox.RejectRole)
         box.setDefaultButton(this_btn)
-        box.exec_()
+        box.exec()
         clicked = box.clickedButton()
         if clicked is remote_btn:
             self._setup_ssh_server_remote()
@@ -447,7 +447,7 @@ class MainWindow(QMainWindow):
     def _setup_ssh_server_remote(self):
         """Install OpenSSH on another machine over WinRM (offline upload)."""
         dlg = _RemoteInstallDialog(self)
-        if dlg.exec_() != QDialog.Accepted:
+        if dlg.exec() != QDialog.Accepted:
             return
         vals = dlg.values()
         if not vals["host"] or not vals["user"]:
@@ -642,7 +642,7 @@ class MainWindow(QMainWindow):
             tb.addAction(act)
             self._ribbon_actions.append((act, emoji))
             self.named_actions[key] = act
-        from PyQt5.QtWidgets import QSizePolicy
+        from PySide6.QtWidgets import QSizePolicy
         spacer = QWidget()
         spacer.setObjectName("ribbonSpacer")
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
@@ -673,7 +673,7 @@ class MainWindow(QMainWindow):
         self._apply_ribbon_density()
 
     def _apply_ribbon_density(self):
-        # Standard = icon + label side by side on ONE thin row (MobaXterm-style),
+        # Standard = icon + label side by side on ONE thin row,
         # not stacked (which doubled the ribbon height); compact = icons only.
         self._ribbon.setToolButtonStyle(
             Qt.ToolButtonIconOnly if self._compact_ribbon
@@ -965,8 +965,8 @@ class MainWindow(QMainWindow):
                 w.refresh()
 
     def _tab_menu(self, pos, idx=None):
-        from PyQt5.QtWidgets import QMenu
-        from PyQt5.QtGui import QCursor
+        from PySide6.QtWidgets import QMenu
+        from PySide6.QtGui import QCursor
         bar = self.tabs.tabBar()
         if idx is None and pos is not None:
             idx = bar.tabAt(pos)
@@ -988,7 +988,7 @@ class MainWindow(QMainWindow):
         m.addAction(ic("🔲"), "Split / unsplit all", self.toggle_split)
         m.addAction(ic("🗑"), "Close ALL tabs", self._close_all_tabs)
         gp = bar.mapToGlobal(pos) if pos is not None else QCursor.pos()
-        m.exec_(gp)
+        m.exec(gp)
 
     def _close_others(self, keep_idx):
         keep = self.tabs.widget(keep_idx)
@@ -1100,7 +1100,7 @@ class MainWindow(QMainWindow):
             self.new_session(prefill_host=host)
 
     def _session_menu(self, pos):
-        from PyQt5.QtWidgets import QMenu
+        from PySide6.QtWidgets import QMenu
         menu = QMenu(self)
         menu.addAction(theme.emoji_icon("🖥"), "New session…", self.new_session)
         item = self.session_list.itemAt(pos)
@@ -1112,7 +1112,7 @@ class MainWindow(QMainWindow):
             menu.addAction(theme.emoji_icon("📄"), "Duplicate", self._duplicate_session)
             menu.addSeparator()
             menu.addAction(theme.emoji_icon("🗑"), "Delete", self.delete_session)
-        menu.exec_(self.session_list.viewport().mapToGlobal(pos))
+        menu.exec(self.session_list.viewport().mapToGlobal(pos))
 
     def _duplicate_session(self):
         name = self._selected_name()
@@ -1152,7 +1152,7 @@ class MainWindow(QMainWindow):
             dlg.host.setText(prefill_host)
         if prefer_type and prefer_type in dlg.rb:
             dlg.rb[prefer_type].setChecked(True)
-        accepted = dlg.exec_() == dlg.Accepted
+        accepted = dlg.exec() == QDialog.Accepted
         dlg.deleteLater()               # a parented dialog is otherwise kept forever
         if accepted:
             s = dlg.result_session()
@@ -1275,7 +1275,7 @@ class MainWindow(QMainWindow):
         if not name:
             return
         dlg = SessionDialog(self, existing=self.store.get(name))
-        accepted = dlg.exec_() == dlg.Accepted
+        accepted = dlg.exec() == QDialog.Accepted
         dlg.deleteLater()
         if accepted:
             s = dlg.result_session()
@@ -1479,7 +1479,7 @@ class MainWindow(QMainWindow):
 
     def show_settings(self):
         dlg = SettingsDialog(self)
-        accepted = dlg.exec_() == dlg.Accepted
+        accepted = dlg.exec() == QDialog.Accepted
         dlg.deleteLater()               # a parented dialog is otherwise kept forever
         if accepted:
             from . import settings as settings_mod
@@ -1626,7 +1626,7 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
         # make sure nothing keeps the process alive (orphaned Qt threads, etc.)
         try:
-            QApplication.instance().quit()
+            QApplication.quit()
         except Exception:
             pass
 
@@ -1636,7 +1636,7 @@ class _EdgeHandle(QWidget):
     the hidden sessions list back; a click anywhere on the bar does (as in
     TurboADB)."""
 
-    clicked = pyqtSignal()
+    clicked = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)

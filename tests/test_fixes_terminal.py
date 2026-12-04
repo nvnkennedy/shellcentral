@@ -21,11 +21,11 @@ from turbossh.gui.termscreen import Row, TermScreen, rows_text  # noqa: E402
 
 
 def _qt():
-    pytest.importorskip("PyQt5")
+    pytest.importorskip("PySide6")
 
 
 def wait_until(predicate, timeout=20.0):
-    from PyQt5.QtTest import QTest
+    from PySide6.QtTest import QTest
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if predicate():
@@ -367,7 +367,7 @@ class RebindPage:
     """An SFTP page that can follow a reconnect (the FileBrowser.rebind contract)."""
 
     def __new__(cls):
-        from PyQt5.QtWidgets import QWidget
+        from PySide6.QtWidgets import QWidget
 
         class Page(QWidget):
             def __init__(self):
@@ -452,7 +452,7 @@ def test_a_reconnect_rebinds_the_sftp_page_instead_of_rebuilding_it(ssh_tab):
 
 def test_new_tab_adds_a_closable_file_browser_that_follows_reconnects(ssh_tab, monkeypatch,
                                                                     tmp_path):
-    from PyQt5.QtWidgets import QMessageBox, QTabBar
+    from PySide6.QtWidgets import QMessageBox, QTabBar
     from turbossh.gui.file_browser import FileBrowser
     rebound, closed, asked = [], [], []
     monkeypatch.setattr(FileBrowser, "rebind", lambda self, h: rebound.append((self, h)))
@@ -493,7 +493,7 @@ def test_new_tab_adds_a_closable_file_browser_that_follows_reconnects(ssh_tab, m
 
 def test_a_session_closed_while_closing_a_file_tab_asks_is_no_error(ssh_tab, monkeypatch,
                                                                    tmp_path):
-    from PyQt5.QtWidgets import QMessageBox
+    from PySide6.QtWidgets import QMessageBox
     from turbossh.gui.file_browser import FileBrowser
     ssh_tab.connect_fake()
     extra = ssh_tab.add_files_tab("/", str(tmp_path))
@@ -614,7 +614,7 @@ class FakeSerial:
 
 
 def test_serial_input_goes_through_the_writer(qapp, monkeypatch):
-    from PyQt5.QtCore import QThread
+    from PySide6.QtCore import QThread
     from turbossh.gui import qtutil
     from turbossh.gui import session_widgets as sw
 

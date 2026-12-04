@@ -25,8 +25,8 @@ import tempfile
 import time
 from typing import List, Optional, Tuple
 
-from PyQt5.QtCore import QObject, QTimer, QUrl, pyqtSignal
-from PyQt5.QtGui import QDesktopServices
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 
 PROGRAM, SCRIPT, DOCUMENT = "program", "script", "document"
 REFUSE, EDIT, OPEN = "refuse", "edit", "open"
@@ -233,7 +233,7 @@ class CopyWatcher(QObject):
     remote has, was saved. An app that saves by writing a new file and renaming
     it over the old one is seen as well."""
 
-    saved = pyqtSignal(object)  # the RemoteCopy
+    saved = Signal(object)  # the RemoteCopy
     INTERVAL_MS = 700
 
     def __init__(self, parent=None):

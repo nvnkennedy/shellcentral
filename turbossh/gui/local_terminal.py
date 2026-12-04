@@ -6,9 +6,9 @@ from __future__ import annotations
 
 import threading
 
-from PyQt5.QtCore import QTimer, pyqtSignal
-from PyQt5.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QPushButton,
-                             QVBoxLayout, QWidget)
+from PySide6.QtCore import QTimer, Signal
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QPushButton,
+                               QVBoxLayout, QWidget)
 
 from . import qtutil
 from .localshell import LineEditor, LocalShell, available_shells
@@ -24,7 +24,7 @@ class LocalTerminalWidget(QWidget):
     for good with ``ping -t``, where not even Ctrl-C could be pressed."""
     session_kind = "local"
     _HINT_MS = 6000                      # how long a hint stays in the status line
-    log = pyqtSignal(str)
+    log = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -177,7 +177,7 @@ class LocalTerminalWidget(QWidget):
     def _hint(self, text: str):
         """*text* in the status line for a few seconds. (The timer is the
         tab's own, so it dies with the tab: a free one fired into a closed tab,
-        and an error in a slot ends a PyQt application.)"""
+        and raised an error in a slot.)"""
         if self.status.text() != self._hint_text or not self._hint_timer.isActive():
             self._hint_before = self.status.text()
         self._hint_text = text
