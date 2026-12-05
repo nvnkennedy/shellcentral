@@ -76,6 +76,7 @@ class WindowOptions:
     log_dock: bool = True
     status_bar: bool = True
     home: bool = True               # the start page while no session is open
+    settings_entry: bool = True     # File › Settings… (a host may show them itself)
     theme: Optional[str] = None     # None: the saved theme; a name; INHERIT_THEME
 
 
@@ -206,12 +207,14 @@ class MainWindow(QMainWindow):
         if self.embedded:
             o = self.options
             self.set_chrome(menu_bar=o.menu_bar, ribbon=o.ribbon, sidebar=o.sidebar,
-                            status_bar=o.status_bar)
+                            status_bar=o.status_bar, settings_entry=o.settings_entry)
             # the log is one click away (its chip) unless the host does not want it
             self._log_chip.setVisible(bool(o.log_dock))
         if self._sessions_pinned and not self._sidebar_by_host:
             self.toggle_sidebar(True)
-        QTimer.singleShot(0, self._report_store_problems)
+        # with the window as context: deleted first (a host that dropped it at
+        # once), the report does not run on a deleted window
+        QTimer.singleShot(0, self, self._report_store_problems)
 
     def _set_theme_mode(self, choice):
         """``None``: the user's saved theme. A name: that theme, chosen by the
@@ -276,12 +279,17 @@ class MainWindow(QMainWindow):
                     self.addAction(action)
 
     def set_chrome(self, *, menu_bar=None, ribbon=None, sidebar=None, log_dock=None,
-                   status_bar=None):
+                   status_bar=None, settings_entry=None):
         """Show or hide the parts around the tabs; ``None`` leaves one as it is.
 
         ``ribbon``: the tab row's tools (New, Quick connect, the work area
         button). ``sidebar``: the Sessions icon and panel (shown: the icon; the
-        panel opens from it, or pinned). ``log_dock``: the log and its chip."""
+        panel opens from it, or pinned). ``log_dock``: the log and its chip.
+        ``settings_entry``: File › Settings… (a host that shows SSH Central's
+        settings on a page of its own hides it; show_settings() still opens
+        the dialog)."""
+        if settings_entry is not None:
+            self.named_actions["settings"].setVisible(bool(settings_entry))
         if sidebar is not None:
             self._sidebar_by_host = not sidebar
             if not sidebar:
@@ -738,15 +746,16 @@ class MainWindow(QMainWindow):
     def compact_layout(self) -> bool:
         return self._compact_ribbon
 
-    def set_compact_layout(self, compact: bool) -> None:
+    def set_compact_layout(self, compact: bool, save: bool = True) -> None:
         """Compact: the page bars 40 px with icons only, slimmer rows, the
-        pages' buttons as icons. Remembered (unless it is already so)."""
+        pages' buttons as icons. Remembered (unless it is already so, or
+        *save* is False: the setting was written already, or is for this run)."""
         from . import settings as _s
         compact = bool(compact)
         changed = compact != self._compact_ribbon
         self._compact_ribbon = compact
         self._apply_layout()
-        if changed:
+        if changed and save:
             _s.save({"compact_ribbon": compact})
 
     def _toggle_ribbon_density(self):

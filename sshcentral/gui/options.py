@@ -15,7 +15,8 @@ import argparse
 from typing import List, Optional, Sequence
 
 # what --hide accepts: the parts around the tabs (SSHCentralWidget's options)
-PARTS = ("menu_bar", "ribbon", "sidebar", "log_dock", "status_bar", "home")
+PARTS = ("menu_bar", "ribbon", "sidebar", "log_dock", "status_bar", "home",
+         "settings_entry")
 CONTROLS = ("stdio",)
 
 

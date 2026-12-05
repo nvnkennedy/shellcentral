@@ -288,7 +288,7 @@ class PageBar(QFrame):
     def schedule_refresh(self) -> None:
         if not self._pending:
             self._pending = True
-            QTimer.singleShot(0, self.refresh)
+            QTimer.singleShot(0, self, self.refresh)     # (not once it is deleted)
 
     def refresh(self) -> None:
         self._pending = False

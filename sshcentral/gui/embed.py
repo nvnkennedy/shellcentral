@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import sys
 import traceback
+import weakref
 from typing import Dict, List, Optional, Sequence, Union
 
 from PySide6.QtCore import QCoreApplication, QObject, QSize, Signal
@@ -30,6 +31,8 @@ from PySide6.QtWidgets import QMenu, QMessageBox, QVBoxLayout, QWidget
 from PySide6.QtGui import QAction
 
 from . import qtutil
+from . import settings as settings_mod
+from . import settings_api
 from . import theme as theme_mod
 from .main_window import INHERIT_THEME, MainWindow, WindowOptions
 
@@ -69,6 +72,23 @@ def _quit_wait_done() -> None:
     none): quitting must not add a wait of its own."""
     global _teardowns_waited
     _teardowns_waited = True
+
+
+def _settings_listener(widget: "SSHCentralWidget"):
+    """Emits *widget*'s ``settings_changed`` with the schema's keys among those
+    that changed; holds the widget weakly (the settings module outlives it)."""
+    ref = weakref.ref(widget)
+    known = set(settings_api._fields())
+
+    def changed(keys):
+        target = ref()
+        keys = [key for key in keys if key in known]
+        if target is not None and keys:
+            try:
+                target.settings_changed.emit(keys)
+            except RuntimeError:         # its C++ side is gone
+                pass
+    return changed
 
 
 def _reap(key: int) -> None:
@@ -210,9 +230,11 @@ class SSHCentralWidget(QWidget):
     """The entire SSH Central GUI as a QWidget for another PySide6 application.
 
     ``menu_bar``, ``ribbon``, ``sidebar``, ``log_dock``, ``status_bar`` and
-    ``home`` choose what is shown around the tabs. ``theme`` is ``None`` for the
-    user's saved SSH Central theme, one of ``theme.THEME_NAMES``, or ``"inherit"``
-    to keep the host's own styling.
+    ``home`` choose what is shown around the tabs; ``settings_entry=False``
+    leaves File › Settings… out, for a host that shows SSH Central's settings
+    on a page of its own (see ``settings_schema()``). ``theme`` is ``None`` for
+    the user's saved SSH Central theme, one of ``theme.THEME_NAMES``, or
+    ``"inherit"`` to keep the host's own styling.
     """
 
     session_opened = Signal(object)             # EmbeddedSession
@@ -220,11 +242,12 @@ class SSHCentralWidget(QWidget):
     current_session_changed = Signal(object)    # EmbeddedSession or None
     log_message = Signal(str)                   # every line of the log dock
     theme_changed = Signal(str)
+    settings_changed = Signal(list)             # keys of settings_schema() that changed
 
     def __init__(self, parent: Optional[QWidget] = None, *, menu_bar: bool = True,
                  ribbon: bool = True, sidebar: bool = True, log_dock: bool = True,
                  status_bar: bool = True, home: bool = True,
-                 theme: Optional[str] = None):
+                 settings_entry: bool = True, theme: Optional[str] = None):
         super().__init__(parent)
         if theme not in (None, INHERIT_THEME) and theme not in theme_mod.THEME_NAMES:
             raise ValueError(f"unknown theme {theme!r}; expected None, "
@@ -233,7 +256,8 @@ class SSHCentralWidget(QWidget):
         self._is_shut_down = False
         self._win = MainWindow(self, WindowOptions(
             embedded=True, menu_bar=menu_bar, ribbon=ribbon, sidebar=sidebar,
-            log_dock=log_dock, status_bar=status_bar, home=home, theme=theme))
+            log_dock=log_dock, status_bar=status_bar, home=home,
+            settings_entry=settings_entry, theme=theme))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._win)
@@ -252,6 +276,8 @@ class SSHCentralWidget(QWidget):
         _LIVE[key] = self
         # not a bound method: that would keep the widget alive after shutdown
         self.destroyed.connect(lambda _obj=None, k=key: _reap(k))
+        self._settings_listener = _settings_listener(self)
+        settings_mod.add_listener(self._settings_listener)
         app = QCoreApplication.instance()
         if app is not None and app is not _hooked_app:
             app.aboutToQuit.connect(_shutdown_all)
@@ -377,11 +403,38 @@ class SSHCentralWidget(QWidget):
     def set_chrome(self, *, menu_bar: Optional[bool] = None,
                    ribbon: Optional[bool] = None, sidebar: Optional[bool] = None,
                    log_dock: Optional[bool] = None,
-                   status_bar: Optional[bool] = None) -> None:
+                   status_bar: Optional[bool] = None,
+                   settings_entry: Optional[bool] = None) -> None:
         """Show or hide the parts around the tabs; ``None`` leaves one as it is."""
         self._require_running()
         self._win.set_chrome(menu_bar=menu_bar, ribbon=ribbon, sidebar=sidebar,
-                             log_dock=log_dock, status_bar=status_bar)
+                             log_dock=log_dock, status_bar=status_bar,
+                             settings_entry=settings_entry)
+
+    # ---- settings, for a host that shows them on a page of its own ----
+    def settings_schema(self) -> dict:
+        """What there is to set: ``{"schema_version", "tool_version", "sections",
+        "actions"}`` (see EMBEDDING.md, Settings). A setting SSH Central adds
+        later is in it too."""
+        return settings_api.schema()
+
+    def settings(self) -> dict:
+        """``{key: value}`` for every setting in the schema, as saved now; the
+        jump password only as ``{"set": true|false}``."""
+        return settings_api.values()
+
+    def apply_settings(self, changes: dict, persist: bool = True) -> dict:
+        """Change settings: every change is checked first, then all are applied
+        or none. Saved where SSH Central keeps them (``persist=False``: for this
+        run only). ``{"ok", "applied", "errors": {key: reason}, "next_start"}``."""
+        self._require_running()
+        return settings_api.apply(changes, persist, window=self._win)
+
+    def run_settings_action(self, key: str) -> dict:
+        """Run one of the schema's ``actions`` (``"test_jump_host"``):
+        ``{"ok", "message", "values"}``. It blocks until done (a login: up to
+        about 15 s) and touches no widget, so it may run on a worker thread."""
+        return settings_api.run_action(key)
 
     # ---- joining the host's own menus and toolbars ----
     def action_names(self) -> List[str]:
@@ -433,6 +486,7 @@ class SSHCentralWidget(QWidget):
             self._is_shut_down = True
             _teardowns_waited = False    # new teardowns: nobody has waited for them
             _LIVE.pop(id(self), None)
+            settings_mod.remove_listener(self._settings_listener)
             try:
                 self._win.shut_down()
             except RuntimeError:         # the host already deleted the Qt side

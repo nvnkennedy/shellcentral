@@ -242,10 +242,9 @@ def main(argv=None):
     # startup, so the app opens instantly.
     code = app.exec()
     # A worker that outlived its window (a connect still trying, a transfer
-    # being cancelled) gets a moment to end; then the process ends with the
-    # code, without the teardown in which a worker still running aborted it.
-    qtutil.wait_parked(_WORKERS_WAIT_S)
-    qtutil.exit_process(code)
+    # being cancelled) gets a moment to end; one still running then ends the
+    # process here, without the teardown in which it aborted it.
+    return qtutil.end_after_event_loop(code, _WORKERS_WAIT_S)
 
 
 if __name__ == "__main__":

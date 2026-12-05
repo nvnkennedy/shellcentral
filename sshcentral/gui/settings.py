@@ -57,8 +57,46 @@ DEFAULTS = {
 
 _KR_JUMP = ("sshcentral-sessions", "::jump-default")
 
+# Values set for this run only (settings_api.apply(..., persist=False)): seen on
+# top of what the file holds, never written; saving the key for good ends it.
+_run_only: dict = {}
+_run_only_jump_password = None      # str: the jump password for this run only
+
+# Called with the sorted keys whose value this process sees changed: its own
+# saves (the Settings dialog, the theme menu, "don't ask again"), values for
+# this run only, and what another SSH Central process saved, once taken in.
+_listeners: list = []
+
+
+def add_listener(callback) -> None:
+    """Call ``callback(keys)`` whenever settings change (see ``_listeners``)."""
+    if callback not in _listeners:
+        _listeners.append(callback)
+
+
+def remove_listener(callback) -> None:
+    if callback in _listeners:
+        _listeners.remove(callback)
+
+
+def _notify(keys) -> None:
+    keys = sorted(set(keys))
+    if not keys:
+        return
+    for callback in list(_listeners):
+        try:
+            callback(list(keys))
+        except Exception:                # a listener's error is not the saver's
+            pass
+
+
+def _changed(before: dict, after: dict) -> list:
+    return [key for key in set(before) | set(after) if before.get(key) != after.get(key)]
+
 
 def jump_password() -> str:
+    if _run_only_jump_password is not None:
+        return _run_only_jump_password
     try:
         import keyring
         return keyring.get_password(*_KR_JUMP) or ""
@@ -67,6 +105,8 @@ def jump_password() -> str:
 
 
 def set_jump_password(value: str):
+    global _run_only_jump_password
+    _run_only_jump_password = None       # saved for good: no longer for this run only
     try:
         import keyring
         if value:
@@ -78,6 +118,23 @@ def set_jump_password(value: str):
                 pass
     except Exception:
         pass
+    _notify(["jump_password"])
+
+
+def set_for_this_run(data: dict, jump_password_value=None) -> None:
+    """Set the settings in *data* (and, unless None, the jump password) for this
+    process until it ends, without writing them: a later save of another key
+    does not write them either, and saving the key itself ends it."""
+    global _run_only_jump_password
+    view = _view()
+    before = copy.deepcopy(view)
+    _run_only.update(copy.deepcopy(data))
+    view.update(copy.deepcopy(data))
+    changed = _changed(before, view)
+    if jump_password_value is not None:
+        _run_only_jump_password = jump_password_value
+        changed.append("jump_password")
+    _notify(changed)
 
 
 # In-memory cache of the merged settings. Populated from disk on first read and
@@ -110,6 +167,7 @@ def _read_from_disk() -> dict:
         load_problem = problem
     if saved:
         data.update(saved)
+    data.update(copy.deepcopy(_run_only))
     return data
 
 
@@ -137,10 +195,11 @@ def _merged(saved: dict, view: dict) -> dict:
         if key in view:
             merged[key] = copy.deepcopy(view[key])
     merged.update(copy.deepcopy(_unsaved))
+    merged.update(copy.deepcopy(_run_only))
     return merged
 
 
-def save(data: dict, force=()) -> None:
+def save(data: dict, force=()):
     """Set the settings in *data* (a partial dict: what the caller sets).
 
     Written on top of the file as it is NOW, so what another SSH Central process
@@ -156,9 +215,20 @@ def save(data: dict, force=()) -> None:
     window (it used to, on any save at all).
 
     Keys in *force* are written like ``LIVE`` ones: whenever the file holds
-    another value (see :func:`set_shared_jump`)."""
+    another value (see :func:`set_shared_jump`).
+
+    A value set for this run only (:func:`set_for_this_run`) passed back
+    unchanged stays so, neither written nor undone (the Settings dialog's OK
+    saves every value it shows); a changed one, or one in *force*, is saved
+    for good. Returns why the file could not be written, or None (also in
+    ``save_problem``, which a nested save may have changed by then)."""
     global _cache, save_problem, load_problem
     view = _view()
+    before = copy.deepcopy(view)
+    data = {key: value for key, value in data.items()
+            if key in force or key not in _run_only or _run_only[key] != value}
+    for key in data:                     # saved for good: no longer for this run only
+        _run_only.pop(key, None)
     wanted = {key: copy.deepcopy(value) for key, value in data.items()
               if key in LIVE or key in force or key not in view or view[key] != value}
     view.update(copy.deepcopy(wanted))   # the running app has it at once
@@ -166,7 +236,8 @@ def save(data: dict, force=()) -> None:
     on_disk, problem = _read_for_save()
     if problem is not None:
         save_problem = problem           # kept in _unsaved for the next save
-        return
+        _notify(_changed(before, view))
+        return problem
     if on_disk:
         load_problem = None          # whatever went wrong at start-up, it reads now
     changes = {key: value for key, value in _unsaved.items()
@@ -181,6 +252,9 @@ def save(data: dict, force=()) -> None:
         save_problem = None
         _unsaved.clear()
     _cache = _merged(on_disk, view)
+    problem = save_problem
+    _notify(_changed(before, _cache))
+    return problem
 
 
 def refresh() -> dict:
@@ -194,7 +268,9 @@ def refresh() -> dict:
     view = _view()
     saved = _peek()
     if saved is not None:
+        before = copy.deepcopy(view)
         _cache = _merged(saved, view)
+        _notify(_changed(before, _cache))
     return load()
 
 
@@ -227,10 +303,9 @@ def set_shared_jump(host: str, user: str, domain: str, password: str):
     reason is returned (None: saved)."""
     view = _view()
     before = {key: copy.deepcopy(view.get(key)) for key in _JUMP_KEYS}
-    save({"jump_host": host, "jump_user": user, "jump_domain": domain},
-         force=_JUMP_KEYS)
-    if save_problem is not None:
-        problem = save_problem
+    problem = save({"jump_host": host, "jump_user": user, "jump_domain": domain},
+                   force=_JUMP_KEYS)
+    if problem is not None:
         for key in _JUMP_KEYS:           # not written later without its password
             _unsaved.pop(key, None)
             if before[key] is None:
@@ -255,6 +330,23 @@ def shared_jump() -> dict:
             "user": str(cfg.get("jump_user") or "").strip(),
             "domain": str(cfg.get("jump_domain") or "").strip(),
             "password": jump_password()}
+
+
+def saved_shared_jump() -> dict:
+    """The shared jump host as the file and the vault hold it, without what is
+    set for this run only (:func:`shared_jump` has those on top)."""
+    saved = _peek()
+    if saved is None:
+        saved = {key: value for key, value in _view().items() if key not in _run_only}
+    try:
+        import keyring
+        password = keyring.get_password(*_KR_JUMP) or ""
+    except Exception:
+        password = ""
+    return {"host": str(saved.get("jump_host") or "").strip(),
+            "user": str(saved.get("jump_user") or "").strip(),
+            "domain": str(saved.get("jump_domain") or "").strip(),
+            "password": password}
 
 
 def _read_bytes() -> bytes:
@@ -322,8 +414,11 @@ def reload() -> dict:
     needed: :func:`refresh` takes in other processes' changes without switching
     this window's theme). Changes not written yet stay."""
     global _cache
+    before = copy.deepcopy(_view())
     _cache = _read_from_disk()
     _cache.update(copy.deepcopy(_unsaved))
+    _cache.update(copy.deepcopy(_run_only))
+    _notify(_changed(before, _cache))
     return load()
 
 

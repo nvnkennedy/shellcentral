@@ -117,6 +117,34 @@ def wait_parked(timeout: float) -> bool:
     return True
 
 
+def end_after_event_loop(code: int, wait: float) -> int:
+    """After the event loop: *code* back to the caller, the ordinary way out,
+    once the parked workers have ended (waiting up to *wait* seconds); with one
+    still running, the process ends here (:func:`exit_process`)."""
+    if wait_parked(wait):
+        return code
+    exit_process(code)
+    return code                          # (not reached)
+
+
+def _keep_clipboard() -> None:
+    """Text copied in SSH Central stays on the clipboard after it ends: Windows
+    holds only a promise of it until OleFlushClipboard, which Qt calls when the
+    application is destroyed, and exit_process ends it before that."""
+    import os
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        from PySide6.QtGui import QGuiApplication
+        app = QGuiApplication.instance()
+        clipboard = app.clipboard() if app is not None else None
+        if clipboard is not None and clipboard.ownsClipboard():
+            ctypes.windll.ole32.OleFlushClipboard()
+    except Exception:
+        pass
+
+
 def exit_process(code: int):
     """End this process with *code*, now: the exit handlers run (logging, the
     library's own), then the process ends without Python's finalization.
@@ -129,6 +157,7 @@ def exit_process(code: int):
     import atexit
     import os
     import sys
+    _keep_clipboard()
     try:
         from PySide6 import QtCore
         qt_shutdown = getattr(QtCore, "__moduleShutdown", None)

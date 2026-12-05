@@ -50,7 +50,6 @@ _BACKLOG = 5000                 # unsent messages before log events are dropped
 _LATER = object()               # a command that answers by itself, later
 _CHROME = tuple(p for p in PARTS if p != "home")
 _QUIT_WAIT = 6.0                # s for remote ports to be released at the end
-_WORKERS_WAIT_S = 3.0           # s for workers that outlived the window, after that
 _MAX_WAIT = 60.0                # the most a host may ask for that
 _MAX_RUN = 86400.0              # the longest timeout a `run` may have
 _MAX_PIXELS = 1_000_000         # beyond any screen: set_geometry's bound
@@ -477,7 +476,7 @@ class ControlBridge(QObject):
         # session came out under another id, or its id never heard a word.
         self._frames: list = []
         self._queued: list = []      # _Queued: work of answered requests not run yet
-        self._running: dict = {}     # token -> id of a `run` not answered yet
+        self._running: dict = {}     # token -> (id, command) not answered yet
         self._jobs: set = set()
         self._line.connect(self._on_line)
         widget.session_opened.connect(self._on_session_opened)
@@ -485,6 +484,8 @@ class ControlBridge(QObject):
             lambda s: self.send_event("current_session_changed", session=self._ids.get(s)))
         widget.log_message.connect(lambda text: self.send_event("log", text=text))
         widget.theme_changed.connect(lambda name: self.send_event("theme_changed", theme=name))
+        widget.settings_changed.connect(
+            lambda keys: self.send_event("settings_changed", keys=list(keys)))
 
     # ---- wire ----
     def start(self, stream) -> None:
@@ -637,9 +638,9 @@ class ControlBridge(QObject):
                 except Exception as exc:  # noqa: BLE001 - the rest still answer
                     self.send_event("error", text=f"{type(exc).__name__}: {exc}")
         running, self._running = self._running, {}
-        for rid in running.values():
+        for rid, cmd in running.values():
             self.reply(rid, error=ProtocolError(
-                "run: SSH Central has shut down before the command ended"))
+                f"{cmd}: SSH Central has shut down before it ended"))
 
     # ---- sessions ----
     def _new_id(self) -> str:
@@ -787,7 +788,7 @@ class ControlBridge(QObject):
         if handler is None or not hasattr(handler, "run"):
             raise ProtocolError(f"session {session!r} has no SSH connection to run on")
         token = object()
-        self._running[token] = rid       # answered by finish() if it comes first
+        self._running[token] = (rid, "run")   # answered by finish() if it comes first
 
         def done(result):
             if self._running.pop(token, None) is None:
@@ -803,6 +804,35 @@ class ControlBridge(QObject):
             if self._running.pop(token, None) is not None:
                 self.reply(rid, error=ProtocolError(text))
         qtutil.run_job(self._jobs, lambda: handler.run(command, timeout=float(timeout)),
+                       on_done=done, on_fail=fail)
+        return _LATER
+
+    # ---- commands: settings, for a host that shows them on a page of its own ----
+    def cmd_settings_schema(self, rid):
+        return self.widget.settings_schema()
+
+    def cmd_settings(self, rid):
+        return self.widget.settings()
+
+    def cmd_apply_settings(self, rid, changes, persist=True):
+        if not isinstance(changes, dict):
+            raise ProtocolError("changes must be an object: {key: value}")
+        return self.widget.apply_settings(changes, persist=_flag("persist", persist))
+
+    def cmd_run_settings_action(self, rid, key):
+        """Answered when the action ends (a login takes seconds): on a worker
+        thread, as `run`, so the window stays responsive."""
+        token = object()
+        self._running[token] = (rid, "run_settings_action")
+
+        def done(result):
+            if self._running.pop(token, None) is not None:
+                self.reply(rid, result)
+
+        def fail(text):
+            if self._running.pop(token, None) is not None:
+                self.reply(rid, error=ProtocolError(text))
+        qtutil.run_job(self._jobs, lambda: self.widget.run_settings_action(key),
                        on_done=done, on_fail=fail)
         return _LATER
 
@@ -968,9 +998,9 @@ def run_hosted(args) -> int:
     code = app.exec()
     if bridge is not None:
         bridge.flush()
-    # as the desktop app ends (app.main): the host reads this exit code
-    qtutil.wait_parked(_WORKERS_WAIT_S)
-    qtutil.exit_process(code)
+    # as the desktop app ends (app.main): the host reads this exit code. The
+    # widget's quit hook (embed._shutdown_all) gave the workers their time.
+    return qtutil.end_after_event_loop(code, 0)
 
 
 def build_hosted(args, app, out=None):

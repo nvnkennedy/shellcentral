@@ -91,7 +91,9 @@ python -m sshcentral.gui --embed <handle> --control stdio …        (with PySid
 
 `--hide` takes a comma-separated list of `menu_bar`, `ribbon` (the tab row's tools:
 New, Quick connect, the work area button), `sidebar` (the Sessions icon and
-panel), `log_dock` (the log and its chip), `status_bar`, `home` (the start page). `--theme` takes a theme name or `inherit`.
+panel), `log_dock` (the log and its chip), `status_bar`, `home` (the start page),
+`settings_entry` (File › Settings…, for a host that shows SSH Central's settings on a
+page of its own: see [Settings](#settings)). `--theme` takes a theme name or `inherit`.
 A wrong option ends it at once
 with exit code 2 and the reason on stderr, before anything is sent on stdout.
 The exe ships in the wheel at `sshcentral/bin/sshcentral-gui.exe` (Windows); it needs
@@ -168,6 +170,10 @@ events rather than wait for you; answers and the other events are never dropped.
 | `open_home` | — | `{}` |
 | `new_session_dialog` | — | `{}` — SSH Central's own dialog |
 | `show_settings` | — | `{}` — SSH Central's own dialog |
+| `settings_schema` | — | what there is to set (see [Settings](#settings)) |
+| `settings` | — | `{key: value}` for every setting in the schema; the jump password only as `{"set": true\|false}` |
+| `apply_settings` | `changes` (`{key: value}`), optional `persist` (default true) | `{"ok", "applied", "errors", "next_start"}`: every change is checked first, then all are applied or none |
+| `run_settings_action` | `key` | `{"ok", "message", "values"}`; answered when it ends (a login takes seconds) |
 | `sessions` | — | `[{"session", "name", "kind", "state"}, …]` |
 | `current_session` | — | `{"session"}` (or `null`) |
 | `saved_session_names` | — | `["…", …]` |
@@ -184,7 +190,7 @@ events rather than wait for you; answers and the other events are never dropped.
 | `window` | — | `{"window", "embedded_in", "geometry", "device_pixel_ratio", "follows_parent", "parent_client_size"}` — for chasing a layout problem |
 | `current_theme` | — | the theme name, or `"inherit"` |
 | `set_theme` | `name` | `{}` |
-| `set_chrome` | any of `menu_bar`, `ribbon`, `sidebar`, `log_dock`, `status_bar` (true / false; `null` leaves it as it is) | `{}` |
+| `set_chrome` | any of `menu_bar`, `ribbon`, `sidebar`, `log_dock`, `status_bar`, `settings_entry` (true / false; `null` leaves it as it is) | `{}` |
 | `action_names` | — | `["session", "local", …]` (see [Action names](#joining-the-hosts-menus-and-toolbars)) |
 | `trigger_action` | `name` | `{}` — as if its menu item was chosen |
 | `confirm_close` | — | `true` when nothing is open (no session, no remote-file editor with unsaved changes) or the user agreed to close; answered when they have |
@@ -212,6 +218,7 @@ answered with a `ProtocolError`.
 | `current_session_changed` | `session` (or `null`) | another tab came to the front: the user switched tabs, or a new one opened (then right after its `session_opened`) |
 | `log` | `text` | every line of SSH Central's log |
 | `theme_changed` | `theme` | |
+| `settings_changed` | `keys` | settings changed: in SSH Central's own Settings dialog or menus, through `apply_settings`, or saved by another SSH Central process (read when SSH Central next reads the file) |
 | `error` | `text` | an unexpected error inside SSH Central (it keeps running) |
 | `parent_closed` | — | your window went away; SSH Central is closing |
 | `exited` | — | the last line before the process ends |
@@ -255,6 +262,7 @@ gui.close()
 | `connect_ssh`, `open_serial`, `open_serial_over_ssh`, `open_saved`, `open_local_terminal` | Return the new session's id. |
 | `sessions`, `current_session`, `saved_session_names`, `send`, `send_line`, `screen_text`, `run`, `activate`, `close_session` | As the commands (`send` takes `str` or `bytes`; `run(session, command, timeout=60)` waits for the answer up to `timeout` + 15 s, or as long as it takes with `timeout=0`). |
 | `focus`, `set_geometry`, `fill_parent`, `set_visible`, `set_theme`, `set_chrome`, `trigger_action`, `show_settings`, `new_session_dialog` | As the commands. |
+| `settings_schema()`, `settings()`, `apply_settings(changes, persist=True)`, `run_settings_action(key, timeout=60)` | As the commands ([Settings](#settings)). |
 | `on_event(callback)` | `callback(event)` for every event, on the callback thread. |
 | `poll_events()` | The events since the last poll — call it from a UI timer (Tk `after`, a `QTimer` …). |
 | `wait_for(event, session=None, *, timeout=30)` | The first such event, including one that already arrived. |
@@ -385,6 +393,7 @@ SSHCentralWidget(parent=None, *, menu_bar=True, ribbon=True, sidebar=True,
 
 | Option | Meaning |
 |---|---|
+| `settings_entry` | Show File › Settings…. `False` for a host that shows SSH Central's settings on a page of its own ([Settings](#settings)); `show_settings()` still opens the dialog. Change later with `set_chrome()`. |
 | `menu_bar`, `ribbon`, `sidebar`, `log_dock`, `status_bar` | Show that part around the tabs. Change later with `set_chrome()`. `ribbon` is the tab row's tools (New, Quick connect, the work area button); `sidebar` the Sessions icon and its panel (it opens from the icon, or pinned); `log_dock` the log and its chip in the status bar (the log itself starts hidden; `set_chrome(log_dock=True)` shows it). |
 | `home` | Show the start page while no session is open. |
 | `theme` | `None`: the user's saved SSH Central theme. A name from `sshcentral.gui.theme.THEME_NAMES` (`dark`, `light`, `midnight`, `paper`, `nord`, `nord-light`, `solarized-dark`, `solarized-light`, `dracula`): that theme, for this run only, and the theme switches are hidden. With an SSH Central theme (saved or named), SSH Central's own window uses Segoe UI 9 pt on Windows (Qt's default there is drawn as Tahoma); the host's own font is left alone. `"inherit"`: no SSH Central stylesheet at all, so it takes the host's look (its palette and font too); icon and log colours follow the host's palette. The Files tab's buttons and folder links are flat buttons, so they show no box in the host's style either. Only the boxes of SSH Central's check boxes and the rings of its radio buttons are drawn by SSH Central (a proxy style on those widgets) where the host's style is Fusion or Windows, or hidden behind an application stylesheet, from the palette as it is when painted: some styles, Fusion among them, draw a radio button's ring from a dark palette in a colour that does not show. A host stylesheet rule for `::indicator` still wins. |
@@ -402,6 +411,7 @@ An unknown theme raises `ValueError` straight away.
 | `current_session_changed` | `EmbeddedSession` or `None` | another tab came to the front: the user switched tabs (`None`: no session tab, e.g. the start page), or a new one opened (then right after its `session_opened`) |
 | `log_message` | `str` | every line written to SSH Central's log, also with the log dock hidden |
 | `theme_changed` | `str` | the theme changed |
+| `settings_changed` | `list` of keys | settings in the schema changed (see [Settings](#settings)) |
 
 ### Opening things
 
@@ -432,7 +442,7 @@ Each returns an [`EmbeddedSession`](#embeddedsession) and shows the new tab.
 |---|---|
 | `current_theme()` | The theme in force, or `"inherit"`. |
 | `set_theme(name)` | Switch theme at once (a theme name, or `"inherit"`). Saved as the user's choice unless the host passed `theme=`, in which case it lasts for this run. |
-| `set_chrome(*, menu_bar=None, ribbon=None, sidebar=None, log_dock=None, status_bar=None)` | Show or hide the parts around the tabs; `None` leaves one as it is. |
+| `set_chrome(*, menu_bar=None, ribbon=None, sidebar=None, log_dock=None, status_bar=None, settings_entry=None)` | Show or hide the parts around the tabs; `None` leaves one as it is. |
 
 ### Joining the host's menus and toolbars
 
@@ -466,6 +476,33 @@ central = SSHCentralWidget(self, menu_bar=False)
 for menu in central.menus():
     self.menuBar().addMenu(menu)
 ```
+
+### Settings
+
+A host with one Settings page of its own can show SSH Central's settings there,
+drawn from SSH Central's own description of them, and leave SSH Central's dialog out
+(`settings_entry=False`). SSH Central stays their owner: the values are kept where it
+keeps them (`settings.json`, the jump password in the system's password vault), and
+are only read, checked and written through it. A setting a later version adds is in
+the description with it, so a page drawn from it shows that setting without a change
+of the host's own.
+
+| | |
+|---|---|
+| `settings_schema()` | `{"schema_version": 1, "tool_version", "sections", "actions"}`. A section is `{"key", "title", "help", "fields"}`. A field is `{"key", "label", "help", "type", "choices", "min", "max", "step", "unit", "default", "applies", "scope", "list_fields"}`, `null` where one does not apply. `type`: `bool`, `int`, `float`, `text`, `choice` (`choices`: `[{"value", "label"}]`), `file`, `folder`, `font`, `secret` (a password: written, never read back) or `list` (of objects with the `list_fields`). `applies`: `now`, or `next_start` (when the desktop app next starts). `scope`: `user`, or `host`: a setting the host decides for its users (the theme, the layout, what the desktop app does on its first run), which a host's page does not show. An action is `{"key", "label", "help", "section"}`. |
+| `settings()` | `{key: value}` for every field, as saved now (also what another SSH Central process saved). A `secret` as `{"set": true\|false}`. |
+| `apply_settings(changes, persist=True)` | Change settings: `{key: value}`, any number. Every change is checked first (a known key, its type, `min` / `max`, a `choice`'s values, a `list`'s fields); with one wrong, none is applied. Then all are, and saved where SSH Central keeps them; `persist=False` applies them for this run only. The jump host, user, domain and password are kept together: one changed keeps the others as saved. Returns `{"ok", "applied": [keys], "errors": {key: "the reason"}, "next_start": [keys]}`. An empty `secret` removes the password. |
+| `run_settings_action(key)` | Run one of the schema's actions: `test_jump_host` logs in to the jump host with the saved host, user and password, and logs out. Returns `{"ok", "message", "values"}` (`values`: settings it changed). It blocks until done (up to about 15 s) and touches no widget: run it on a worker thread to keep the window responsive. |
+| `settings_changed` | The signal: the keys of the schema that changed, in SSH Central's own dialog or menus, through `apply_settings`, or saved by another SSH Central process (taken in when SSH Central next reads the file, e.g. when `settings()` is called). Refresh the page from `settings()`. |
+
+The settings of 1.0.1, by section: **Appearance** `theme` (host), `compact_ribbon`
+(host), `term_font`, `term_font_size`, `term_scrollback`, `highlight_keywords`;
+**Defaults** `default_baud`, `confirm_multiline_paste`; **Jump host** `jump_host`,
+`jump_user`, `jump_domain`, `jump_password` (secret); **Saved machines** `machines`
+(name, host, user, domain); **Startup** `open_docs_first_run`,
+`make_shortcut_first_run` (both host, next start). What the window remembers by
+itself (the Sessions panel pinned, the Files tab's local folder) is not a setting.
+The same calls are commands of the protocol, with the `settings_changed` event (Part 1).
 
 ### Lifetime
 

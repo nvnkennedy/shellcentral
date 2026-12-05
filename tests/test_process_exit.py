@@ -149,3 +149,55 @@ def test_a_host_that_quits_while_a_connect_is_still_trying_ends_normally(tmp_pat
     assert out.returncode == 0, out.stderr[-3000:]
     assert out.stdout.strip() == "quit"
     assert time.monotonic() - started < 30
+
+
+def test_the_app_with_nothing_still_running_ends_the_ordinary_way(tmp_path):
+    """No worker left: main() returns its code to the caller and Python ends as
+    usual, Qt's own clean-up included (it keeps text copied in SSH Central on
+    the clipboard after it ends: Windows' OleFlushClipboard)."""
+    pytest.importorskip("PySide6")
+    code = textwrap.dedent("""
+        import sys
+        from PySide6.QtCore import QTimer
+        from sshcentral.gui import app
+        hook = app._install_excepthook
+
+        def hooked():
+            hook()
+            QTimer.singleShot(200, lambda: app._window.close())
+
+        app._install_excepthook = hooked
+        code = app.main([])
+        print("main returned", code, flush=True)
+        sys.exit(code)
+        """)
+    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=child_env(tmp_path),
+                         capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr[-3000:]
+    assert out.stdout.strip() == "main returned 0"
+
+
+def test_a_window_deleted_at_once_does_not_report_on_its_deleted_self(tmp_path):
+    """A window made while settings.json could not be read, and deleted before
+    the event loop ran (a host that drops the widget at once): its start-up
+    report still ran, on the deleted window (heap corruption, 0xC0000374)."""
+    pytest.importorskip("PySide6")
+    code = textwrap.dedent("""
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication
+        app = QApplication([])
+        from sshcentral.gui import settings
+        from sshcentral.gui.embed import SSHCentralWidget
+        settings.save_problem = "settings.json could not be read (locked)"
+        widget = SSHCentralWidget()
+        widget.shutdown()
+        widget.deleteLater()
+        app.sendPostedEvents(None, QEvent.DeferredDelete)
+        for _ in range(5):
+            app.processEvents()
+        print("ok", flush=True)
+        """)
+    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=child_env(tmp_path),
+                         capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0 and out.stdout.strip() == "ok", (out.returncode,
+                                                                out.stderr[-2000:])

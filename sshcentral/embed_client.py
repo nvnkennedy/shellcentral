@@ -426,6 +426,19 @@ class SSHCentralProcess:
     def show_settings(self) -> None:
         self.call("show_settings")
 
+    # ---- settings, for a host that shows them on a page of its own ----
+    def settings_schema(self) -> dict:
+        return self.call("settings_schema")
+
+    def settings(self) -> dict:
+        return self.call("settings")
+
+    def apply_settings(self, changes: dict, persist: bool = True) -> dict:
+        return self.call("apply_settings", changes=changes, persist=persist)
+
+    def run_settings_action(self, key: str, timeout: float = 60.0) -> dict:
+        return self.call("run_settings_action", key=key, timeout=timeout)
+
     def new_session_dialog(self) -> None:
         self.call("new_session_dialog")
 

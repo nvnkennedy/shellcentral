@@ -506,7 +506,8 @@ class SshSessionWidget(QWidget):
         self.term.notice(f"\r\n\x1b[33m[connection lost — reconnecting{wait} for "
                          f"{window:.0f}s…]\x1b[0m\r\n".encode("utf-8"))
         if delay:
-            QTimer.singleShot(int(delay * 1000), self._try_reconnect)
+            # the tab as context: closed and deleted meanwhile, it does not run
+            QTimer.singleShot(int(delay * 1000), self, self._try_reconnect)
         else:
             self._try_reconnect()
 
@@ -519,7 +520,7 @@ class SshSessionWidget(QWidget):
             return
         if time.time() < self._reconnect_until:
             self.term.notice(b".")                       # progress dots
-            QTimer.singleShot(3000, self._try_reconnect)
+            QTimer.singleShot(3000, self, self._try_reconnect)
             return
         # window elapsed -> stop and let the user retry with Ctrl+R
         self._reconnecting = False
