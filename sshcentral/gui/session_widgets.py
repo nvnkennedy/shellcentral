@@ -135,16 +135,17 @@ def _close_handler(handler):
 # the mark it prints, and only the echo is dropped. A shell that already has
 # an ls alias keeps it; the leading space keeps it out of a history that
 # honours that.
-_LS_PROBE = ('echo "$SHELL"; ls --color=auto -d / >/dev/null 2>&1 && echo ls-colour-ok')
+_LS_PROBE = ('echo "$SHELL"; ls --color=auto -d / >/dev/null 2>&1 && echo ls-colour-ok; '
+             'uname -s')
 _LS_SHELLS = frozenset(("sh", "ash", "dash", "ksh", "mksh", "pdksh", "busybox", "hush"))
 _LS_MARK = b"\x1b]7719;sshcentral\x07"
 # The one line typed at a session's start: the ls alias and/or the Tab list's
 # prompt set-up (tab_completion.setup_part; on bash its first-word rule),
-# then the mark that ends what is not shown. The Tab list's set-up alone is
-# under 250 characters (a shell without a line editor reads a line through
-# the terminal's own input buffer: 255 on QNX). The ls alias is set only on
-# Linux targets, whose terminal takes a line of 4095, so a line with it is
-# never cut short; bash reads its rule with its line editor.
+# then the mark that ends what is not shown. Under 250 characters (a shell
+# without a line editor reads a line through the terminal's own input buffer:
+# 255 on QNX), but where the kernel is Linux (its terminal takes 4095) and on
+# bash (it reads the line with its line editor, and its rule alone is longer).
+# Over it, the line is the Tab list's set-up alone: under 250 by itself.
 _LS_PART = "alias ls >/dev/null 2>&1 || alias ls='ls --color=auto'"
 _LS_END = "printf '\\033]7719;sshcentral\\007'"
 _LINE_MAX = 250
@@ -161,11 +162,18 @@ _LS_HOLD_MAX = 64 * 1024     # ... and the most of it
 
 def _ls_colours_wanted(handler) -> bool:
     """Whether the line typed at the session's start sets the ls alias."""
+    return _ls_probe(handler)[0]
+
+
+def _ls_probe(handler) -> tuple:
+    """(whether the line typed at the session's start sets the ls alias,
+    whether the target's kernel is Linux). known_os says "linux" for any
+    Unix (QNX too), whose terminal may read a line of only 255 characters."""
     from . import settings as _s
     if not _s.get("ls_colors") or handler.known_os != "linux":
-        return False
+        return False, False
     if getattr(handler, "command_way", None) == "login":
-        return False                     # no exec channel: a login shell per probe
+        return False, False              # no exec channel: a login shell per probe
     handler._emit = lambda level, msg: None      # a check: no lines in the log
     try:
         result = handler.run(_LS_PROBE, timeout=4)
@@ -177,7 +185,8 @@ def _ls_colours_wanted(handler) -> bool:
     value = getattr(result, "value", result)
     lines = (getattr(value, "stdout", "") or "").splitlines()
     shell = os.path.basename(lines[0].strip()) if lines else ""
-    return "ls-colour-ok" in lines[1:] and (not shell or shell in _LS_SHELLS)
+    wanted = "ls-colour-ok" in lines[1:] and (not shell or shell in _LS_SHELLS)
+    return wanted, any(line.strip() == "Linux" for line in lines[1:])
 
 
 class _SshConnectThread(QThread):
@@ -190,6 +199,7 @@ class _SshConnectThread(QThread):
         self._log = log_callback
         self._cancel = threading.Event()
         self.ls_colours = False          # the start line sets the ls alias (_LS_PART)
+        self.linux = False               # ... and the target's kernel is Linux
 
     def cancel(self):
         """The tab closed: stop connecting (within a fraction of a second)."""
@@ -212,9 +222,9 @@ class _SshConnectThread(QThread):
             except Exception:
                 pass
             try:
-                self.ls_colours = _ls_colours_wanted(h)
+                self.ls_colours, self.linux = _ls_probe(h)
             except Exception:
-                self.ls_colours = False
+                self.ls_colours = self.linux = False
             self.ok.emit(h, shell)
         except Exception as exc:
             if h is not None:
@@ -338,6 +348,7 @@ class SshSessionWidget(QWidget):
         self._quick_drops = 0              # connections in a row that died at once
         self._ls_hold = None               # output held back after the start line
         self._ls_wanted = False            # the start line sets the ls alias (_LS_PART)
+        self._ls_linux = False             # the target's kernel is Linux (a long line fits)
         self._line_echo = b""              # how the start line's echo begins
         self._ls_input_seen = False        # typed or sent since this connection opened
         self._ls_last_output = 0.0
@@ -386,6 +397,9 @@ class SshSessionWidget(QWidget):
         if tab_part is None:
             return                       # the Tab list's probe has not answered yet
         parts = [part for part in ((_LS_PART if self._ls_wanted else ""), tab_part) if part]
+        if (len(" " + "; ".join(parts + [_LS_END]) + "\r") > _LINE_MAX and len(parts) > 1
+                and not self._ls_linux and getattr(tabs, "kind", None) != "bash"):
+            parts = [tab_part]           # (the shorter line: the Tab list's set-up)
         self._stop_ls_line()
         if not parts:
             return
@@ -440,6 +454,15 @@ class SshSessionWidget(QWidget):
             return b""
         return pull
 
+    def _show_held_output(self):
+        """The connection ends or is replaced: what the start line held back is
+        shown once the output still on its way has gone through the hold (in
+        order, the line's echo still dropped if its mark comes), and before
+        any notice that follows."""
+        hold = self._ls_hold
+        if hold is not None:
+            self.term.after_output(lambda: self._release_ls_hold(hold))
+
     def _release_ls_hold(self, hold=None):
         """No mark in time (a shell that ran the line otherwise), or the
         connection ended: what was held is shown as it came. *hold*: only that
@@ -477,6 +500,7 @@ class SshSessionWidget(QWidget):
         self._reconnect_until = 0.0
         self._connected_at = time.monotonic()
         self.term.reconnect_armed = False
+        self._release_ls_hold()          # (the previous connection's: before its end)
         self._drop_reader()
         self._drop_writer()
         previous = self.handler
@@ -508,13 +532,13 @@ class SshSessionWidget(QWidget):
         self.reader.closed.connect(self._on_disconnected)
         self.reader.start()
         # the GUI drains on a timer, and is told when output had to be skipped
-        self._release_ls_hold()          # (the previous connection's, if any)
         self._ls_input_seen = False
         self._ls_last_output = time.monotonic()
         self._stop_ls_line()
         self.term.set_source(self._shown_output(self.reader), self.reader.take_dropped)
-        self._ls_wanted = bool(getattr(self.sender(), "ls_colours", False)
-                               or getattr(self._ct, "ls_colours", False))
+        probe = self.sender() if hasattr(self.sender(), "ls_colours") else self._ct
+        self._ls_wanted = bool(getattr(probe, "ls_colours", False))
+        self._ls_linux = bool(getattr(probe, "linux", False))
         self._start_ls_line()            # (the ls alias, the Tab list's set-up, or nothing)
         # (before connected: what a host sends from that signal counts as typed,
         # and no setup line goes in after it)
@@ -634,7 +658,7 @@ class SshSessionWidget(QWidget):
         # automatically for ~30 s
         if self._user_closed or self._reconnecting:
             return
-        self._release_ls_hold()          # (what came before the end, shown first)
+        self._show_held_output()         # (what came before the end, shown first)
         status = self._exit_status()
         if status is not None:
             self._on_shell_ended(status)
@@ -684,6 +708,7 @@ class SshSessionWidget(QWidget):
         self.connected.emit(False, f"Session ended on {host}")
 
     def _start_reconnect(self, window: float = 30.0, delay: float = 0.0):
+        self._show_held_output()         # (before the notice; once only)
         self._reconnecting = True
         self.term.reconnect_armed = False
         self._reconnect_until = time.time() + delay + window
@@ -722,6 +747,7 @@ class SshSessionWidget(QWidget):
             return
         self.term.reconnect_armed = False
         self._quick_drops = 0              # asked for: no back-off
+        self._show_held_output()           # (before the notice)
         self.term.notice("\r\n\x1b[33m[reconnecting…]\x1b[0m\r\n".encode("utf-8"))
         self._start_reconnect()
 

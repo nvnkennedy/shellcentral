@@ -283,3 +283,37 @@ def test_the_timer_of_an_earlier_line_leaves_a_later_hold_alone(target, open_tab
     assert tab._ls_hold is later
     tab._release_ls_hold(later)                    # its own
     assert tab._ls_hold is None and "held" in screen(tab.term)
+
+
+def test_held_output_is_shown_in_order_on_a_reconnect_asked_for(target, open_tab,
+                                                               monkeypatch):
+    """Reconnect asked for while the start line's output is held: what was held
+    comes before the reconnect's notices (it came after them, with the line's
+    echo, once the new connection replaced the reader)."""
+    from sshcentral.gui import session_widgets
+    monkeypatch.setattr(session_widgets, "_LS_HOLD_MS", 60000)
+    (server, state) = target
+    state["mark"], state["late"] = False, b"held-before-reconnect\r\n"
+    tab = open_tab(server.port)
+    assert wait_until(lambda: tab._ls_hold is not None and tab._ls_hold[0])
+    tab._manual_reconnect()
+    assert wait_until(lambda: "reconnecting" in screen(tab.term), 10), screen(tab.term)
+    assert wait_until(lambda: "held-before-reconnect" in screen(tab.term), 10)
+    text = screen(tab.term)
+    assert text.index("held-before-reconnect") < text.index("reconnecting")
+
+
+def test_the_probe_says_whether_the_kernel_is_linux(target, make_config):
+    """known_os says "linux" for any Unix: a QNX target's terminal may read a
+    line of only 255 characters, so the probe asks the kernel itself."""
+    from sshcentral import SSHHandler
+    from sshcentral.gui import session_widgets
+    (server, state) = target
+    handler = SSHHandler(make_config(), safe=True, quiet=True)
+    handler.connect()
+    try:
+        handler._remote_os = "linux"
+        assert "uname -s" in session_widgets._LS_PROBE
+        assert session_widgets._ls_probe(handler) == (True, False)    # (no "Linux" line)
+    finally:
+        handler.disconnect()

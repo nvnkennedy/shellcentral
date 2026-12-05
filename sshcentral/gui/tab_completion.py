@@ -238,12 +238,13 @@ _SETUP = {
 # such rule of its own; with nothing to add, bash completes as it always does.
 # A word with a / in it is bash's alone. No process substitution: bash running
 # as sh (POSIX mode) cannot parse it before 5.1, and the whole line would fail.
-# The names are split on new lines with globbing off for the moment (a user's
-# own noglob stays as it was).
+# The names are split on new lines with globbing off for the moment; `local -`
+# (bash 4.4, and the rule runs only on 5.0 and later) gives the shell its own
+# options back when the function ends, also when a Ctrl+C ends it.
 BASH_FIRST_WORD = (
-    '[ -n "$BASH_VERSION" ] && { _sshc_i(){ local w=${COMP_WORDS[COMP_CWORD]} f g=$- '
+    '[ -n "$BASH_VERSION" ] && { _sshc_i(){ local - w=${COMP_WORDS[COMP_CWORD]} f '
     "IFS=$'\\n';COMPREPLY=();case $w in */*)return;;esac;set -f;COMPREPLY=($(compgen "
-    '-c -- "$w";compgen -d -- "$w"));case $g in *f*);;*)set +f;;esac;for f in ./"$w"*;'
+    '-c -- "$w";compgen -d -- "$w"));set +f;for f in ./"$w"*;'
     'do [ -x "$f" ]&&[ ! -d "$f" ]&&COMPREPLY+=("$f");done;};complete -p -I >/dev/null '
     '2>&1||complete -I -o bashdefault -o default -o filenames -F _sshc_i 2>/dev/null;'
     'case $(history 1) in *7719*) history -d $HISTCMD;; esac; }')

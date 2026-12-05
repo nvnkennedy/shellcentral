@@ -744,10 +744,13 @@ def test_bash_offers_the_folders_programs_on_the_first_word(tmp_path, posix):
     assert "-F mine" in mine.stdout and "_sshc_i" not in mine.stdout   # theirs kept
 
 
-def test_ksh_with_the_ls_alias_gets_both_in_its_one_line(ssh_server, ssh_tab):
-    """A Linux ksh whose ls colours: the ls alias and the Tab list's set-up go
-    out together (the line was cut to the set-up alone, losing the colours).
-    Only Linux targets get the alias, and their terminal takes 4095."""
+@pytest.mark.parametrize("kernel", ["Linux", "QNX"])
+def test_ksh_with_the_ls_alias_on_linux_gets_both_in_its_one_line(ssh_server, ssh_tab,
+                                                                  kernel):
+    """A ksh whose ls colours: on a Linux kernel (its terminal takes a line of
+    4095) the ls alias and the Tab list's set-up go out together; the line was
+    cut to the set-up alone, losing the colours. Elsewhere (QNX: 255) the line
+    stays under 250: the set-up alone."""
     from sshcentral.gui import session_widgets as sw
     from sshcentral.gui.tab_completion import setup_part
     shell = _target(ssh_server, "ksh")
@@ -758,7 +761,7 @@ def test_ksh_with_the_ls_alias_gets_both_in_its_one_line(ssh_server, ssh_tab):
             return run(channel, cmd)
         time.sleep(0.2)
         try:
-            channel.sendall(b"/bin/ksh\nls-colour-ok\n")
+            channel.sendall(f"/bin/ksh\nls-colour-ok\n{kernel}\n".encode())
             channel.send_exit_status(0)
             channel.close()
         except Exception:
@@ -768,5 +771,9 @@ def test_ksh_with_the_ls_alias_gets_both_in_its_one_line(ssh_server, ssh_tab):
     assert wait_until(lambda: any(b"7719" in line for line in shell.lines)), \
         _why(widget, shell, ssh_server)
     line = next(line for line in shell.lines if b"7719" in line)
-    assert sw._LS_PART.encode() in line and setup_part("ksh").encode() in line
+    assert setup_part("ksh").encode() in line
+    if kernel == "Linux":
+        assert sw._LS_PART.encode() in line
+    else:
+        assert sw._LS_PART.encode() not in line and len(line) + 1 <= sw._LINE_MAX
     assert len(" " + "; ".join([setup_part("ksh"), sw._LS_END]) + "\r") <= sw._LINE_MAX
