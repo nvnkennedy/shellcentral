@@ -2,8 +2,8 @@
 
 # SSH Central
 
-[![PyPI](https://img.shields.io/pypi/v/sshcentral.svg)](https://pypi.org/project/sshcentral/)
-[![Python](https://img.shields.io/pypi/pyversions/sshcentral.svg)](https://pypi.org/project/sshcentral/)
+[![PyPI](https://img.shields.io/pypi/v/sshcentral?label=PyPI)](https://pypi.org/project/sshcentral/)
+[![Python](https://img.shields.io/badge/Python-3.8%2B-blue)](https://pypi.org/project/sshcentral/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 > **SSH Central is the successor of TurboSSH.** It carries on from TurboSSH 2.7.0
