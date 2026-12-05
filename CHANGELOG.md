@@ -38,6 +38,11 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   seconds per folder; a target slower than 2 s gets the Tab itself. Bash and
   zsh keep their own; Settings › Defaults › Tab completion (auto, list, shell).
   Never on Windows targets, serial or local terminals.
+- **Tab on bash's first word also offers the current folder's programs** as
+  `./hello.sh` (bash's own Tab offered them only once `./` was typed), next to
+  the commands and folders bash offers. A first-word completion rule (bash 5.0
+  and later) set with the session's start line; not set where bash already has
+  a first-word rule of its own.
 - **ls in colour on targets whose shell does not colour a listing** (BusyBox,
   toybox): set in the session's shell where its login shell is a minimal one
   (sh, ash, ksh, dash) and its ls takes `--color=auto`; an ls alias the target
@@ -62,7 +67,7 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   Host programs that name it "SFTP" (or "SFTP 2") still find it; its action keeps
   the name `sftp`.
 - **The line SSH Central types at a session's start** (the ls alias and the Tab
-  list's prompt set-up, on the targets above) goes out only on the first prompt,
+  list's prompt set-up or bash's first-word rule, on the targets above) goes out only on the first prompt,
   once the output has gone quiet, and only while nothing has been typed or sent
   (a host program's first line included); its echo is not shown. It starts with
   a space, which keeps it out of bash's history; BusyBox ash and ksh keep it in
