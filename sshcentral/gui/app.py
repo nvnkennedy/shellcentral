@@ -122,19 +122,26 @@ def _install_excepthook():
 def _create_shortcuts_once():
     """Create the Desktop + Start-Menu shortcuts ONCE (the setting is "on first
     run"). They are not re-created on later launches: a shortcut the user deleted
-    stays deleted, and launching never shells out to PowerShell again."""
+    stays deleted. One that is there but broken (its icon was in a single-file
+    exe's temporary folder, an update took its program away) or without the
+    app's ID is written again (cli.refresh_shortcuts). Then the bundled app they
+    start is unpacked, so their first start is as quick as the next."""
     try:
         from . import settings as _s
         if not _s.get("make_shortcut_first_run"):
             return                       # user opted out of shortcut creation
+        from .. import bundled
+        from ..cli import create_desktop_shortcut, refresh_shortcuts, shortcut_spec
         flag = os.path.join(_FLAG_DIR, "shortcuts-fast-v1")
         if os.path.exists(flag):
-            return
-        from ..cli import create_desktop_shortcut
-        create_desktop_shortcut()
-        os.makedirs(_FLAG_DIR, exist_ok=True)
-        with open(flag, "w") as fh:
-            fh.write("1")
+            refresh_shortcuts()
+        else:
+            create_desktop_shortcut()
+            os.makedirs(_FLAG_DIR, exist_ok=True)
+            with open(flag, "w") as fh:
+                fh.write("1")
+        if shortcut_spec()["args"] == "-m sshcentral.bundled":
+            bundled.ensure_app()
     except Exception as exc:
         _crash_log(f"shortcut creation failed: {exc}")
 
@@ -198,12 +205,14 @@ def main(argv=None):
     except Exception:
         pass
     # Windows: set an explicit AppUserModelID BEFORE any window so the taskbar
-    # shows our icon (instead of the generic python/pythonw icon).
+    # shows our icon (instead of the generic python/pythonw icon). The Desktop
+    # and Start-menu shortcuts carry the same ID: the taskbar takes the window
+    # and a shortcut (or a pin of it) for one app, with the shortcut's icon.
     if os.name == "nt":
         try:
             import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-                "SSHCentral.Terminal.1")
+            from ..bundled import APP_ID
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
         except Exception:
             pass
     app = QApplication([sys.argv[0]] + list(args.qt_args))

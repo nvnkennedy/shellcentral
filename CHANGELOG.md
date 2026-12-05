@@ -78,6 +78,11 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   On Windows pip now installs PySide6 with it (the GUI runs from source), and
   the wheel ships the app as a folder, unpacked once per version to
   `%LOCALAPPDATA%\SSH Central\`.
+- **The app showed no icon** on its Desktop and Start-menu shortcuts, the
+  taskbar, Alt+Tab and Task Manager: the shortcuts pointed at an icon in a
+  deleted temporary folder. They now show the icon, carry the app's ID and
+  start the bundled app; broken ones are mended on the next start (after the
+  update, start `sshcentral-gui` once, or run `sshcentral-shortcut`).
 
 ### Tests and tools
 - A test run no longer leaves its `sshcentral-tests-*` folder in the temporary

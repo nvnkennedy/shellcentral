@@ -280,60 +280,108 @@ def shortcut_paths(name: str = "SSH Central") -> list:
             os.path.join(programs, f"{name}.lnk")]
 
 
+_SHORTCUT_NOTE = "SSH Central - SSH / Serial / SFTP toolkit"
+
+
+def shortcut_spec() -> dict:
+    """What the Desktop and Start-menu shortcuts run and show, for this install:
+    ``target``, ``args``, ``workdir``, ``icon`` — every one a file that outlasts
+    this process and an update.
+
+    * a pip install: ``pythonw -m sshcentral.bundled``, which starts the bundled
+      app (a program of its own, its icon in Task Manager) of whatever version
+      is installed then, or the GUI from source where there is no bundled app;
+      the icon is the package's;
+    * the bundled app, unpacked by a pip install: the same, from the Python that
+      unpacked it;
+    * a single-file exe on its own (the GitHub download): that exe, its own icon.
+      Never anything in its temporary folder: that goes when it ends, and a
+      shortcut showing an icon from there showed none.
+    """
+    from . import bundled
+    if getattr(sys, "frozen", False):
+        source = bundled.source_of_running_app()
+        if source is None:
+            exe = os.path.abspath(sys.executable)
+            return {"target": exe, "args": "", "workdir": os.path.dirname(exe), "icon": exe}
+        pyw = source["pythonw"]
+        icon = os.path.join(source["package"], "assets", "icon.ico")
+        if not os.path.isfile(icon):
+            icon = os.path.abspath(sys.executable)
+        return {"target": pyw, "args": "-m sshcentral.bundled",
+                "workdir": os.path.dirname(pyw), "icon": icon}
+    pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    if not os.path.isfile(pyw):
+        pyw = sys.executable
+    module = "sshcentral.bundled" if os.path.isfile(bundled.zip_path()) else "sshcentral.gui"
+    return {"target": pyw, "args": f"-m {module}", "workdir": os.path.dirname(pyw),
+            "icon": _icon_path()}
+
+
+def _write_shortcut(path: str, spec: dict) -> bool:
+    from . import bundled, winlink
+    try:
+        winlink.write(path, spec["target"], spec["args"], spec["workdir"], spec["icon"],
+                      _SHORTCUT_NOTE, app_id=bundled.APP_ID)
+        return True
+    except OSError:
+        return False
+
+
 def create_desktop_shortcut(name: str = "SSH Central") -> bool:
     """
     Create shortcuts to the GUI on the **Desktop and the Start Menu** (Windows
-    only), each with the bundled automotive icon. Points at the prebuilt exe if
-    present, else at `pythonw -m sshcentral.gui`. Idempotent — safe to call on
-    every launch. Uses PowerShell's WScript.Shell (no extra dependency).
+    only): see :func:`shortcut_spec` for what they run and show. Each carries
+    the app's AppUserModelID, so the taskbar takes the running window, the
+    shortcut and a pin of it for one app, with its icon and name. Idempotent.
     """
     if os.name != "nt":
         return False
-    import importlib.util
-    exe = _gui_exe_path()
-    pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    frozen = bool(getattr(sys, "frozen", False))
-    have_qt = importlib.util.find_spec("PySide6") is not None
-    if (not frozen) and os.path.exists(pyw) and have_qt:
-        # FAST path: run from source with the installed PySide6 — avoids the bundled
-        # onefile exe self-extracting ~75 MB on every launch (slow startup).
-        target, args, workdir = pyw, "-m sshcentral.gui", os.path.dirname(pyw)
-    elif os.path.exists(exe):
-        target, args, workdir = exe, "", os.path.dirname(exe)
-    else:
-        target = pyw if os.path.exists(pyw) else sys.executable
-        args = "-m sshcentral.gui"
-        workdir = os.path.dirname(target)
-    icon = _icon_path()
-    icon_line = (f"  $lnk.IconLocation = {_ps_quote(icon + ',0')};\n"
-                 if os.path.exists(icon) else "")
-    args_line = f"  $lnk.Arguments = {_ps_quote(args)};\n" if args else ""
-    # Desktop + Start-Menu\Programs, both in one PowerShell pass.
-    ps = (
-        "$ws = New-Object -ComObject WScript.Shell;\n"
-        "$dirs = @([Environment]::GetFolderPath('Desktop'),"
-        " [Environment]::GetFolderPath('Programs'));\n"
-        "foreach ($d in $dirs) {\n"
-        "  if (-not (Test-Path $d)) { continue }\n"
-        f"  $p = [IO.Path]::Combine($d, {_ps_quote(name + '.lnk')});\n"
-        "  $lnk = $ws.CreateShortcut($p);\n"
-        f"  $lnk.TargetPath = {_ps_quote(target)};\n"
-        f"{args_line}"
-        f"  $lnk.WorkingDirectory = {_ps_quote(workdir)};\n"
-        f"{icon_line}"
-        "  $lnk.Description = 'SSH Central - SSH / Serial / SFTP toolkit';\n"
-        "  $lnk.Save();\n"
-        "}"
-    )
-    try:
-        # CREATE_NO_WINDOW: launched from pythonw / the windowed exe there is no
-        # console to inherit, so PowerShell would otherwise flash one open
-        subprocess.run(["powershell", "-NoProfile", "-Command", ps],
-                       check=True, capture_output=True, timeout=30,
-                       creationflags=_NO_WINDOW)
+    spec = shortcut_spec()
+    written = [_write_shortcut(path, spec) for path in shortcut_paths(name)
+               if os.path.isdir(os.path.dirname(path))]
+    return bool(written) and all(written)
+
+
+def _shortcut_needs_repair(info: dict) -> bool:
+    """Is the SSH Central shortcut *info* (see winlink.read) one to write again?
+    Broken (its program or its icon gone: the icon of a single-file exe's
+    temporary folder, the exe an update replaced), without the app's ID (the
+    taskbar then took the window and the shortcut for two apps), or a program
+    file given Python's arguments."""
+    from . import bundled
+    target, icon = info.get("target") or "", info.get("icon") or ""
+    if not os.path.isfile(target) or not os.path.isfile(icon):
         return True
-    except Exception:
-        return False
+    if info.get("app_id") != bundled.APP_ID:
+        return True
+    return ("-m" in (info.get("args") or "").split()
+            and not os.path.basename(target).lower().startswith("python"))
+
+
+def _is_ours(info: dict) -> bool:
+    from . import bundled
+    target = info.get("target") or ""
+    base = os.path.basename(target).lower()
+    return (info.get("app_id") == bundled.APP_ID or base == bundled.EXE_NAME
+            or (base.startswith("python") and "sshcentral" in (info.get("args") or "")))
+
+
+def refresh_shortcuts(name: str = "SSH Central") -> list:
+    """Write again the SSH Central shortcuts that are there but broken or out
+    of date (see _shortcut_needs_repair); a shortcut the user deleted stays
+    deleted, and one that works is left as it is. Returns the paths written."""
+    if os.name != "nt":
+        return []
+    from . import winlink
+    spec = shortcut_spec()
+    done = []
+    for path in shortcut_paths(name):
+        info = winlink.read(path)
+        if info and _is_ours(info) and _shortcut_needs_repair(info) \
+                and _write_shortcut(path, spec):
+            done.append(path)
+    return done
 
 
 def ensure_shortcuts(name: str = "SSH Central") -> bool:
