@@ -6,7 +6,7 @@ toolkit built on Paramiko, usable three ways from one install:
 1. **Python API** — import and script it (test frameworks, automation).
 2. **CLI** — `sshcentral …` / `python -m sshcentral …` (argument-driven).
 3. **Qt (PySide6) GUI** — `sshcentral-gui` (every operation as a button; build a
-   standalone `.exe` with the bundled automotive-SSH icon).
+   standalone `.exe` with the bundled SSH Central icon).
 
 ```bash
 pip install sshcentral          # everything except the GUI toolkit
@@ -139,14 +139,16 @@ and tabs for **Command**, **Files (SFTP)**, **Serial**, and **Log stream** — e
 operation is a button, and all commands, results, and live logs appear in one log
 pane (with Clear / Save log). Opens the docs on first launch.
 
-### Build a standalone .exe (with the automotive-SSH icon)
+### Build a standalone .exe (with the SSH Central icon)
 ```bash
 pip install "sshcentral[gui]" pyinstaller
 python scripts/build_exe.py            # -> dist/sshcentral-gui/sshcentral-gui.exe
 python scripts/build_exe.py --onefile  # -> dist/sshcentral-gui.exe
 ```
-The bundled `sshcentral/assets/icon.ico` (a car over a `>_` prompt) is used as
-the executable and window icon.
+The bundled `sshcentral/assets/icon.ico` (a hub of six devices around a `>_`
+prompt) is used as the executable and window icon. `python scripts/draw_icon.py`
+draws it, every size from its own master, and writes the icon files of the package
+and the website (`--preview DIR` also writes a sheet of every size to look at).
 
 ---
 
