@@ -3,7 +3,39 @@
 All notable changes to SSH Central. Dates are ISO-8601. SSH Central carries on
 from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section.
 
-## 1.0.0 — unreleased
+## 1.0.1 — unreleased
+
+### Changed
+- **A new icon, one family with ADB Central's.** A white hub of six devices,
+  the top one amber, around a green ring with the `>_` prompt, on a charcoal
+  tile; in the light themes and on a light taskbar the light tile (charcoal
+  devices and prompt, a hairline edge). Each size from 16 to 256 px is drawn
+  from a master made for it (bolder lines the smaller it gets), and the website
+  has it too, as its favicon.
+
+### Fixed
+- **Quitting while a worker thread still ran ended the app with Qt's abort**
+  (exit code 0xC0000409, a Windows error report) instead of 0: closing the
+  window while an SSH tab was still connecting to a machine that does not
+  answer, or while a transfer was being cancelled. The same for the process a
+  host program starts with `--control`, which reads that exit code. Such a
+  worker now gets up to 3 s, and the process then ends with its own code.
+- **A program with SSH Central in its own window (`SSHCentralWidget`) that quit
+  while an SSH tab was still connecting was aborted by Qt** at its end. Closing
+  a tab now stops its connect at once (it went on for the whole timeout, every
+  retry), and the quit waits a moment for such workers.
+
+### Tests and tools
+- A test run no longer leaves its `sshcentral-tests-*` folder in the temporary
+  folder, nor PowerShell's module cache in the checkout (the test home now has
+  the AppData folders Windows looks for), and the local-terminal tests read a
+  line the terminal wrapped whole (a long temporary folder made the prompt wrap
+  and failed them). The tests that need an address nobody answers use one from
+  the documentation range (192.0.2.1), never a private one that may be a real
+  machine on a company network.
+- `scripts/draw_icon.py` draws the icon from its masters.
+
+## 1.0.0 — 2026-12-05
 
 SSH Central is a new tool that carries on from TurboSSH 2.7.0. Everything has
 its new name: the PyPI project (`pip install sshcentral`, `"sshcentral[gui]"`
