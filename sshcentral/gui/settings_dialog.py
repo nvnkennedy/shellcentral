@@ -197,6 +197,10 @@ class SettingsDialog(QDialog):
         self.duplicate.setCurrentIndex(max(0, self.duplicate.findData(
             self.cfg.get("duplicate_session_action") or "new")))
         f.addRow("A saved session that is open", self.duplicate)
+        self.ls_colors = QCheckBox("Colour ls on targets whose shell does not "
+                                   "(busybox, toybox)")
+        self.ls_colors.setChecked(bool(self.cfg.get("ls_colors", True)))
+        f.addRow("Listings", self.ls_colors)
         return w
 
     def _page_jump(self):
@@ -305,6 +309,7 @@ class SettingsDialog(QDialog):
             "default_baud": self.baud.value(),
             "save_format": self.save_format.currentData(),
             "duplicate_session_action": self.duplicate.currentData(),
+            "ls_colors": self.ls_colors.isChecked(),
         }
         if not self._theme_locked:
             result["theme"] = self.theme.currentText()

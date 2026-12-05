@@ -6,6 +6,7 @@ GUI thread, so the window never blocks."""
 
 from __future__ import annotations
 
+import os
 import socket
 import threading
 import time
@@ -121,6 +122,39 @@ def _close_handler(handler):
             qtutil.run_teardown(closer, "close-orphan")
 
 
+# ls colours on a target whose shell does not colour a listing by itself
+# (busybox, toybox): after the connect, the target is asked once, over a
+# channel of its own, for its login shell and whether its ls takes
+# --color=auto; with a POSIX shell, and an ls that can, the interactive shell
+# gets one line, once its first prompt is on screen. The line and what it
+# makes the shell print are not shown: the output after it is held back until
+# the mark the line prints last, and the prompt line is drawn anew. A shell
+# that already has an ls alias (bash's .bashrc) keeps it.
+_LS_PROBE = ('echo "$SHELL"; ls --color=auto -d / >/dev/null 2>&1 && echo ls-colour-ok')
+_POSIX_SHELLS = frozenset(("sh", "bash", "ash", "dash", "ksh", "mksh", "pdksh", "zsh",
+                           "busybox", "hush", "yash"))
+_LS_MARK = b"\x1b]7719;sshcentral\x07"
+_LS_LINE = ("alias ls >/dev/null 2>&1 || { ls --color=auto -d / >/dev/null 2>&1 && "
+            "alias ls='ls --color=auto'; }; printf '\\033]7719;sshcentral\\007'\r")
+_LS_SEND_MS = 600            # after the shell opened: its first prompt is on screen
+_LS_HOLD_MS = 3000           # the most the output after the line is held back
+_LS_HOLD_MAX = 64 * 1024     # ... and the most of it
+
+
+def _ls_colours_wanted(handler) -> bool:
+    """Whether the target's interactive shell gets the ls line (see _LS_LINE)."""
+    from . import settings as _s
+    if not _s.get("ls_colors") or handler.known_os != "linux":
+        return False
+    if getattr(handler, "command_way", None) == "login":
+        return False                     # no exec channel: a login shell per probe
+    result = handler.run(_LS_PROBE, timeout=10)
+    value = getattr(result, "value", result)
+    lines = (getattr(value, "stdout", "") or "").splitlines()
+    shell = os.path.basename(lines[0].strip()) if lines else ""
+    return "ls-colour-ok" in lines[1:] and (not shell or shell in _POSIX_SHELLS)
+
+
 class _SshConnectThread(QThread):
     ok = Signal(object, object)     # handler, shell
     fail = Signal(str)
@@ -130,6 +164,7 @@ class _SshConnectThread(QThread):
         self.cfg = cfg
         self._log = log_callback
         self._cancel = threading.Event()
+        self.ls_colours = False          # the shell gets the ls line (_LS_LINE)
 
     def cancel(self):
         """The tab closed: stop connecting (within a fraction of a second)."""
@@ -151,6 +186,10 @@ class _SshConnectThread(QThread):
                 h.detect_os()
             except Exception:
                 pass
+            try:
+                self.ls_colours = _ls_colours_wanted(h)
+            except Exception:
+                self.ls_colours = False
             self.ok.emit(h, shell)
         except Exception as exc:
             if h is not None:
@@ -284,6 +323,42 @@ class SshSessionWidget(QWidget):
                               else self._on_fail)
         self._ct.start()
 
+    # ---- the ls line (see _LS_LINE) ----
+    def _send_ls_line(self):
+        if self._closed or self._writer is None or self.reader is None:
+            return
+        self._ls_hold = (bytearray(), time.monotonic())
+        self._send(_LS_LINE.encode())
+        QTimer.singleShot(_LS_HOLD_MS, self, self._release_ls_hold)
+
+    def _shown_output(self, reader):
+        """*reader*'s output as the terminal shows it: while the ls line runs,
+        held back until its mark, which ends what is not shown."""
+        def pull(maxn=262144):
+            data = reader.pull(maxn)
+            if self._ls_hold is None or reader is not self.reader:
+                return data
+            held, _since = self._ls_hold
+            held += data
+            mark = held.find(_LS_MARK)
+            if mark >= 0:
+                self._ls_hold = None
+                # the prompt line the line was typed on is drawn anew by the
+                # shell's next prompt, which follows the mark
+                return b"\r\x1b[K" + bytes(held[mark + len(_LS_MARK):])
+            if len(held) > _LS_HOLD_MAX:
+                self._ls_hold = None
+                return bytes(held)
+            return b""
+        return pull
+
+    def _release_ls_hold(self):
+        """No mark in time (a shell that ran the line otherwise): what was held
+        is shown as it came."""
+        hold, self._ls_hold = self._ls_hold, None
+        if hold is not None and hold[0] and not self._closed:
+            self.term.feed(bytes(hold[0]))
+
     def _drop_reader(self):
         """Stop the current reader without waiting on the GUI thread. It is
         parked, so it can finish on its own and is never destroyed mid-run."""
@@ -343,7 +418,11 @@ class SshSessionWidget(QWidget):
         self.reader.closed.connect(self._on_disconnected)
         self.reader.start()
         # the GUI drains on a timer, and is told when output had to be skipped
-        self.term.set_source(self.reader.pull, self.reader.take_dropped)
+        self._ls_hold = None
+        self.term.set_source(self._shown_output(self.reader), self.reader.take_dropped)
+        if getattr(self.sender(), "ls_colours", False) or getattr(self._ct, "ls_colours",
+                                                                  False):
+            QTimer.singleShot(_LS_SEND_MS, self, self._send_ls_line)
         # keyboard Ctrl-C should also drop the buffered flood, not just the button
         self.term.on_interrupt = lambda: self.reader.flush() if self.reader else None
         self._on_term_resize(self.term.cols, self.term.rows)

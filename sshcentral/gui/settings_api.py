@@ -102,6 +102,11 @@ def _sections():
                     "cannot be shared, always asks.",
                     choices=[{"value": "new", "label": "Open another"},
                              {"value": "switch", "label": "Go to the open tab"}]),
+             _field("ls_colors", "Colour ls output on targets that do not", "bool",
+                    "On a target whose shell does not colour a listing by itself "
+                    "(busybox, toybox), ls colours it as on a Linux PC: set quietly "
+                    "when an SSH session starts, where ls can. Sessions opened from "
+                    "now on."),
          ]},
         {"key": "jump_host", "title": "Jump host",
          "help": "The RDP / Windows machine SSH Central hops through: entered once, "

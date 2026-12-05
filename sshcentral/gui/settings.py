@@ -45,6 +45,8 @@ DEFAULTS = {
     # opening a saved session that is open already: "new" opens another (its
     # tab numbered), "switch" brings the open tab to the front
     "duplicate_session_action": "new",
+    # ls colours a listing on targets whose shell does not by itself (busybox)
+    "ls_colors": True,
     # where the file browser's local pane opens (remembered from last time)
     "local_browser_dir": "",
     "open_docs_first_run": True,

@@ -27,6 +27,10 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   tab numbered ("board (2)"); a number is not given again until all of that
   session's tabs have closed. Settings › Defaults › "A saved session that is
   open" can bring its open tab to the front instead.
+- **ls in colour on targets whose shell does not colour a listing** (busybox,
+  toybox): set quietly when an SSH session starts, where the login shell is a
+  POSIX one and its ls takes `--color=auto`; an ls alias the target has already
+  is kept. Settings › Defaults › Listings turns it off.
 
 ### Fixed
 - **Quitting while a worker thread still ran ended the app with Qt's abort**
