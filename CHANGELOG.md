@@ -3,7 +3,7 @@
 All notable changes to SSH Central. Dates are ISO-8601. SSH Central carries on
 from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section.
 
-## 1.1.0 — unreleased
+## 1.1.0 — 2026-12-05
 
 ### New
 - **A new icon, one family with ADB Central's.** A white hub of six devices,
