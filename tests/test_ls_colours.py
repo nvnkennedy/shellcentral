@@ -165,7 +165,7 @@ def test_the_setting_is_in_settings_and_the_schema():
 
 def test_the_line_starts_with_a_space_and_goes_only_to_minimal_shells(target, open_tab):
     from sshcentral.gui import session_widgets
-    assert session_widgets._LS_LINE.startswith(" ")    # kept out of a history
+    assert not session_widgets._LS_PART.startswith(" ")    # (the line adds the space)
     (server, state) = target
     state["shell"] = "/bin/bash"                       # bash sets an alias of its own
     open_tab(server.port)

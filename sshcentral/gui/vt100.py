@@ -524,6 +524,15 @@ class Vt100Terminal(QWidget):
         self._feed(data if isinstance(data, bytes) else data.encode())
         self._refresh()
 
+    def feed_output(self, data: bytes) -> None:
+        """The program's output as the pump feeds it: through ``feed_filter``
+        (the Tab list's), then onto the screen."""
+        if self.feed_filter is not None:
+            self.feed_filter(data, self._feed)
+        else:
+            self._feed(data)
+        self._refresh()
+
     def _feed_slice(self) -> bool:
         """Feed one slice of the reader's backlog (called by the pump). True if
         there is probably more. Once the source is empty, what was queued

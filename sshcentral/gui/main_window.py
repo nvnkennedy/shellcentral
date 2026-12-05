@@ -215,7 +215,7 @@ class MainWindow(QMainWindow):
             self.toggle_sidebar(True)
         # with the window as context: deleted first (a host that dropped it at
         # once), the report does not run on a deleted window
-        QTimer.singleShot(0, self, self._report_store_problems)
+        qtutil.single_shot(0, self, self._report_store_problems)
 
     def _set_theme_mode(self, choice):
         """``None``: the user's saved theme. A name: that theme, chosen by the

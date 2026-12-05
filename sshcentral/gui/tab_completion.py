@@ -8,13 +8,15 @@ the list offers commands (the PATH's, the shell's built-ins) and the programs
 in the current folder as ``./name``. Bash and zsh keep their own Tab (setting
 ``tab_completion``: "auto"; "list" always uses the list, "shell" never).
 
-How it knows the line and the folder: once, at the session's start, one quiet
-line appends an invisible OSC 7 (``ESC ] 7 ; file://host/path BEL``) to the
-end of the shell's prompt. Where the terminal's cursor stands when that
-sequence arrives is where the typed line begins, and the path is the shell's
-folder. The line, its echo and the prompt the shell prints after it are not
-shown (see :class:`PromptTracker`); the sequence itself never reaches the
-screen.
+How it knows the line and the folder: at the session's start, the one line
+SSH Central types on the first prompt (see ``session_widgets``: only on a
+quiet prompt, only while nothing has been typed, its echo not shown) also
+appends an invisible OSC 7 (``ESC ] 7 ; file://host/path BEL``) to the end of
+the shell's prompt (:func:`setup_part`). Where the terminal's cursor stands
+when that sequence arrives is where the typed line begins, and the path is
+the shell's folder; the sequence itself never reaches the screen
+(:class:`PromptTracker`). Bash takes the line out of its history again; ash,
+ksh and dash keep it there.
 
 What it costs: the list is read with one ``ls -AF`` of the folder over the
 connection that is already open (a channel of its own, never a new login),
@@ -199,7 +201,7 @@ _ANSWER = "@@sshc-tab@@"
 PROBE = ('k=none; [ -n "$BASH_VERSION" ] && k=bash; [ -n "$ZSH_VERSION" ] && k=zsh; '
          '[ -n "$KSH_VERSION" ] && k=ksh; [ "$k" = none ] && '
          'case $(readlink /proc/$$/exe 2>/dev/null) in *busybox*) k=ash;; *dash) k=dash;; '
-         'esac; echo "' + _ANSWER + '$k"')
+         'esac; echo "' + _ANSWER + '$k:$PATH"')
 # shells whose own Tab is good: "auto" leaves them alone
 OWN_TAB_SHELLS = ("bash", "zsh")
 SETUP_SHELLS = ("bash", "zsh", "ksh", "ash", "dash")
@@ -210,32 +212,29 @@ SETUP_SHELLS = ("bash", "zsh", "ksh", "ash", "dash")
 # line editor), and prints the marker with the shell's PATH. It starts with a
 # space (bash keeps it out of its history with ignorespace; otherwise it is
 # taken out again). A shell that is not the one probed says "none".
-_DONE = "echo SSHC''_TAB:@KIND@:\"$PATH\""
-_NONE = "||echo SSHC''_TAB:none:"
 _POSIX_ONLY = '[ -z "$BASH_VERSION$ZSH_VERSION$KSH_VERSION" ]'
 _SETUP = {
     "bash": ('[ -n "$BASH_VERSION" ] && { PS1="$PS1"\'\\[\\033]7;file://${PWD}\\007\\]\'; '
-             'case $(history 1) in *SSHC*) history -d $HISTCMD;; esac; ' + _DONE + "; }"),
+             'case $(history 1) in *7719*) history -d $HISTCMD;; esac; }'),
     "zsh": ('[ -n "$ZSH_VERSION" ] && { PS1="$PS1"$\'%{\\e]7;file://%d\\a%}\'; '
-            + _DONE + "; }"),
+            + "}"),
     # (kept under 255 characters: a shell without its line editor reads a
     # line through the terminal's own input buffer, as small as that on QNX)
     "ksh": ('[ -n "$KSH_VERSION" ]&&{ _d=$(print \'\\001\\r\');case $PS1 in '
             '?"${_d#?}"*)_d=${PS1%"${PS1#?}"};;*)PS1=$_d$PS1;_d=${_d%?};;esac;'
             'PS1="$PS1$_d$(print \'\\033]7;file://\')\\${PWD}$(print \'\\007\')$_d";'
-            "unset _d;" + _DONE + ";}"),
+            "unset _d;}"),
     "ash": (_POSIX_ONLY + ' && { PS1="$PS1"\'\\[\\033]7;file://${PWD}\\007\\]\'; '
-            + _DONE + "; }"),
+            + "}"),
     "dash": (_POSIX_ONLY + ' && { PS1="$PS1$(printf \'\\033]7;file://\')\\${PWD}'
-             '$(printf \'\\007\')"; ' + _DONE + "; }"),
+             '$(printf \'\\007\')"; ' + "}"),
 }
 
 
-def setup_line(kind: str) -> str:
-    """The line (with its Enter) that makes the *kind* shell's prompt report
-    its folder; "" for a shell SSH Central does not set up."""
-    body = _SETUP.get(kind)
-    return " " + body.replace("@KIND@", kind) + _NONE + "\r" if body else ""
+def setup_part(kind: str) -> str:
+    """The command that makes the *kind* shell's prompt report its folder, for
+    the line typed at the session's start; "" for a shell not set up."""
+    return _SETUP.get(kind, "")
 
 
 def probe_answer(text) -> str:
@@ -245,10 +244,15 @@ def probe_answer(text) -> str:
     return kind if kind in SETUP_SHELLS else "none"
 
 
+def probe_path(text):
+    """The PATH the probe found (for the commands a first word can be), or None."""
+    match = re.search(re.escape(_ANSWER) + r"\w+:([^\r\n]*)", text or "")
+    return match.group(1) if match and match.group(1) else None
+
+
 # ------------------------------------------------------------ the prompt
 _OSC7_START = b"\x1b]7;"
 _OSC7 = re.compile(rb"\x1b\]7;([^\x07\x1b]*)(?:\x07|\x1b\\)")
-_MARKER = re.compile(rb"SSHC_TAB:([a-z]+):([^\r\n]*)\r?\n")
 _OSC7_LONGEST = 4096          # an OSC 7 longer than this is not one
 _SOH = b"\x01"                # ksh's delimiter of what takes no room in PS1
 
@@ -270,37 +274,21 @@ class PromptTracker:
     """Reads the shell's output on its way to the screen (the terminal's
     ``feed_filter``): every OSC 7 is taken out, and where the cursor stands
     when one arrives is remembered as the start of the typed line (*mark*),
-    its path as the shell's folder (*cwd*).
-
-    While the setup line runs (:meth:`begin_setup`) the output is held back:
-    the line's echo and its marker are dropped, the prompt it was typed at is
-    erased and the shell's new prompt drawn in its place, so the screen looks
-    as it did. If the marker never comes, :meth:`release` shows what was held,
-    as it came."""
+    its path as the shell's folder (*cwd*). (The line that sets the prompt up
+    is hidden by the session that types it.)"""
 
     def __init__(self, screen):
         self.screen = screen
         self.cwd = None
         self.mark = None             # (row id, column, columns, lines)
-        self.kind = None             # what the setup line's marker said
-        self.path = None             # the shell's PATH, from the marker
+        self.path = None             # the shell's PATH, from the probe
         self.last_output = 0.0       # time.monotonic() of the last output
-        self.setup = None            # None, "sent" or "marker"
-        self.setup_since = 0.0
         self._tail = b""             # an OSC 7 still arriving
         self._soh_next = False       # a ^A may follow the last OSC 7
-        self._held = bytearray()     # output held back during the setup
 
     # ---- the terminal's feed_filter
     def filter(self, data: bytes, feed) -> None:
         self.last_output = time.monotonic()
-        if self.setup is not None:
-            self._held += data
-            try:
-                self._advance_setup(feed)
-            except Exception:        # never lose output
-                self.release(feed)
-            return
         self._show(data, feed)
 
     def _show(self, data: bytes, feed) -> None:
@@ -328,7 +316,7 @@ class PromptTracker:
                     feed(data[pos:start])
                 self._tail = data[start:]
                 return
-            # the ^A of ksh's prompt around it go too (see setup_line)
+            # the ^A of ksh's prompt around it go too (see setup_part)
             lead = start - 1 if start > pos and data[start - 1:start] == _SOH else start
             if lead > pos:
                 feed(data[pos:lead])
@@ -360,38 +348,6 @@ class PromptTracker:
         except Exception:            # (output is never lost over it)
             self.mark = None
 
-    # ---- the setup line
-    def begin_setup(self) -> None:
-        self.setup, self.setup_since = "sent", time.monotonic()
-        self._held = bytearray()
-
-    def _advance_setup(self, feed) -> None:
-        if self.setup == "sent":
-            match = _MARKER.search(self._held)
-            if match is None:
-                return
-            self.kind = match.group(1).decode("ascii", "replace")
-            self.path = match.group(2).decode("utf-8", "replace")
-            del self._held[:match.end()]
-            self.setup, self.setup_since = "marker", time.monotonic()
-        if self.setup == "marker" and _OSC7.search(self._held):
-            self.finish_setup(feed)
-
-    def finish_setup(self, feed) -> None:
-        """The new prompt is here (or the wait for it is over): it takes the
-        place of the prompt the setup line was typed at."""
-        held, self._held, self.setup = bytes(self._held), bytearray(), None
-        match = _OSC7.search(held)
-        rows = (held[:match.start()] if match else held).count(b"\n")
-        feed(b"\r" + (b"\x1b[%dA" % rows if rows else b"") + b"\x1b[J")
-        self._show(held, feed)
-
-    def release(self, feed) -> None:
-        """Give up on the setup: what was held back is shown as it came."""
-        held, self._held, self.setup = bytes(self._held), bytearray(), None
-        if held:
-            self._show(held, feed)
-
     # ---- the typed line
     def typed_line(self):
         """The text between the end of the shell's prompt and the cursor, or
@@ -399,7 +355,7 @@ class PromptTracker:
         Enter, a full-screen program is up, the window changed size, or the
         rows between are not one wrapped line."""
         mark, screen = self.mark, self.screen
-        if mark is None or self.setup is not None or screen.in_alt_screen:
+        if mark is None or screen.in_alt_screen:
             return None
         row_id, column, columns, lines = mark
         if (columns, lines) != (screen.columns, screen.lines):
@@ -493,6 +449,13 @@ def parse_sections(text: str) -> dict:
     return sections
 
 
+# a character no name in the list may hold: typed into the shell, a carriage
+# return (or another control character) in a file name would run what follows
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+# a command name offered for the first word: plain ones only (typed as it is)
+_PLAIN_COMMAND = re.compile(r"[A-Za-z0-9_.+@%,:=-]+\Z")
+
+
 def parse_ls(lines) -> list:
     """``[(name, kind)]`` from ``ls -F`` lines: dir/ program* link@ (a fifo |,
     a socket = and a door > are files)."""
@@ -511,7 +474,7 @@ def parse_ls(lines) -> list:
             entries.append((line[:-1], "file"))
         else:
             entries.append((line, "file"))
-    return [(name, kind) for name, kind in entries if name]
+    return [(name, kind) for name, kind in entries if name and not _CONTROL.search(name)]
 
 
 def run_remote(handler, command: str, timeout: float):
@@ -595,7 +558,8 @@ def build_options(plan, entries, commands=None) -> list:
     base = plan.base
     hidden = base.startswith(".")
     if plan.commands:
-        names = {name for name in (commands or ()) if name.startswith(base)}
+        names = {name for name in (commands or ())
+                 if name.startswith(base) and _PLAIN_COMMAND.match(name)}
         names |= {name for name in SHELL_BUILTINS if name.startswith(base)}
         options = [Completion(name, name, word.start, "cmd") for name in sorted(names)]
         for name, kind in sorted(entries or ()):
@@ -808,23 +772,18 @@ class TabCompleter(QObject):
     """Tab completion for one SSH tab's terminal over its *handler*'s open
     connection; *send* writes to the shell (the tab's ``_send``). The tab
     calls :meth:`sent` with everything it sends and :meth:`close` when the
-    shell goes."""
+    shell goes. The prompt's set-up goes out in the line the tab types at the
+    session's start: :meth:`setup_part` says what it is, :meth:`setup_sent`
+    that it went."""
 
     FALLBACK_S = 2.0          # a Tab not answered by then is the shell's
     LOOKUP_S = 3.0            # a listing is given up after this
     PROBE_S = 10.0            # the probe of the shell, once, in the background
-    QUIET_S = 0.3             # the prompt is up once output paused this long
-    SETUP_WAIT_S = 10.0       # the setup's marker must come within this (a slow link)
-    PROMPT_WAIT_S = 3.0       # and the new prompt within this after it
-    START_WAIT_S = 15.0       # no quiet prompt by then: no setup
+    START_WAIT_S = 15.0       # no answer from the probe by then: no set-up
     _done = Signal(object, object)
 
-    def __init__(self, term, handler, send, may_set_up=None):
+    def __init__(self, term, handler, send):
         super().__init__(term)
-        # whether the setup line may go out now (another line typed at the
-        # session's start, the ls colours', goes first): None for always
-        self._may_set_up = may_set_up
-        self._waiting_since = None    # when the setup could first have gone out
         self.term = term
         self.handler = handler
         self._send = send
@@ -834,7 +793,7 @@ class TabCompleter(QObject):
         self.last_lookup_s = None     # how long the last listing took
         self.probe_error = None       # why the probe of the shell failed, if it did
         self._closed = False
-        self._own = False
+        self._own = False             # sending what a completion types
         self._typed = False
         self._job = None
         self._popup = None
@@ -886,55 +845,38 @@ class TabCompleter(QObject):
     def _on_probe(self, text) -> None:
         kind = probe_answer(text)
         self.kind = kind
+        self.tracker.path = probe_path(text)
         mode = self._mode()
         if kind in SETUP_SHELLS and mode != "shell" and (
                 mode == "list" or kind not in OWN_TAB_SHELLS):
-            self._state = "wait"
+            self._state = "ready"            # the session's start line sets it up
         else:
             self._state = "off"
-            self._timer.stop()
+        self._timer.stop()
+
+    # ---- the prompt's set-up, in the line the session types at its start
+    def setup_part(self):
+        """The command for that line, "" when none is wanted, None while the
+        probe has not answered yet (the line waits for it)."""
+        if self._state == "probe":
+            return None
+        return setup_part(self.kind) if self._state == "ready" else ""
+
+    def setup_sent(self) -> None:
+        if self._state == "ready":
+            self._state = "done"
 
     def _tick(self) -> None:
         if self._closed:
             return
-        now = time.monotonic()
-        tracker = self.tracker
-        if self._state == "probe":
-            if now - self._started > self.START_WAIT_S:
-                self._state = "off"
-                self._timer.stop()
-        elif self._state == "wait":
-            if self._may_set_up is not None and not self._may_set_up():
-                return                   # the other line first; its time does not count
-            if self._waiting_since is None:
-                self._waiting_since = now
-            if self._typed or now - self._waiting_since > self.START_WAIT_S:
-                self._state = "off"
-                self._timer.stop()
-            elif (tracker.last_output and now - tracker.last_output >= self.QUIET_S
-                  and not self.term.screen.in_alt_screen):
-                line = setup_line(self.kind)
-                tracker.begin_setup()
-                self._state = "sent"
-                self._own_send(line.encode("utf-8"))
-        elif self._state == "sent":
-            if tracker.setup == "sent" and now - tracker.setup_since > self.SETUP_WAIT_S:
-                tracker.release(self.term.feed)
-            elif tracker.setup == "marker" and (
-                    now - tracker.setup_since > self.PROMPT_WAIT_S
-                    or (tracker.kind == "none" and now - tracker.last_output > 0.15)):
-                tracker.finish_setup(self.term.feed)
-            if tracker.setup is None:
-                if tracker.kind:
-                    self.kind = tracker.kind
-                self._state = "done"
-                self._timer.stop()
+        if self._state == "probe" and time.monotonic() - self._started > self.START_WAIT_S:
+            self._state = "off"              # no answer from the probe: no set-up
+            self._timer.stop()
 
     # ---- what the tab sends
     def sent(self, data: bytes) -> None:
         """Everything the tab sends to the shell: an Enter (or Ctrl+C, Ctrl+D)
-        ends the typed line; anything but the terminal's own answers counts
-        as the user typing (no setup line goes in after that)."""
+        ends the typed line."""
         if self._own:
             return
         if any(ch in data for ch in (b"\r", b"\n", b"\x03", b"\x04")):
@@ -943,6 +885,7 @@ class TabCompleter(QObject):
             self._typed = True
 
     def _own_send(self, data: bytes) -> None:
+        """Type into the shell for the user (a completion, the Tab passed on)."""
         self._own = True
         try:
             self._send(data)
@@ -1089,7 +1032,5 @@ class TabCompleter(QObject):
             self.term.removeEventFilter(self)
             if self.term.feed_filter == self.tracker.filter:
                 self.term.feed_filter = None
-                if self.tracker.setup is not None:
-                    self.tracker.release(self.term.feed)
         except RuntimeError:
             pass

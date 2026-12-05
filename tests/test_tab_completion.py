@@ -217,49 +217,20 @@ def test_a_line_longer_than_the_terminal_is_read_whole(term):
     assert tracker.typed_line() is None
 
 
-def test_the_setup_line_and_its_echo_are_never_shown(term):
-    from sshcentral.gui.tab_completion import PromptTracker, setup_line
-    tracker = PromptTracker(term.screen)
-    term.feed_filter = tracker.filter
-    show(term, b"Welcome\r\n[box]\r\n" + PROMPT)            # a prompt of two lines
-    tracker.begin_setup()
-    echo = setup_line("ash").rstrip("\r").encode()
-    show(term, echo[:60])
-    show(term, echo[60:] + b"\r\nSSHC_TAB:ash:/usr/bin:/bin\r\n")
-    assert rows(term)[:3] == ["Welcome", "[box]", "u@box:~$"]
-    show(term, b"[box]\r\n" + PROMPT + OSC7_HOME)
-    assert rows(term)[:4] == ["Welcome", "[box]", "u@box:~$", ""]
-    assert tracker.setup is None and tracker.kind == "ash"
-    assert tracker.path == "/usr/bin:/bin" and tracker.cwd == HOME
-    assert (term.screen.cursor.y, term.screen.cursor.x) == (2, len(PROMPT))
-    assert tracker.typed_line() == ""
-
-
-def test_a_setup_line_the_shell_did_not_understand_is_shown_as_it_came(term):
-    from sshcentral.gui.tab_completion import PromptTracker
-    tracker = PromptTracker(term.screen)
-    term.feed_filter = tracker.filter
-    show(term, b"% ")
-    tracker.begin_setup()
-    show(term, b"setup\r\nMissing }.\r\n% ")
-    assert rows(term)[0] == "%"
-    tracker.release(term.feed)
-    assert rows(term)[:3] == ["% setup", "Missing }.", "%"]
-    assert tracker.cwd is None and tracker.typed_line() is None
-
-
 @pytest.mark.parametrize("kind", ["bash", "zsh", "ksh", "ash", "dash"])
-def test_the_setup_line_is_one_short_line_that_always_answers(kind):
-    from sshcentral.gui.tab_completion import probe_answer, setup_line
-    line = setup_line(kind)
-    assert line.startswith(" ") and line.endswith("\r") and line.count("\r") == 1
-    assert len(line) < 255            # what a terminal's line buffer surely takes
-    assert "SSHC''_TAB:%s:" % kind in line and line.rstrip("\r").endswith(
-        "echo SSHC''_TAB:none:")
-    assert "7;file://" in line
-    assert probe_answer("@@sshc-tab@@" + kind + "\n") == kind
-    assert probe_answer("tcsh: Undefined variable.") == "none"
-    assert setup_line("none") == ""
+def test_the_setup_is_one_command_that_fits_the_start_line(kind):
+    """The prompt's set-up is a part of the one line typed at the session's
+    start: a single command group; with the mark that line stays under QNX's
+    255-character input buffer (with the ls alias too long, the line holds
+    the set-up alone: see SshSessionWidget._ls_try_send)."""
+    from sshcentral.gui import session_widgets as sw
+    from sshcentral.gui.tab_completion import probe_answer, probe_path, setup_part
+    part = setup_part(kind)
+    assert part and "\r" not in part and "\n" not in part and part.rstrip().endswith("}")
+    assert len(" " + "; ".join([part, sw._LS_END]) + "\r") <= sw._LINE_MAX < 255
+    assert probe_answer("@@sshc-tab@@" + kind + ":/usr/bin:/bin\n") == kind
+    assert probe_path("@@sshc-tab@@" + kind + ":/usr/bin:/bin\n") == "/usr/bin:/bin"
+    assert setup_part("none") == ""
 
 
 # -------------------------------------------------- when the list shows (gate)
@@ -364,7 +335,7 @@ def _target(ssh_server, kind="ash", hang=0.0, shell_log=None):
         time.sleep(0.2)
         try:
             if cmd == tc.PROBE:
-                channel.sendall(("@@sshc-tab@@" + kind + "\n").encode())
+                channel.sendall(("@@sshc-tab@@" + kind + ":/usr/bin:/bin\n").encode())
             elif "@@sshc-tab@@" in cmd:
                 if hang:
                     time.sleep(hang)
@@ -420,9 +391,10 @@ class _ScriptedShell:
                     if ch == b"\r":
                         self.lines.append(line)
                         reply = b"\r\n"
-                        if b"SSHC''_TAB" in line:
+                        if b"7;file://" in line:         # the prompt's set-up
                             self.set_up = True
-                            reply += b"SSHC_TAB:" + self.kind.encode() + b":/usr/bin:/bin\r\n"
+                        if b"7719" in line:              # the start line's mark
+                            reply += b"\x1b]7719;sshcentral\x07"
                         channel.sendall(reply + self.prompt())
                         line = b""
                     elif ch == b"\x7f":
@@ -440,10 +412,9 @@ def _why(widget, shell, ssh_server):
     tabs = widget._tabs
     state = None if tabs is None else dict(
         state=tabs._state, kind=tabs.kind, typed=tabs._typed, job=tabs._job,
-        setup=tabs.tracker.setup, marker_kind=tabs.tracker.kind, cwd=tabs.tracker.cwd,
+        cwd=tabs.tracker.cwd, path=tabs.tracker.path,
         mark=tabs.tracker.mark, line=tabs.tracker.typed_line(),
-        last=tabs.last_lookup_s, held=bytes(tabs.tracker._held[-200:]),
-        probe_error=tabs.probe_error)
+        last=tabs.last_lookup_s, hold=widget._ls_hold, probe_error=tabs.probe_error)
     return "\n".join(map(str, (state, shell.lines, bytes(shell.received[-300:]),
                                ssh_server.server.execs, rows(widget.term))))
 
@@ -463,8 +434,9 @@ def ssh_tab(qapp, ssh_server, mode, monkeypatch):
     from sshcentral.gui.tab_completion import TabCompleter
     monkeypatch.setattr(TabCompleter, "FALLBACK_S", 15.0)
     monkeypatch.setattr(TabCompleter, "LOOKUP_S", 15.0)
-    monkeypatch.setattr(TabCompleter, "SETUP_WAIT_S", 60.0)
-    monkeypatch.setattr(TabCompleter, "PROMPT_WAIT_S", 30.0)
+    from sshcentral.gui import session_widgets
+    monkeypatch.setattr(session_widgets, "_LS_GIVE_UP_S", 60.0)
+    monkeypatch.setattr(session_widgets, "_LS_HOLD_MS", 30000)
     # The loopback server forgets a channel it accepted at its next accept
     # (0.5 s later); Paramiko holds channels weakly and closes one that is
     # collected, so on a busy machine a channel whose request came late was
@@ -689,3 +661,20 @@ def test_the_setting_is_offered_in_settings_and_the_dialog(qapp, mode):
     finally:
         dlg.done(0)
         dlg.deleteLater()
+
+
+
+def test_a_file_name_with_a_control_character_is_never_offered():
+    """ls writes names as they are: a carriage return in a name, typed into
+    the shell, ran what followed it ('aa\\rreboot\\rb' ran reboot)."""
+    from sshcentral.gui.tab_completion import parse_ls
+    assert parse_ls(["aa\rreboot\rb", "ok.txt", "esc\x1b[2Jx", "tab\there", "del\x7f"]) == [
+        ("ok.txt", "file")]
+
+
+def test_a_command_name_that_is_not_plain_is_never_offered():
+    from sshcentral.gui.tab_completion import Completion, build_options, plan_for
+    plan = plan_for("ev", "/home/u")
+    options = build_options(plan, [], ["evil;reboot", "evince", "ev$(x)"])
+    offered = [str(o) for o in options if isinstance(o, Completion)]
+    assert "evince" in offered and "evil;reboot" not in offered and "ev$(x)" not in offered

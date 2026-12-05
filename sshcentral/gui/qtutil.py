@@ -104,6 +104,19 @@ def park_thread(thread, orphan: dict | None = None) -> None:
         _PARKED.discard(thread)
 
 
+def single_shot(msec: int, owner, fn):
+    """Call *fn* once after *msec* ms unless *owner* (a QObject) is deleted
+    first: the timer is *owner*'s, so it goes with it. (QTimer.singleShot
+    with a context object is not in every PySide6 the GUI supports.)"""
+    from PySide6.QtCore import QTimer
+    timer = QTimer(owner)
+    timer.setSingleShot(True)
+    timer.timeout.connect(fn)
+    timer.timeout.connect(timer.deleteLater)
+    timer.start(max(0, int(msec)))
+    return timer
+
+
 def wait_parked(timeout: float) -> bool:
     """Wait up to *timeout* seconds in all for the parked workers to finish;
     whether they all did. For the way out, once the event loop has ended."""

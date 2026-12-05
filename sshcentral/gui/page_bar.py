@@ -18,7 +18,7 @@ minimum height.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPoint, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (QFrame, QLabel, QPushButton, QScrollArea, QSizePolicy,
                                QTabWidget, QToolButton, QVBoxLayout, QWidget)
@@ -329,7 +329,8 @@ class PageBar(QFrame):
     def schedule_refresh(self) -> None:
         if not self._pending:
             self._pending = True
-            QTimer.singleShot(0, self, self.refresh)     # (not once it is deleted)
+            from . import qtutil
+            qtutil.single_shot(0, self, self.refresh)    # (not once it is deleted)
 
     def refresh(self) -> None:
         self._pending = False

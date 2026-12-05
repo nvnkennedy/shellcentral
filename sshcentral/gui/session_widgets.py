@@ -7,6 +7,7 @@ GUI thread, so the window never blocks."""
 from __future__ import annotations
 
 import os
+import re
 import socket
 import threading
 import time
@@ -137,9 +138,16 @@ def _close_handler(handler):
 _LS_PROBE = ('echo "$SHELL"; ls --color=auto -d / >/dev/null 2>&1 && echo ls-colour-ok')
 _LS_SHELLS = frozenset(("sh", "ash", "dash", "ksh", "mksh", "pdksh", "busybox", "hush"))
 _LS_MARK = b"\x1b]7719;sshcentral\x07"
-_LS_LINE = (" alias ls >/dev/null 2>&1 || alias ls='ls --color=auto'; "
-            "printf '\\033]7719;sshcentral\\007'\r")
-_LS_ECHO = b" alias ls >"     # how the shell's echo of the line starts
+# The one line typed at a session's start: the ls alias and/or the Tab list's
+# prompt set-up (tab_completion.setup_part), then the mark that ends what is
+# not shown. Under 250 characters (a shell without a line editor reads it
+# through the terminal's own input buffer: 255 on QNX).
+_LS_PART = "alias ls >/dev/null 2>&1 || alias ls='ls --color=auto'"
+_LS_END = "printf '\\033]7719;sshcentral\\007'"
+_LINE_MAX = 250
+_ECHO_LEN = 10               # how much of the line's echo identifies it
+# a terminal's own answers to the shell (cursor position, who it is): not typing
+_TERMINAL_REPLY = re.compile(rb"\x1b\[[\d;?>]*[Rcn]")
 _LS_POLL_MS = 150            # how often the first prompt is looked for
 _LS_QUIET_S = 0.3            # no output for this long: the prompt is complete
 _LS_GIVE_UP_S = 10.0         # no quiet prompt by then: no line for this session
@@ -149,7 +157,7 @@ _LS_HOLD_MAX = 64 * 1024     # ... and the most of it
 
 
 def _ls_colours_wanted(handler) -> bool:
-    """Whether the target's interactive shell gets the ls line (see _LS_LINE)."""
+    """Whether the line typed at the session's start sets the ls alias."""
     from . import settings as _s
     if not _s.get("ls_colors") or handler.known_os != "linux":
         return False
@@ -178,7 +186,7 @@ class _SshConnectThread(QThread):
         self.cfg = cfg
         self._log = log_callback
         self._cancel = threading.Event()
-        self.ls_colours = False          # the shell gets the ls line (_LS_LINE)
+        self.ls_colours = False          # the start line sets the ls alias (_LS_PART)
 
     def cancel(self):
         """The tab closed: stop connecting (within a fraction of a second)."""
@@ -325,7 +333,9 @@ class SshSessionWidget(QWidget):
         self._reconnect_until = 0.0
         self._connected_at = 0.0           # time.monotonic() of the last connect
         self._quick_drops = 0              # connections in a row that died at once
-        self._ls_hold = None               # the ls line's output held back (see _LS_LINE)
+        self._ls_hold = None               # output held back after the start line
+        self._ls_wanted = False            # the start line sets the ls alias (_LS_PART)
+        self._line_echo = b""              # how the start line's echo begins
         self._ls_input_seen = False        # typed or sent since this connection opened
         self._ls_last_output = 0.0
         self._ls_waiting_since = None      # looking for the first prompt since
@@ -342,7 +352,7 @@ class SshSessionWidget(QWidget):
                               else self._on_fail)
         self._ct.start()
 
-    # ---- the ls line (see _LS_LINE) ----
+    # ---- the line typed at the session's start (see _LS_MARK) ----
     def _start_ls_line(self):
         """Look for the first prompt; the line goes out on it, or never."""
         self._ls_waiting_since = time.monotonic()
@@ -368,10 +378,24 @@ class SshSessionWidget(QWidget):
             return
         if now - self._ls_last_output < _LS_QUIET_S or not self._at_first_prompt():
             return
+        tabs = self._tabs
+        tab_part = tabs.setup_part() if tabs is not None else ""
+        if tab_part is None:
+            return                       # the Tab list's probe has not answered yet
+        parts = [part for part in ((_LS_PART if self._ls_wanted else ""), tab_part) if part]
+        if len(" " + "; ".join(parts + [_LS_END]) + "\r") > _LINE_MAX and len(parts) > 1:
+            parts = [tab_part]           # (the shorter line: the Tab list's set-up)
         self._stop_ls_line()
+        if not parts:
+            return
+        # a leading space: shells that honour it keep the line out of their history
+        line = (" " + "; ".join(parts + [_LS_END]) + "\r").encode()
+        self._line_echo = line[:_ECHO_LEN]
         self._ls_hold = (bytearray(), time.monotonic())
-        self._writer.send(_LS_LINE.encode())      # (not _send: that is the user's input)
-        QTimer.singleShot(_LS_HOLD_MS, self, self._release_ls_hold)
+        self._writer.send(line)                  # (not _send: that is the user's input)
+        if tabs is not None and tab_part:
+            tabs.setup_sent()
+        qtutil.single_shot(_LS_HOLD_MS, self, self._release_ls_hold)
 
     def _at_first_prompt(self) -> bool:
         """The cursor sits right after a prompt on the main screen."""
@@ -401,7 +425,7 @@ class SshSessionWidget(QWidget):
             if mark >= 0:
                 self._ls_hold = None
                 after = bytes(held[mark + len(_LS_MARK):])
-                echo = held.find(_LS_ECHO, 0, mark)
+                echo = held.find(self._line_echo, 0, mark) if self._line_echo else -1
                 if echo < 0:                 # no echo to drop: all but the mark
                     return bytes(held[:mark]) + after
                 # only the echo goes (what came before it is shown); the prompt
@@ -419,7 +443,7 @@ class SshSessionWidget(QWidget):
         is shown as it came."""
         hold, self._ls_hold = self._ls_hold, None
         if hold is not None and hold[0] and not self._closed:
-            self.term.feed(bytes(hold[0]))
+            self.term.feed_output(bytes(hold[0]))     # (through the Tab list's filter)
 
     def _drop_reader(self):
         """Stop the current reader without waiting on the GUI thread. It is
@@ -484,9 +508,9 @@ class SshSessionWidget(QWidget):
         self._ls_last_output = time.monotonic()
         self._stop_ls_line()
         self.term.set_source(self._shown_output(self.reader), self.reader.take_dropped)
-        if getattr(self.sender(), "ls_colours", False) or getattr(self._ct, "ls_colours",
-                                                                  False):
-            self._start_ls_line()
+        self._ls_wanted = bool(getattr(self.sender(), "ls_colours", False)
+                               or getattr(self._ct, "ls_colours", False))
+        self._start_ls_line()            # (the ls alias, the Tab list's set-up, or nothing)
         # (before connected: what a host sends from that signal counts as typed,
         # and no setup line goes in after it)
         self._start_tab_completion(handler)
@@ -661,7 +685,7 @@ class SshSessionWidget(QWidget):
                          f"{window:.0f}s…]\x1b[0m\r\n".encode("utf-8"))
         if delay:
             # the tab as context: closed and deleted meanwhile, it does not run
-            QTimer.singleShot(int(delay * 1000), self, self._try_reconnect)
+            qtutil.single_shot(int(delay * 1000), self, self._try_reconnect)
         else:
             self._try_reconnect()
 
@@ -674,7 +698,7 @@ class SshSessionWidget(QWidget):
             return
         if time.time() < self._reconnect_until:
             self.term.notice(b".")                       # progress dots
-            QTimer.singleShot(3000, self, self._try_reconnect)
+            qtutil.single_shot(3000, self, self._try_reconnect)
             return
         # window elapsed -> stop and let the user retry with Ctrl+R
         self._reconnecting = False
@@ -706,10 +730,8 @@ class SshSessionWidget(QWidget):
         if (getattr(handler, "known_os", "") or "") == "windows":
             return
         from .tab_completion import TabCompleter
-        # its setup line after the ls line (sent and done, or not sent)
-        self._tabs = TabCompleter(
-            self.term, handler, self._send,
-            may_set_up=lambda: self._ls_waiting_since is None and self._ls_hold is None)
+        # (its prompt set-up goes out in the line typed at the session's start)
+        self._tabs = TabCompleter(self.term, handler, self._send)
 
     def _stop_tab_completion(self):
         tabs, self._tabs = self._tabs, None
@@ -722,7 +744,8 @@ class SshSessionWidget(QWidget):
         writer = self._writer
         if writer is None:
             return
-        self._ls_input_seen = True           # the ls line is not typed now
+        if not _TERMINAL_REPLY.fullmatch(data):
+            self._ls_input_seen = True       # typed: the start line is not typed now
         if self._tabs is not None:
             self._tabs.sent(data)
         if data == b"\x03":
