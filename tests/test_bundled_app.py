@@ -398,6 +398,7 @@ def test_a_program_windows_will_not_start_falls_back_to_the_gui_from_source(
     assert "could not be started" in log and "blocked by group policy" in log
 
 
+@windows_only
 def test_without_pyside6_a_blocked_app_is_said_not_raised(no_pyside6, tmp_path, monkeypatch,
                                                           capsys):
     from sshcentral import paths

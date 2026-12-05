@@ -386,6 +386,9 @@ class _ScriptedShell:
                 if not data:
                     return
                 self.received += data
+                # (what it sends for a chunk goes out at once: a byte per packet
+                # took seconds for a long line on a loaded machine)
+                out = b""
                 for byte in data:
                     ch = bytes([byte])
                     if ch == b"\r":
@@ -395,14 +398,16 @@ class _ScriptedShell:
                             self.set_up = True
                         if b"7719" in line:              # the start line's mark
                             reply += b"\x1b]7719;sshcentral\x07"
-                        channel.sendall(reply + self.prompt())
+                        out += reply + self.prompt()
                         line = b""
                     elif ch == b"\x7f":
                         line = line[:-1]
-                        channel.sendall(b"\x08\x1b[K")
+                        out += b"\x08\x1b[K"
                     elif ch != b"\t":
                         line += ch
-                        channel.sendall(ch)
+                        out += ch
+                if out:
+                    channel.sendall(out)
         except Exception:
             pass
 
