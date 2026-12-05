@@ -4,7 +4,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/sshcentral?label=PyPI)](https://pypi.org/project/sshcentral/)
 [![Python](https://img.shields.io/badge/Python-3.8%2B-blue)](https://pypi.org/project/sshcentral/)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/nvnkennedy/sshcentral/blob/main/LICENSE)
 
 > **SSH Central is the successor of TurboSSH.** It carries on from TurboSSH 2.7.0
 > under a new name, as a new project: `pip install sshcentral`. TurboSSH
@@ -50,7 +50,7 @@ the GUI**, and **on the command line**.
   [Embedding the GUI](#embedding-the-gui-in-your-own-application) ·
   [CLI reference](#cli-reference) ·
   [Results & errors](#results--errors)
-- [Architecture](ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
+- [Architecture](https://github.com/nvnkennedy/sshcentral/blob/main/ARCHITECTURE.md) · [Changelog](https://github.com/nvnkennedy/sshcentral/blob/main/CHANGELOG.md)
 
 ---
 
@@ -745,8 +745,8 @@ gui.send_line(session, "uname -a")
 ```
 
 Tested on Windows with Tk and C# WinForms hosts, using both the Python
-package and the bundled exe; [examples/embed_host_tk.py](examples/embed_host_tk.py)
-and [examples/embed_host_winforms.cs](examples/embed_host_winforms.cs) are complete
+package and the bundled exe; [examples/embed_host_tk.py](https://github.com/nvnkennedy/sshcentral/blob/main/examples/embed_host_tk.py)
+and [examples/embed_host_winforms.cs](https://github.com/nvnkennedy/sshcentral/blob/main/examples/embed_host_winforms.cs) are complete
 host applications.
 
 **PySide6 applications** can also take the whole GUI as a plain `QWidget`, in
@@ -772,8 +772,8 @@ log, the status bar), can
 put its commands on your own toolbar and its menus in your own menu bar, and get
 signals for every session that opens, connects, drops or closes.
 
-[EMBEDDING.md](EMBEDDING.md) is the full reference, and
-[examples/embed_demo.py](examples/embed_demo.py) a complete host application.
+[EMBEDDING.md](https://github.com/nvnkennedy/sshcentral/blob/main/EMBEDDING.md) is the full reference, and
+[examples/embed_demo.py](https://github.com/nvnkennedy/sshcentral/blob/main/examples/embed_demo.py) a complete host application.
 
 ## CLI reference
 
@@ -856,6 +856,6 @@ SSH Central is free software: you can redistribute it and/or modify it under the
 terms of the GNU General Public License version 3 (GPL-3.0-only) as published by
 the Free Software Foundation. It is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](https://github.com/nvnkennedy/sshcentral/blob/main/LICENSE) for
 the full text.
 
