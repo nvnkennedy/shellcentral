@@ -115,8 +115,9 @@ def test_quick_links_push_pull_and_titles(browser):
     labels = [b.text() for b in browser.remote_links]
     assert labels == ["Home", "/", "/tmp"]
 
+    # (1.0.1: a menu on the pane's header row, no longer buttons of a toolbar)
     tmp = browser.remote_links[2]
-    tmp.click()
+    tmp.trigger()
     assert wait_until(lambda: not browser.busy and browser.remote.cwd == "/tmp")
     assert names(browser.remote.tree) == [".."]
     # the links are locked while the remote pane is listing

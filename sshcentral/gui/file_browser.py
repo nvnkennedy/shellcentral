@@ -30,13 +30,14 @@ import time
 
 from collections import OrderedDict
 
-from PySide6.QtCore import (QDir, QDirIterator, QFile, QFileInfo, QFileSystemWatcher,
-                            QItemSelectionModel, QMetaMethod, QMimeData, QPoint,
+from PySide6.QtCore import (QDir, QDirIterator, QEvent, QFile, QFileInfo, QFileSystemWatcher,
+                            QItemSelectionModel, QMetaMethod, QMimeData, QObject, QPoint,
                             QStandardPaths, Qt, QTimer, QUrl, Signal)
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileIconProvider,
-                               QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox,
-                               QPushButton, QSplitter, QStyle, QVBoxLayout, QWidget)
+                               QInputDialog, QLabel, QMenu, QMessageBox,
+                               QPushButton, QSplitter, QStyle, QToolButton, QVBoxLayout,
+                               QWidget)
 from PySide6.QtGui import QShortcut
 
 from . import glyphs
@@ -47,7 +48,8 @@ from .sftp_browser import (_FILL_CHUNK, DIR_SIZE, PARENT_KEYS, REMOTE_MIME, REMO
                            reorder_rows, select_rows)
 from .transfer_log import TransferLog
 from .transfer_panel import TransferPanel
-from .widgets import flat_button, ops_row, pane_title
+from .widgets import (ICON_BUTTON, PaneCount, PaneRow, PathEdit, flat_button, folders_button,
+                      icon_only, pane_ops, pane_title)
 
 _HAS_TRASH = hasattr(QFile, "moveToTrash")       # Qt 5.15+
 _WINDOWS = os.name == "nt"
@@ -889,24 +891,37 @@ class LocalPane(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
+        # one header row (1.0.1): the folder shortcuts, the title and its
+        # count, the drive and path with Up and Refresh, the file operations
+        # as icons. Before, the shortcuts had a toolbar row above the panes and
+        # the count and the operations two rows under the list.
         self.head = QWidget()
-        top = QHBoxLayout(self.head)
-        top.setContentsMargins(0, 0, 0, 0)
-        top.setSpacing(6)
+        self.head_row = top = PaneRow(self.head)
+        self.folders, self.folder_links = folders_button(
+            "PC folders", "blue", (("Home", "house", "home"), ("Desktop", "monitor", "desktop"),
+                                   ("Downloads", "download", "downloads")),
+            lambda where: getattr(self, f"go_{where}")(), "Open your {} folder")
         self.title = pane_title("This PC", "monitor", "blue")
+        self.count = PaneCount()
         self.drive = _DriveCombo()
         self.drive.setToolTip("Drive")
         self.drive.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.drive.activated.connect(lambda i: self._drive_picked(self.drive.itemText(i)))
         self.drive.setVisible(_WINDOWS)
-        self.path = QLineEdit(); self.path.returnPressed.connect(self._go)
+        self.path = PathEdit(); self.path.returnPressed.connect(self._go)
         self.path.setToolTip("Folder on this PC — type a path and press Enter")
-        up = flat_button("Up", "arrow-up", "accent", "Parent folder (Backspace)")
+        up = icon_only(flat_button("Up", "arrow-up", "accent", "Parent folder (Backspace)"))
         up.clicked.connect(self.up)
-        ref = flat_button("Refresh", "refresh", "green", "List this folder again (F5)")
+        ref = icon_only(flat_button("Refresh", "refresh", "green",
+                                    "List this folder again (F5)"))
         ref.clicked.connect(self.refresh)
-        top.addWidget(self.title); top.addWidget(self.drive)
-        top.addWidget(self.path, 1); top.addWidget(up); top.addWidget(ref)
+        top.add(self.folders, 0, "icon")
+        top.add(self.title, 0)
+        top.add(self.count, 0, "count")
+        top.add(self.drive, 1)
+        top.add(self.path, 1, "path")
+        top.add(up, 1, "icon")
+        top.add(ref, 1, "icon")
         lay.addWidget(self.head)
 
         self.view = _LocalView()
@@ -919,16 +934,20 @@ class LocalPane(QWidget):
         self.view.verticalScrollBar().valueChanged.connect(lambda _v: self._pictures.start(40))
         self.view.shown_more.connect(lambda: self._pictures.start(40))
         self.view.itemActivated.connect(self._open_item)        # double-click / Enter
+        self.view.up_requested.connect(self.up)                 # one click on ".."
         self.view.setContextMenuPolicy(Qt.CustomContextMenu)
         self.view.customContextMenuRequested.connect(self._context_menu)
         lay.addWidget(self.view, 1)
 
+        # what the pane has to say (an error, a hint): under the list, only
+        # while there is something; the count is beside the title
         self.status = QLabel()
         self.status.setObjectName("mutedHint")
         self.status.setWordWrap(True)
         self.status.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.status.hide()
         lay.addWidget(self.status)
-        ops, buttons = ops_row((
+        buttons = pane_ops((
             ("New folder", self.new_folder, "Create a folder here (Ctrl+Shift+N)"),
             ("New file", self.new_file, "Create an empty file here"),
             ("Open", self.open_selected, "Open the selected item with its program (Enter)"),
@@ -941,8 +960,9 @@ class LocalPane(QWidget):
             ("Rename", self.rename_selected, "Rename the selected item (F2)"),
         ), self.delete_selected, "Delete the selection (to the recycle bin where "
                                  "there is one) (Del; Shift+Del: permanently)")
-        self.ops_buttons = {b.text(): b for b in buttons}
-        lay.addWidget(ops)
+        self.ops_buttons = {b.property("op"): b for b in buttons}
+        for button in buttons:
+            top.add(button, 2, "icon")
 
         # one owner per key: two shortcuts on one key that both apply cancel
         # out (neither fires). Backspace, Delete and the clipboard keys belong
@@ -1334,19 +1354,24 @@ class LocalPane(QWidget):
             self.message.emit(text)
 
     def _show(self):
+        loading = f"Loading {self.cwd or 'the drives'}…" if self._loading else ""
         if self._message:
             text = self._message
         elif self._loading:
-            text = f"Loading {self.cwd or 'the drives'}…"
+            text = loading
         else:
             text = self._summary
         self.status.setText(text)
+        # the count beside the title; the line under the list only for a message
+        self.count.setText("Loading…" if self._loading else self._summary)
+        self.count.setToolTip(loading or self._summary)
+        self.status.setVisible(bool(self._message))
 
     # ---- actions ----
     def _open_item(self, item, _column=0):
         name = item.data(0, Qt.UserRole)
         if name == "..":
-            self.up()
+            self.view.go_up()            # (a double-click's first click went up)
             return
         if not self.cwd:                 # a drive
             self.navigate(name, checked=True)
@@ -1674,6 +1699,32 @@ REMOTE_LINKS = (("Home", "house", ".", "Your login folder on the remote host"),
                 ("/tmp", "folder", "/tmp", "Temporary files on the remote host"))
 
 
+class _LevelHeads(QObject):
+    """Keeps the two panes' header rows as tall as each other: a row that
+    wraps on one side only (the PC side also has the drive list; a pane
+    dragged narrower) started that side's list lower than the other's."""
+
+    def __init__(self, heads):
+        super().__init__(heads[0])
+        self._heads = list(heads)
+        for head in self._heads:
+            head.installEventFilter(self)
+
+    def eventFilter(self, obj, event):  # noqa: N802 - Qt API
+        if event.type() in (QEvent.Resize, QEvent.LayoutRequest, QEvent.Show):
+            self.level()
+        return False
+
+    def level(self) -> None:
+        heads = [h for h in self._heads if h.width() > 0 and not h.isHidden()]
+        if len(heads) < 2:
+            return
+        tallest = max(h.layout().heightForWidth(h.width()) for h in heads)
+        for head in heads:
+            if head.minimumHeight() != tallest:
+                head.setMinimumHeight(tallest)
+
+
 def _transfer_button(text, glyph, tone, tip) -> QPushButton:
     """Push or Pull: both the same size, in the colour of the side the files
     come from (this PC blue, the remote host green)."""
@@ -1739,15 +1790,14 @@ class FileBrowser(QWidget):
             _OLD_COPIES["tidied"] = True
             run_job(self._jobs, file_open.forget_old_copies)
 
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(0)
-        lay.addWidget(self._quick_links())
-
-        body = QVBoxLayout()
-        body.setContentsMargins(12, 12, 12, 8)
-        body.setSpacing(8)
-        lay.addLayout(body, 1)
+        # 1.0.1: no toolbar row above the panes and no rows under the lists:
+        # each pane has one header row (its folder shortcuts, title and count,
+        # path, Up, Refresh and file operations); New tab and the shortcuts'
+        # hint end the remote pane's row. About 30 rows of each list where 20
+        # fitted on a 1366 x 768 screen.
+        body = QVBoxLayout(self)
+        body.setContentsMargins(10, 8, 10, 8)
+        body.setSpacing(6)
 
         middle = QWidget()
         column = QVBoxLayout(middle)
@@ -1767,12 +1817,22 @@ class FileBrowser(QWidget):
         column.addWidget(self.pull_btn, 0, Qt.AlignHCenter)
         column.addStretch(1)
 
+        self.remote_links = self.remote.add_folders(REMOTE_LINKS)   # locked while it lists
+        self.new_tab_btn = icon_only(flat_button(
+            "New tab", "plus", "blue",
+            "Open another file browser on this connection, starting in these folders"))
+        self.new_tab_btn.clicked.connect(self._request_new_tab)
+        self.new_tab_btn.hide()          # shown where something opens it (showEvent)
+        self.remote.head_row.add(self.new_tab_btn, 3, "extra")
+
         panes = QSplitter(Qt.Horizontal)
         panes.setObjectName("filePanes")      # see-through handles (theme.py)
         panes.setChildrenCollapsible(False)
         panes.setHandleWidth(8)
         panes.addWidget(self.local); panes.addWidget(middle); panes.addWidget(self.remote)
         panes.setStretchFactor(0, 1); panes.setStretchFactor(1, 0); panes.setStretchFactor(2, 1)
+        # a header that wraps on one side only would start that list lower
+        self._level = _LevelHeads((self.local.head, self.remote.head))
 
         # the history is there once something was transferred
         self.panel = TransferPanel(self.transfers, hide_when_empty=True)
@@ -1794,52 +1854,26 @@ class FileBrowser(QWidget):
                            f"Backspace Up   ·   {delete}")
         self.hint.setObjectName("mutedHint")
         self.hint.setWordWrap(True)
+        # the line under the panes is the ? button's tooltip, and a click on
+        # the button shows it (1.0.1): the lists keep the height
+        self.hint.hide()
         body.addWidget(self.hint)
+        self.hint_btn = QToolButton()
+        self.hint_btn.setObjectName("iconButton")
+        self.hint_btn.setText("?")
+        self.hint_btn.setCheckable(True)
+        self.hint_btn.setAccessibleName("Shortcuts and drag hints")
+        self.hint_btn.setToolTip(self.hint.text().replace("   ·   ", "\n"))
+        self.hint_btn.setFocusPolicy(Qt.TabFocus)
+        self.hint_btn.setFixedSize(ICON_BUTTON, ICON_BUTTON)
+        self.hint_btn.toggled.connect(self.hint.setVisible)
+        self.remote.head_row.add(self.hint_btn, 3, "extra")
 
         self.local.upload_requested.connect(self.upload)
         self.local.view.remote_dropped.connect(self._download_names)
         # the local pane takes drops of THIS remote pane's rows only
         self.local.view.accepts = lambda: self.remote.tree.source
         self.local.view.refused.connect(self.local._say)
-
-    def _quick_links(self) -> QWidget:
-        """The row on top: folders on this PC (blue) on the left, on the remote
-        host (green) and New tab on the right."""
-        bar = QWidget()
-        bar.setObjectName("pageToolbar")
-        bar.setAttribute(Qt.WA_StyledBackground, True)
-        row = QHBoxLayout(bar)
-        row.setContentsMargins(10, 4, 10, 4)
-        row.setSpacing(2)
-        label = QLabel("PC folders")
-        label.setObjectName("mutedHint")
-        row.addWidget(label)
-        row.addSpacing(4)
-        for text, glyph, slot in (("Home", "house", self.local.go_home),
-                                  ("Desktop", "monitor", self.local.go_desktop),
-                                  ("Downloads", "download", self.local.go_downloads)):
-            button = flat_button(text, glyph, "blue", f"Open your {text} folder")
-            button.clicked.connect(slot)
-            row.addWidget(button)
-        row.addStretch(1)
-        label = QLabel("Remote folders")
-        label.setObjectName("mutedHint")
-        row.addWidget(label)
-        row.addSpacing(4)
-        self.remote_links = []
-        for text, glyph, folder, tip in REMOTE_LINKS:
-            button = flat_button(text, glyph, "green", tip)
-            button.clicked.connect(lambda _=False, f=folder: self.remote.navigate(f))
-            row.addWidget(button)
-            self.remote_links.append(button)
-        self.remote.add_controls(*self.remote_links)      # locked while it lists
-        self.new_tab_btn = flat_button(
-            "New tab", "plus", "blue",
-            "Open another file browser on this connection, starting in these folders")
-        self.new_tab_btn.clicked.connect(self._request_new_tab)
-        self.new_tab_btn.hide()          # shown where something opens it (showEvent)
-        row.addWidget(self.new_tab_btn)
-        return bar
 
     def _transfer_ended(self, kind, local):
         if kind == "download" and self.local.cwd and local and os.path.normcase(

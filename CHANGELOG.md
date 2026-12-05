@@ -43,6 +43,10 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   progress with Cancel), "<What> saved" cards with Open / Show in folder / Copy
   path and a countdown that waits while pointed at, and a red error card with
   Show log and Copy; none takes the keyboard focus.
+- **Files tab: denser lists.** Folder shortcuts, item count and file buttons
+  (as icons) share each pane's header row (27 rows instead of 20 in a
+  1366 x 728 window); one click on `..` goes up; transfers show their progress
+  with Cancel in the toast.
 
 ### Fixed
 - **Quitting while a worker thread still ran ended the app with Qt's abort**

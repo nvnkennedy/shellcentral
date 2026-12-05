@@ -686,12 +686,14 @@ sshcentral-gui
   the left (with its drive box), the remote host on the right, both listing Name,
   Size, Date Modified and Permissions (and the remote Owner while the pane is
   wide enough), with `..` on top and `<DIR>` for folders, and Windows' own icon
-  for each file type on both sides. Quick links along the top open Home, Desktop and Downloads on this PC
-  and the remote home, `/` and `/tmp`; **New tab** opens another file browser on
-  the same connection. Move files and folders with **Push →** and **← Pull**, by
-  dragging between the panes or in from Explorer; sort by any column. Each pane
-  has its own buttons: **New folder**, **New file**, **Open**, **Edit**,
-  **Copy**, **Paste**, **Rename** and **Delete**. Copy and Paste share one
+  for each file type on both sides. Each pane has one row on top, so the lists
+  get the height: its folder shortcuts (Home, Desktop and Downloads on this PC;
+  the remote home, `/` and `/tmp`), its name and item count, the path, Up,
+  Refresh and its buttons as icons: **New folder**, **New file**, **Open**,
+  **Edit**, **Copy**, **Paste**, **Rename** and **Delete**. One click on `..`
+  goes up. **New tab** opens another file browser on the same connection. Move
+  files and folders with **Push →** and **← Pull**, by dragging between the
+  panes or in from Explorer; sort by any column. Copy and Paste share one
   clipboard: pasted in the same pane it copies (on the remote host itself for
   remote files), pasted in the other pane it uploads or downloads. **Open** on a
   remote file opens a copy in this PC's app for it, and each save goes back to
@@ -710,7 +712,8 @@ sshcentral-gui
   a tab › Add to split (or Split for every session's terminal); closing the Split
   tab gives each page back to its tab.
 - **Toasts** in the corner for news that needs no click: connected, connection
-  lost, transfer finished.
+  lost, a transfer's progress (with Cancel) and how it ended; a saved file with
+  Open, Show in folder and Copy path; an error in red with Show log and Copy.
 - **Menu bar** (File / Edit / View / Session / Themes / Help); the status bar's
   chips show the log (red, with a count, when an error came while it was
   hidden; click to show it), the sessions open and the version.

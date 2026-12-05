@@ -29,7 +29,7 @@ from paramiko.ssh_exception import SSHException
 from PySide6.QtCore import (QEvent, QItemSelection, QItemSelectionModel, QMimeData, QSize,
                             QThread, QTimer, Signal, Qt)
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLineEdit,
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
                                QTreeWidget, QTreeWidgetItem, QFileDialog, QInputDialog, QMessageBox,
                                QLabel, QProgressBar, QAbstractItemView, QHeaderView, QMenu,
                                QApplication, QSizePolicy)
@@ -1057,11 +1057,16 @@ class ListTree(QTreeWidget):
     """A pane's listing: Name, Size, Date Modified, Permissions, Owner; compact,
     alternately shaded rows (styled as ``#fileList`` in theme.py); a click on
     a column sorts by it — in Python, by the pane (:func:`_sorted_rows`), with
-    ".." on top and folders first."""
+    ".." on top and folders first. One click on ".." asks for the folder above
+    (:attr:`up_requested`): it looks like the Up button it is."""
+    up_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.order = (0, True)           # sort column, ascending
+        self._up_at = float("-inf")      # when ".." last went up
+        self._click_keys = Qt.NoModifier     # the keys held with the click being handled
+        self.itemClicked.connect(self._clicked)
         self.setObjectName("fileList")
         self.setHeaderLabels(list(_COLUMNS))
         self.headerItem().setTextAlignment(1, Qt.AlignRight | Qt.AlignVCenter)
@@ -1109,7 +1114,10 @@ class ListTree(QTreeWidget):
 
     def resizeEvent(self, event):  # noqa: N802 - Qt API
         super().resizeEvent(event)
-        self._fit_timer.start()
+        # only a new width changes what fits (a header row above that wraps
+        # changes the height, and must not put the Owner column off)
+        if event.size().width() != event.oldSize().width():
+            self._fit_timer.start()
 
     def _fit_owner(self):
         """Hide the Owner column while the names would get less than
@@ -1153,6 +1161,30 @@ class ListTree(QTreeWidget):
         """Through the header's sort indicator, which the pane follows by
         re-ordering the rows itself — never Qt's per-comparison sort."""
         self.header().setSortIndicator(column, order)
+
+    def mouseReleaseEvent(self, event):  # noqa: N802 - Qt API
+        self._click_keys = event.modifiers()     # read by _clicked (itemClicked)
+        try:
+            super().mouseReleaseEvent(event)
+        finally:
+            self._click_keys = Qt.NoModifier
+
+    def _clicked(self, item, _column=0):
+        """One click on ".." goes up (it took a double-click). A click with
+        Ctrl or Shift selects as before."""
+        if item is not None and item.data(0, Qt.UserRole) == ".." \
+                and self._click_keys == Qt.NoModifier:
+            self.go_up()
+
+    def go_up(self) -> None:
+        """Ask for the folder above (:attr:`up_requested`) — once per
+        double-click: its second click (or the activation it makes) lands on
+        the new folder's ".." and must not go up a second time."""
+        now = time.monotonic()
+        if now - self._up_at < QApplication.doubleClickInterval() / 1000.0:
+            return
+        self._up_at = now
+        self.up_requested.emit()
 
 
 def reorder_rows(tree) -> None:
@@ -1354,29 +1386,39 @@ class SftpBrowser(QWidget):
         self._fill_timer.timeout.connect(self._fill_more)
         self._stop_timer = QTimer(self)  # looks at a cancelled transfer until it stops
         self._stop_timer.timeout.connect(self._abort_stuck)
+        # the transfers since the queue was last empty: [ended, queued in all],
+        # for the activity toast's progress of the whole batch
+        self._batch = [0, 0]
+        self._toast_host = None          # the window's toasts, once a transfer showed
+        self._saved_as = set()           # downloads named in Save as (normcased)
         self._build_ui()
         self._list((start or "").strip() or ".")
 
     def _build_ui(self):
-        from .widgets import flat_button, ops_row, pane_title
+        from .widgets import (PaneCount, PaneRow, PathEdit, flat_button, icon_only, pane_ops,
+                              pane_title)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
-        # heading: who, where, Up, Refresh
+        # one header row (1.0.1): who and the count, where, Up, Refresh, then
+        # the file operations as icons (they were a row under the list)
         self.head = QWidget()
-        top = QHBoxLayout(self.head)
-        top.setContentsMargins(0, 0, 0, 0)
-        top.setSpacing(6)
+        self.head_row = top = PaneRow(self.head)
         self.title = pane_title(_host_title(self.handler), "server", "green")
         self.title.setToolTip("The remote host's files, over SFTP")
-        self.path = QLineEdit(); self.path.returnPressed.connect(self._go)
+        self.count = PaneCount()
+        self.path = PathEdit(); self.path.returnPressed.connect(self._go)
         self.path.setToolTip("Remote folder — type a path and press Enter")
-        up = flat_button("Up", "arrow-up", "accent", "Parent folder (Backspace)")
+        up = icon_only(flat_button("Up", "arrow-up", "accent", "Parent folder (Backspace)"))
         up.clicked.connect(self._up)
-        ref = flat_button("Refresh", "refresh", "green", "List this folder again (F5)")
+        ref = icon_only(flat_button("Refresh", "refresh", "green",
+                                    "List this folder again (F5)"))
         ref.clicked.connect(self.refresh)
-        top.addWidget(self.title); top.addWidget(self.path, 1)
-        top.addWidget(up); top.addWidget(ref)
+        top.add(self.title, 0)
+        top.add(self.count, 0, "count")
+        top.add(self.path, 1, "path")
+        top.add(up, 1, "icon")
+        top.add(ref, 1, "icon")
 
         self.tree = _FileTree()
         head = self.tree.header()
@@ -1384,6 +1426,7 @@ class SftpBrowser(QWidget):
         # The tree's own sorting stays off: the rows are ordered in Python.
         head.sortIndicatorChanged.connect(self._resort)
         self.tree.itemActivated.connect(self._open_item)     # double-click / Enter
+        self.tree.up_requested.connect(self._up)             # one click on ".."
         self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._ctx_menu)
         # queued: the handler may ask a question, and a modal dialog opened
@@ -1429,11 +1472,14 @@ class SftpBrowser(QWidget):
         row.addWidget(self.cancel_btn)
         self.xfer_row.hide()
 
-        # errors land here as well as in the log dock, which may be hidden
+        # errors land here as well as in the log dock, which may be hidden:
+        # under the list, only while there is something to say (the count is
+        # beside the title)
         self.status = QLabel()
         self.status.setObjectName("mutedHint")
         self.status.setWordWrap(True)
         self.status.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.status.hide()
 
         new_folder = ("New folder", self._mkdir, "Create a folder here (Ctrl+Shift+N)")
         new_file = ("New file", self._new_file, "Create an empty file here")
@@ -1457,14 +1503,31 @@ class SftpBrowser(QWidget):
                                                      "this PC"),
                        ("Upload…", self._upload, "Upload files — for a folder, "
                                                  "right-click or drag it onto the list"))
-        ops, buttons = ops_row(actions, self._delete,
-                               "Delete the selection on the remote host (Del)")
-        self.ops_buttons = {b.text(): b for b in buttons}
+        buttons = pane_ops(actions, self._delete,
+                           "Delete the selection on the remote host (Del)")
+        self.ops_buttons = {b.property("op"): b for b in buttons}
+        for button in buttons:
+            top.add(button, 2, "icon")
         # locked while the list is busy
         self._controls = [self.path, up, ref, self.tree, *buttons]
 
         lay.addWidget(self.head); lay.addWidget(self.tree, 1); lay.addWidget(self.xfer_row)
-        lay.addWidget(self.status); lay.addWidget(ops)
+        lay.addWidget(self.status)
+
+    def add_folders(self, places):
+        """Put the remote folder shortcuts *places* ``(label, glyph, folder,
+        tip)`` at the start of the header row, as a bookmark's menu; they are
+        locked while the list is busy. Returns the menu's actions."""
+        from .widgets import folders_button
+        button, actions = folders_button(
+            "Remote folders", "green", [(label, glyph, folder) for label, glyph, folder, _t
+                                        in places], self.navigate, "Open {} on the remote host")
+        for action, (_label, _glyph, _folder, tip) in zip(actions, places):
+            action.setToolTip(tip)
+        self.folders = button
+        self.head_row.insert(0, button, 0, "icon")
+        self.add_controls(*actions)
+        return actions
 
     def add_controls(self, *widgets):
         """Lock *widgets* too while the list is busy (the quick links of the
@@ -1490,6 +1553,11 @@ class SftpBrowser(QWidget):
 
     def _show(self):
         self.status.setText(self._busy or self._message or self._summary)
+        # the count beside the title; the line under the list only for a message
+        self.count.setText("Loading…" if self._busy.startswith("Loading") else
+                           (self._busy or self._summary))
+        self.count.setToolTip(self._busy or self._summary)
+        self.status.setVisible(bool(self._message))
 
     def _set_busy(self, text):
         """Lock (*text* says why) or release ("") everything that acts on the
@@ -1763,7 +1831,7 @@ class SftpBrowser(QWidget):
     def _open_item(self, item, _column=0):
         name = item.data(0, Qt.UserRole)
         if name == "..":
-            self._up()
+            self.tree.go_up()            # (a double-click's first click went up)
         elif name in self._entries and self._entries[name].is_dir:
             self.navigate(posixpath.join(self.cwd, name))
         elif name in self._entries:
@@ -2010,6 +2078,9 @@ class SftpBrowser(QWidget):
     def _enqueue(self, job) -> bool:
         if self._closing:
             return False
+        if self._transfer is None and not self._queue:
+            self._batch = [0, 0]         # a new batch
+        self._batch[1] += 1
         job = job._replace(log_id=self.transfers.add(job.kind, job.remote, job.local,
                                                      job.is_dir))
         self._queue.append(job)
@@ -2026,6 +2097,7 @@ class SftpBrowser(QWidget):
             return
         if not self._queue:
             self.xfer_row.hide()
+            self._end_transfer_toast()
             return
         job = self._queue.popleft()
         t = self._transfer = _TransferThread(self._xfer, job)
@@ -2062,6 +2134,54 @@ class SftpBrowser(QWidget):
         self.xfer_label.setText(text)
         self.xfer_label.setToolTip(text)
         self.bar.setValue(0 if t.cancelled else self._percent)
+        self._toast_transfer()
+
+    def _toast_transfer(self):
+        """The window's activity toast follows the transfers: what moves now
+        (the file inside a folder too), how many more wait, how far the batch
+        is, and Cancel. The outcome that follows replaces it in place."""
+        from . import toast
+        t = self._transfer
+        if t is None or self._closing:
+            return
+        host = toast.host_of(self)
+        if host is None:                 # not in an SSH Central window
+            return
+        self._toast_host = host
+        name = _job_name(t.job)
+        verb = {"download": "Downloading", "copy": "Copying"}.get(t.job.kind, "Uploading")
+        parts = []
+        if t.restart:
+            parts.append("Reconnected — starting again…")
+        elif t.cancelled:
+            parts.append("Cancelling…")
+        elif self._file not in ("", name):
+            parts.append(self._file)
+        if self._queue:
+            parts.append(f"{len(self._queue)} more queued")
+        stoppable = t.restart or not t.cancelled
+        host.activity(f"{verb} {name}", detail="  ·  ".join(parts),
+                      progress=self._batch_percent(),
+                      on_cancel=self._cancel_from_toast if stoppable else None, owner=self)
+
+    def _batch_percent(self) -> int:
+        """How far the batch is, 0-100: each transfer counts the same, the one
+        moving by its percent."""
+        ended, total = self._batch
+        total = max(total, ended + 1 + len(self._queue), 1)
+        return int(round((ended + self._percent / 100.0) * 100 / total))
+
+    def _cancel_from_toast(self):
+        """Cancel in the toast — which may outlive this browser (its tab closed)."""
+        if not self._closing and shiboken6.isValid(self):
+            self.cancel_transfer()
+
+    def _end_transfer_toast(self):
+        """The batch is over (or the browser closes): its progress leaves the
+        activity toast, if it still shows there."""
+        host = self._toast_host
+        if host is not None and shiboken6.isValid(host):
+            host.end_progress(self)
 
     def _on_progress(self, name, percent, figures):
         if self._closing or self._transfer is None or self._transfer.cancelled:
@@ -2088,6 +2208,16 @@ class SftpBrowser(QWidget):
             self.transfers.finish(self._transfer.job.log_id, tl.DONE, error=notes,
                                   size=size, files=files)
         self._notice(summary)
+        job = self._transfer.job if self._transfer is not None else None
+        if job is not None and not notes and job.kind == "download" \
+                and self._key(job.local) in self._saved_as:
+            # saved where the user said (Download… > Save as): the saved card,
+            # with Open and Show in folder, instead of the activity line
+            from . import toast
+            self._end_transfer_toast()
+            if toast.saved_toast(self, job.local, "file") is not None:
+                self._relist_if_here()
+                return
         self.notify.emit(summary, "warn" if notes else "ok")
         self._relist_if_here()
 
@@ -2118,7 +2248,11 @@ class SftpBrowser(QWidget):
             return
         job = self._transfer.job
         self.transfers.finish(job.log_id, tl.CANCELLED)
-        self._notice(f"Cancelled the {job.kind} of {_job_name(job)}", "[WARN] ")
+        text = f"Cancelled the {job.kind} of {_job_name(job)}"
+        self._notice(text, "[WARN] ")
+        host = self._toast_host
+        if host is not None and shiboken6.isValid(host):
+            host.activity(text)          # in place of its progress
         self._relist_if_here()
 
     def _relist_if_here(self):
@@ -2135,8 +2269,11 @@ class SftpBrowser(QWidget):
         job = self._transfer.job if self._transfer is not None else None
         self._transfer = None
         if job is not None:
-            self.transfer_ended.emit(job.kind, job.local)
             item = self.transfers.get(job.log_id)
+            if item is None or item.status != tl.QUEUED:     # (not to start again)
+                self._batch[0] += 1
+                self._saved_as.discard(self._key(job.local))
+            self.transfer_ended.emit(job.kind, job.local)
             self.transfer_finished.emit(job.kind, job.remote, job.local,
                                         item.status if item is not None else "")
         self._pump()
@@ -2176,14 +2313,18 @@ class SftpBrowser(QWidget):
         if len(entries) == 1 and not entries[0].is_dir:
             name = entries[0].name
             local, _ = QFileDialog.getSaveFileName(self, "Save as", local_name(name))
-            if local:
-                self.queue_download(posixpath.join(cwd, name), local)
+            if local and self.queue_download(posixpath.join(cwd, name), local):
+                self._saved_as.add(self._key(local))
             return
         # a folder, or several items: ONE destination for all of them
         dest = QFileDialog.getExistingDirectory(
             self, f"Download {_plural(len(entries))} to")
         if dest:
             self.download_entries_to(dest, entries)
+
+    @staticmethod
+    def _key(path) -> str:
+        return os.path.normcase(os.path.abspath(path or ""))
 
     def download_entries_to(self, dest, entries=None, names=None) -> int:
         """Queue the selection (or *entries*, or the entries called *names*) for
@@ -2321,6 +2462,7 @@ class SftpBrowser(QWidget):
         saved to a local file; the others close. Safe to call twice."""
         if self._closing:
             return
+        self._end_transfer_toast()       # its Cancel would do nothing now
         self._closing = True
         self._fill_timer.stop()
         self._stop_timer.stop()

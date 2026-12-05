@@ -323,6 +323,9 @@ class TransferPanel(QFrame):
             self.summary.setText(f"Report saved to {path}")
         except OSError as exc:
             self.summary.setText(f"Could not save the report: {exc}")
+            return
+        from .toast import saved_toast
+        saved_toast(self, path, "transfer report")    # with Open and Show in folder
 
     def _open_folder(self) -> None:
         # a copy on the remote host has no local folder (its "local" is remote)
