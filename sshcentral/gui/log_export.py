@@ -394,9 +394,9 @@ def ask_save_path(parent, title: str, base_name: str, first: str = None):
     """Ask where to save a log and in which format: ``(path, format)``, or
     ``("", None)`` when cancelled. The dialog lists the six formats with the
     default one (the ``save_format`` setting) first and a name ending in its
-    extension; the extension follows the type picked, and the file is written
-    in the format its extension names. *first*: the type offered first
-    (None: the setting's)."""
+    extension. A name typed with the extension of one of the formats (``.txt``,
+    ``.htm`` …) is written in that format; any other name gets the extension
+    of the type picked. *first*: the type offered first (None: the setting's)."""
     from PySide6.QtWidgets import QFileDialog
 
     fmt = first if first in FORMATS else default_format()
@@ -406,9 +406,7 @@ def ask_save_path(parent, title: str, base_name: str, first: str = None):
     if not path:
         return "", None
     picked = next((f for f in FORMATS if chosen.startswith(LABELS[f] + " (")), fmt)
-    root, ext = os.path.splitext(path)
-    if ext.lower() not in _BY_EXTENSION:
-        path = path + EXTENSIONS[picked]
-    elif _BY_EXTENSION[ext.lower()] != picked and ext.lower() in EXTENSIONS.values():
-        path = root + EXTENSIONS[picked]     # the type picked wins over a typed one
-    return path, format_for_path(path)
+    ext = os.path.splitext(path)[1].lower()
+    if ext in _BY_EXTENSION:             # a name typed with a format's extension wins
+        return path, _BY_EXTENSION[ext]
+    return path + EXTENSIONS[picked], picked

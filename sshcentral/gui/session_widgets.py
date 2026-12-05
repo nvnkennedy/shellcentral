@@ -123,20 +123,27 @@ def _close_handler(handler):
 
 
 # ls colours on a target whose shell does not colour a listing by itself
-# (busybox, toybox): after the connect, the target is asked once, over a
-# channel of its own, for its login shell and whether its ls takes
-# --color=auto; with a POSIX shell, and an ls that can, the interactive shell
-# gets one line, once its first prompt is on screen. The line and what it
-# makes the shell print are not shown: the output after it is held back until
-# the mark the line prints last, and the prompt line is drawn anew. A shell
-# that already has an ls alias (bash's .bashrc) keeps it.
+# (busybox, toybox, QNX): after the connect, the target is asked once, over a
+# channel of its own and without a log line, for its login shell and whether
+# its ls takes --color=auto. Only a minimal shell gets the line: bash and zsh
+# systems set an alias of their own, and keep a history the line would land
+# in. It is typed only on the first prompt, once the output has gone quiet and
+# while nothing else has been typed or sent (a command typed at once, a host
+# program's first line, a password prompt are never mixed with it); otherwise
+# not at all. Its echo is not shown: the output after it is held back until
+# the mark it prints, and only the echo is dropped. A shell that already has
+# an ls alias keeps it; the leading space keeps it out of a history that
+# honours that.
 _LS_PROBE = ('echo "$SHELL"; ls --color=auto -d / >/dev/null 2>&1 && echo ls-colour-ok')
-_POSIX_SHELLS = frozenset(("sh", "bash", "ash", "dash", "ksh", "mksh", "pdksh", "zsh",
-                           "busybox", "hush", "yash"))
+_LS_SHELLS = frozenset(("sh", "ash", "dash", "ksh", "mksh", "pdksh", "busybox", "hush"))
 _LS_MARK = b"\x1b]7719;sshcentral\x07"
-_LS_LINE = ("alias ls >/dev/null 2>&1 || { ls --color=auto -d / >/dev/null 2>&1 && "
-            "alias ls='ls --color=auto'; }; printf '\\033]7719;sshcentral\\007'\r")
-_LS_SEND_MS = 600            # after the shell opened: its first prompt is on screen
+_LS_LINE = (" alias ls >/dev/null 2>&1 || alias ls='ls --color=auto'; "
+            "printf '\\033]7719;sshcentral\\007'\r")
+_LS_ECHO = b" alias ls >"     # how the shell's echo of the line starts
+_LS_POLL_MS = 150            # how often the first prompt is looked for
+_LS_QUIET_S = 0.3            # no output for this long: the prompt is complete
+_LS_GIVE_UP_S = 10.0         # no quiet prompt by then: no line for this session
+_LS_PROMPT_END = ("$", "#", ">", "%")
 _LS_HOLD_MS = 3000           # the most the output after the line is held back
 _LS_HOLD_MAX = 64 * 1024     # ... and the most of it
 
@@ -148,11 +155,18 @@ def _ls_colours_wanted(handler) -> bool:
         return False
     if getattr(handler, "command_way", None) == "login":
         return False                     # no exec channel: a login shell per probe
-    result = handler.run(_LS_PROBE, timeout=10)
+    handler._emit = lambda level, msg: None      # a check: no lines in the log
+    try:
+        result = handler.run(_LS_PROBE, timeout=4)
+    finally:
+        try:
+            del handler._emit
+        except AttributeError:
+            pass
     value = getattr(result, "value", result)
     lines = (getattr(value, "stdout", "") or "").splitlines()
     shell = os.path.basename(lines[0].strip()) if lines else ""
-    return "ls-colour-ok" in lines[1:] and (not shell or shell in _POSIX_SHELLS)
+    return "ls-colour-ok" in lines[1:] and (not shell or shell in _LS_SHELLS)
 
 
 class _SshConnectThread(QThread):
@@ -311,6 +325,10 @@ class SshSessionWidget(QWidget):
         self._reconnect_until = 0.0
         self._connected_at = 0.0           # time.monotonic() of the last connect
         self._quick_drops = 0              # connections in a row that died at once
+        self._ls_hold = None               # the ls line's output held back (see _LS_LINE)
+        self._ls_input_seen = False        # typed or sent since this connection opened
+        self._ls_last_output = 0.0
+        self._ls_waiting_since = None      # looking for the first prompt since
         self.term.on_reconnect = self._manual_reconnect   # Ctrl-R when disconnected
         self._connect()
 
@@ -324,18 +342,56 @@ class SshSessionWidget(QWidget):
         self._ct.start()
 
     # ---- the ls line (see _LS_LINE) ----
-    def _send_ls_line(self):
-        if self._closed or self._writer is None or self.reader is None:
+    def _start_ls_line(self):
+        """Look for the first prompt; the line goes out on it, or never."""
+        self._ls_waiting_since = time.monotonic()
+        timer = getattr(self, "_ls_timer", None)
+        if timer is None:
+            timer = self._ls_timer = QTimer(self)
+            timer.setInterval(_LS_POLL_MS)
+            timer.timeout.connect(self._ls_try_send)
+        timer.start()
+
+    def _stop_ls_line(self):
+        timer = getattr(self, "_ls_timer", None)
+        if timer is not None:
+            timer.stop()
+        self._ls_waiting_since = None
+
+    def _ls_try_send(self):
+        since = getattr(self, "_ls_waiting_since", None)
+        now = time.monotonic()
+        if (since is None or self._closed or self._writer is None or self.reader is None
+                or self._ls_input_seen or now - since > _LS_GIVE_UP_S):
+            self._stop_ls_line()
             return
+        if now - self._ls_last_output < _LS_QUIET_S or not self._at_first_prompt():
+            return
+        self._stop_ls_line()
         self._ls_hold = (bytearray(), time.monotonic())
-        self._send(_LS_LINE.encode())
+        self._writer.send(_LS_LINE.encode())      # (not _send: that is the user's input)
         QTimer.singleShot(_LS_HOLD_MS, self, self._release_ls_hold)
+
+    def _at_first_prompt(self) -> bool:
+        """The cursor sits right after a prompt on the main screen."""
+        screen = self.term.screen
+        try:
+            if screen.in_alt_screen:
+                return False
+            cursor = screen.cursor
+            row = screen.row_text(len(screen.history.top) + cursor.y)
+        except Exception:
+            return False
+        before, after = row[:cursor.x].rstrip(), row[cursor.x:]
+        return bool(before) and before.endswith(_LS_PROMPT_END) and not after.strip()
 
     def _shown_output(self, reader):
         """*reader*'s output as the terminal shows it: while the ls line runs,
         held back until its mark, which ends what is not shown."""
         def pull(maxn=262144):
             data = reader.pull(maxn)
+            if data:
+                self._ls_last_output = time.monotonic()
             if self._ls_hold is None or reader is not self.reader:
                 return data
             held, _since = self._ls_hold
@@ -343,9 +399,14 @@ class SshSessionWidget(QWidget):
             mark = held.find(_LS_MARK)
             if mark >= 0:
                 self._ls_hold = None
-                # the prompt line the line was typed on is drawn anew by the
-                # shell's next prompt, which follows the mark
-                return b"\r\x1b[K" + bytes(held[mark + len(_LS_MARK):])
+                after = bytes(held[mark + len(_LS_MARK):])
+                echo = held.find(_LS_ECHO, 0, mark)
+                if echo < 0:                 # no echo to drop: all but the mark
+                    return bytes(held[:mark]) + after
+                # only the echo goes (what came before it is shown); the prompt
+                # line it was typed on is drawn anew by the shell's next
+                # prompt, which follows the mark
+                return bytes(held[:echo]) + b"\r\x1b[K" + after
             if len(held) > _LS_HOLD_MAX:
                 self._ls_hold = None
                 return bytes(held)
@@ -404,7 +465,6 @@ class SshSessionWidget(QWidget):
             _address(self.session), os_name, f"connected {time.strftime('%H:%M')}") if x))
         self.log.emit(f"[OK] {self.session['name']}: "
                       f"{'reconnected' if was_reconnect else 'connected'}")
-        self.connected.emit(True, f"{'Reconnected' if was_reconnect else 'Connected'} to {host}")
         if was_reconnect:
             self.term.notice(b"\r\n\x1b[32m[reconnected]\x1b[0m\r\n")
         else:
@@ -419,10 +479,16 @@ class SshSessionWidget(QWidget):
         self.reader.start()
         # the GUI drains on a timer, and is told when output had to be skipped
         self._ls_hold = None
+        self._ls_input_seen = False
+        self._ls_last_output = time.monotonic()
+        self._stop_ls_line()
         self.term.set_source(self._shown_output(self.reader), self.reader.take_dropped)
         if getattr(self.sender(), "ls_colours", False) or getattr(self._ct, "ls_colours",
                                                                   False):
-            QTimer.singleShot(_LS_SEND_MS, self, self._send_ls_line)
+            self._start_ls_line()
+        # only now: a host that sends its first line from this signal (as
+        # EMBEDDING.md shows) had it dropped while there was no writer yet
+        self.connected.emit(True, f"{'Reconnected' if was_reconnect else 'Connected'} to {host}")
         # keyboard Ctrl-C should also drop the buffered flood, not just the button
         self.term.on_interrupt = lambda: self.reader.flush() if self.reader else None
         self._on_term_resize(self.term.cols, self.term.rows)
@@ -634,6 +700,7 @@ class SshSessionWidget(QWidget):
         writer = self._writer
         if writer is None:
             return
+        self._ls_input_seen = True           # the ls line is not typed now
         if data == b"\x03":
             writer.interrupt(data)
         else:
@@ -918,7 +985,6 @@ class SerialSessionWidget(QWidget):
         dev = self.session.get("device")
         self.status.setText(f"{dev}  ·  {self.session.get('baud')} baud  ·  open")
         self.log.emit(f"[OK] serial {dev} open")
-        self.connected.emit(True, f"Serial {dev} open")
         self._serial_banner(dev, self.session.get("baud"), False)
 
         def read_fn():
@@ -936,6 +1002,8 @@ class SerialSessionWidget(QWidget):
                               on_error=self._on_write_error, chunk=512,
                               name="serial-input")
         self._start_reader(read_fn)
+        # only now: what a host sends from this signal reaches the port
+        self.connected.emit(True, f"Serial {dev} open")
 
     # --- serial over SSH: a NATIVE, bidirectional bridge (char-by-char, Tab
     #     completion, Ctrl-C all work). Keystrokes -> raw SSH channel -> port;
@@ -985,11 +1053,12 @@ class SerialSessionWidget(QWidget):
         chan.settimeout(0.1)               # the reader's; the writer copes with it
         self.status.setText(f"{dev}  ·  {baud} baud  ·  on {_address(self.session)}  ·  open")
         self.log.emit(f"[OK] serial-over-SSH {dev} (native bridge)")
-        self.connected.emit(True, f"Serial over SSH: {dev}")
         self._serial_banner(dev, baud, True)
         self._writer = Writer(_channel_writer(chan), on_error=self._on_write_error,
                               name="serial-bridge-input")
         self._start_reader(_channel_reader(chan))
+        # only now: what a host sends from this signal reaches the port
+        self.connected.emit(True, f"Serial over SSH: {dev}")
         # match the remote PTY to our terminal so the conpty doesn't pad the
         # output with stray blank lines.
         self._on_term_resize(self.term.cols, self.term.rows)

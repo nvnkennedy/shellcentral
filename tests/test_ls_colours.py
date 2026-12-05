@@ -34,9 +34,11 @@ def target(ssh_server, monkeypatch):
     shell shows a banner and a prompt, records what is typed, and runs the ls
     line (printing the mark) unless told not to."""
     from sshcentral.gui import session_widgets
-    monkeypatch.setattr(session_widgets, "_LS_SEND_MS", 100)
+    # (a loaded machine draws slowly: the first prompt is not given up on)
+    monkeypatch.setattr(session_widgets, "_LS_GIVE_UP_S", 30.0)
     server = ssh_server.server
-    state = {"shell": "/bin/sh", "windows": False, "mark": True, "typed": []}
+    state = {"shell": "/bin/sh", "windows": False, "mark": True, "typed": [],
+             "prompt": b"$ ", "late": b""}
     real_run = server._run
 
     def run(channel, cmd):
@@ -55,12 +57,14 @@ def target(ssh_server, monkeypatch):
     def shell_request(channel):
         def serve():
             try:
-                channel.sendall(b"BusyBox v1.36 built-in shell (ash)\r\n$ ")
+                channel.sendall(b"BusyBox v1.36 built-in shell (ash)\r\n" + state["prompt"])
                 while True:
                     data = channel.recv(4096)
                     if not data:
                         break
                     state["typed"].append(data)
+                    if b"alias ls" in data and state["late"]:
+                        channel.sendall(state["late"])   # output that came meanwhile
                     channel.sendall(data.replace(b"\r", b"\r\n"))       # the echo
                     if b"alias ls" in data and state["mark"]:
                         channel.sendall(session_widgets._LS_MARK + b"$ ")
@@ -101,7 +105,8 @@ def test_the_line_is_sent_once_and_not_shown(target, open_tab):
     (server, state) = target
     tab = open_tab(server.port)
     assert wait_until(lambda: typed_lines(state))
-    QTest.qWait(400)
+    assert wait_until(lambda: tab._ls_hold is None)      # its mark came
+    QTest.qWait(300)
     assert len(typed_lines(state)) == 1
     text = screen(tab.term)
     assert "BusyBox v1.36 built-in shell" in text and "$" in text
@@ -155,3 +160,87 @@ def test_the_setting_is_in_settings_and_the_schema():
     assert settings.DEFAULTS["ls_colors"] is True
     fields = {f["key"]: f for s in settings_api.schema()["sections"] for f in s["fields"]}
     assert fields["ls_colors"]["type"] == "bool"
+
+
+
+def test_the_line_starts_with_a_space_and_goes_only_to_minimal_shells(target, open_tab):
+    from sshcentral.gui import session_widgets
+    assert session_widgets._LS_LINE.startswith(" ")    # kept out of a history
+    (server, state) = target
+    state["shell"] = "/bin/bash"                       # bash sets an alias of its own
+    open_tab(server.port)
+    QTest.qWait(1200)
+    assert typed_lines(state) == []
+
+
+def test_nothing_typed_or_sent_is_ever_mixed_with_the_line(target, open_tab):
+    """Text typed at once (or a host program's first line) went out joined with
+    the line, 600 ms after the connect: 'rm -rf /tmp/build' + 'alias …' ran."""
+    (server, state) = target
+    state["prompt"] = b""                              # the prompt comes later
+    tab = open_tab(server.port)
+    tab._send(b"rm -rf /tmp/build")                    # typed, no Enter yet
+    QTest.qWait(1500)
+    assert typed_lines(state) == []
+    assert b"rm -rf /tmp/build" in b"".join(state["typed"])
+
+
+def test_a_host_line_sent_on_connected_arrives(target, qapp):
+    """connected was emitted before the session's writer existed: a host's
+    first line, sent from its handler (as EMBEDDING.md shows), was dropped."""
+    from sshcentral.gui import qtutil
+    from sshcentral.gui.session_widgets import SshSessionWidget
+    (server, state) = target
+    widget = SshSessionWidget({"name": "t", "type": "ssh", "host": "127.0.0.1",
+                               "port": server.port, "user": "u", "ignore_hostkey": True},
+                              "good", "")
+    widget.connected.connect(lambda up, _msg: up and widget._send(b"uname -a\r"))
+    try:
+        assert wait_until(lambda: b"uname -a" in b"".join(state["typed"]))
+        QTest.qWait(800)
+        assert typed_lines(state) == []                # and no ls line after it
+    finally:
+        widget.close_session()
+        widget.deleteLater()
+        assert qtutil.wait_for_teardowns(10)
+
+
+def test_only_the_echo_is_hidden(target, open_tab):
+    """Everything up to the mark used to be dropped: output that came between
+    the line and its echo (a late banner) was never shown or captured."""
+    (server, state) = target
+    state["late"] = b"Last login: Sat Dec  5 20:00\r\n"
+    tab = open_tab(server.port)
+    assert wait_until(lambda: typed_lines(state))
+    assert wait_until(lambda: tab._ls_hold is None)
+    QTest.qWait(200)
+    text = screen(tab.term)
+    assert "Last login: Sat Dec" in text and "alias" not in text
+
+
+def test_no_line_without_a_prompt(target, open_tab, monkeypatch):
+    from sshcentral.gui import session_widgets
+    monkeypatch.setattr(session_widgets, "_LS_GIVE_UP_S", 1.0)
+    (server, state) = target
+    state["prompt"] = b"Password: "                    # not a shell prompt
+    tab = open_tab(server.port)
+    assert wait_until(lambda: tab._ls_waiting_since is None, 15)    # given up
+    assert typed_lines(state) == []
+
+
+def test_the_probe_leaves_no_line_in_the_log(target, make_config):
+    from sshcentral import SSHHandler
+    from sshcentral.gui import session_widgets
+    (server, state) = target
+    seen = []
+    handler = SSHHandler(make_config(), safe=True, quiet=True, log_callback=seen.append)
+    handler.connect()
+    try:
+        handler._remote_os = "linux"
+        before = len(seen)
+        assert session_widgets._ls_colours_wanted(handler) is True
+        assert seen[before:] == []                     # a check: no lines in the log
+        handler.run("echo after")                      # and the log works again
+        assert len(seen) > before
+    finally:
+        handler.disconnect()

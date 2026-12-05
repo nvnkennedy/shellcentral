@@ -115,8 +115,9 @@ def test_zipped_html_holds_the_html(tmp_path):
 
 
 def test_ansi_text_round_trips_the_colours(tmp_path):
+    # (bold is drawn as the bright colour, as the terminal draws it)
     items = [([("red", (EIGHT[1], None, False)), (" plain ", None),
-               ("bright", (BRIGHT[2], None, True))], "\n")]
+               ("bright", (BRIGHT[2], None, False))], "\n")]
     from sshcentral.gui.log_export import Page
     look = Page("#cfd8e3", "#000000", ansi_fg=dict(
         [(c, 30 + i) for i, c in enumerate(EIGHT)] + [(c, 90 + i) for i, c in enumerate(BRIGHT)]))
@@ -146,8 +147,13 @@ def test_the_save_dialog_offers_the_default_type_first_and_follows_the_pick(monk
     answer.reply = ("C:/logs/out", "Coloured HTML (*.html)")
     assert log_export.ask_save_path(None, "Save", "terminal") == ("C:/logs/out.html", "html")
     assert asked == {"name": "terminal.rtf", "first": "RTF with colours, for Word and WordPad (*.rtf)"}
+    # a name typed with a format's extension is written in that format
     answer.reply = ("C:/logs/out.txt", "Zipped coloured HTML (*.zip)")
-    assert log_export.ask_save_path(None, "Save", "t") == ("C:/logs/out.zip", "zip")
+    assert log_export.ask_save_path(None, "Save", "t") == ("C:/logs/out.txt", "txt")
+    answer.reply = ("C:/logs/out.htm", "Plain text (*.txt)")
+    assert log_export.ask_save_path(None, "Save", "t") == ("C:/logs/out.htm", "html")
+    answer.reply = ("C:/logs/out.backup", "ANSI colour text (*.ansi)")
+    assert log_export.ask_save_path(None, "Save", "t") == ("C:/logs/out.backup.ansi", "ansi")
     answer.reply = ("", "")
     assert log_export.ask_save_path(None, "Save", "t") == ("", None)
     answer.reply = ("C:/logs/x.txt", "Plain text (*.txt)")
@@ -230,3 +236,24 @@ def test_the_logs_tab_and_the_log_panel_save_with_colours(qapp, tmp_path):
     finally:
         panel.deleteLater()
     assert os.path.getsize(tmp_path / "panel.rtf") > 0
+
+
+def test_bold_is_the_bright_colour_as_the_terminal_draws_it():
+    s = sgr()
+    s.apply("1;34")
+    assert s.style() == (BRIGHT[4], None, False)
+    s.apply("0;1")
+    assert s.style() is not None and s.style()[0] is not None   # bold text: bright
+    s.apply("0;1;38;5;196")
+    assert s.style() == ("#ff0000", None, False)     # a 256 colour stays as it is
+
+
+def test_colon_colours_and_private_modes():
+    s = sgr()
+    s.apply("38:2::10:20:30")                        # with an empty colour-space id
+    assert s.style() == ("#0a141e", None, False)
+    s.apply("0;38:2:10:20:30;7")                     # without, then reverse
+    assert s.style()[1] == "#0a141e"
+    s.apply("0;31")
+    runs = styled_line("\x1b[31mred\x08\x1b[>4;2m!", s)     # a mode, not a reset
+    assert runs == [("re!", (EIGHT[1], None, False))]

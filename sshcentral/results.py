@@ -184,23 +184,61 @@ class Sgr:
     """The colours a terminal writes in (its SGR state), carried from one line
     to the next as a terminal does. *normal* and *bright* are the 8 colours
     (black, red, green, yellow, blue, magenta, cyan, white) as ``#rrggbb``;
-    *fg* and *bg* the view's own, for reverse video. :meth:`style` is the
-    current look: ``(foreground, background, bold)``, a colour None where it is
-    the view's own; None as a whole for the view's default look."""
+    *fg* and *bg* the view's own, for reverse video; *bold_fg* the view's own
+    text colour in bold. :meth:`style` is the current look as SSH Central's
+    terminal draws it: ``(foreground, background, False)``, a colour None
+    where it is the view's own, None as a whole for the view's default look.
+    Bold is drawn as the bright colour, not in a bolder weight, as the
+    terminal does (256 and true colours stay as they are)."""
 
-    def __init__(self, normal, bright, fg: str, bg: str):
+    def __init__(self, normal, bright, fg: str, bg: str, bold_fg: str = None):
         self.normal, self.bright, self.view_fg, self.view_bg = normal, bright, fg, bg
+        self.bold_fg = bold_fg or fg
         self.reset()
 
     def reset(self) -> None:
-        self.fg = self.bg = None
+        self.fg = self.bg = None         # fg: None, an int (one of the 8) or "#rrggbb"
         self.bold = self.inverse = False
 
+    def _colour(self, parts):
+        """A 38/48 colour from *parts* after the 38/48 (``5;n`` or ``2;r;g;b``;
+        the colon form may hold a colour-space id before r:g:b): ``(colour,
+        how many parts it took)``, colour None when it is not one."""
+        if not parts or parts[0] is None:
+            return None, 0
+        if parts[0] == 5 and len(parts) >= 2 and parts[1] is not None:
+            return _xterm_256(min(255, parts[1]), self.normal, self.bright), 2
+        if parts[0] == 2 and len(parts) >= 4:
+            rgb = parts[1:4]
+            if None in rgb:
+                return None, 4
+            return "#%02x%02x%02x" % tuple(min(255, c) for c in rgb), 4
+        return None, 1
+
     def apply(self, params: str) -> None:
-        codes = [int(p) if p.isdigit() else 0 for p in params.replace(":", ";").split(";")]
+        tokens = []
+        for group in params.split(";"):
+            if ":" in group:              # one colon group is one unit (38:2::r:g:b)
+                tokens.append([int(p) if p.isdigit() else None for p in group.split(":")])
+            else:
+                tokens.append(int(group) if group.isdigit() else 0)
         i = 0
-        while i < len(codes):
-            code = codes[i]
+        while i < len(tokens):
+            token = tokens[i]
+            if isinstance(token, list):
+                if token[0] in (38, 48):
+                    rest = token[1:]
+                    if len(rest) >= 5 and rest[0] == 2:      # 2:colour-space:r:g:b
+                        rest = [2] + rest[2:5]
+                    colour, _used = self._colour(rest)
+                    if colour is not None:
+                        if token[0] == 38:
+                            self.fg = colour
+                        else:
+                            self.bg = colour
+                i += 1                     # any other colon group (4:3 ...) is ignored
+                continue
+            code = token
             if code == 0:
                 self.reset()
             elif code == 1:
@@ -212,7 +250,7 @@ class Sgr:
             elif code == 27:
                 self.inverse = False
             elif 30 <= code <= 37:
-                self.fg = self.normal[code - 30]
+                self.fg = code - 30
             elif code == 39:
                 self.fg = None
             elif 40 <= code <= 47:
@@ -223,28 +261,28 @@ class Sgr:
                 self.fg = self.bright[code - 90]
             elif 100 <= code <= 107:
                 self.bg = self.bright[code - 100]
-            elif code in (38, 48) and i + 1 < len(codes):
-                colour = None
-                if codes[i + 1] == 5 and i + 2 < len(codes):
-                    colour = _xterm_256(min(255, codes[i + 2]), self.normal, self.bright)
-                    i += 2
-                elif codes[i + 1] == 2 and i + 4 < len(codes):
-                    colour = "#%02x%02x%02x" % tuple(min(255, c) for c in codes[i + 2:i + 5])
-                    i += 4
+            elif code in (38, 48):
+                rest = [t if isinstance(t, int) else None for t in tokens[i + 1:i + 5]]
+                colour, used = self._colour(rest)
                 if colour is not None:
                     if code == 38:
                         self.fg = colour
                     else:
                         self.bg = colour
+                i += used
             i += 1
 
     def style(self):
         fg, bg = self.fg, self.bg
+        if isinstance(fg, int):
+            fg = (self.bright if self.bold else self.normal)[fg]
+        elif fg is None and self.bold:
+            fg = self.bold_fg
         if self.inverse:
             fg, bg = (bg or self.view_bg), (fg or self.view_fg)
-        if fg is None and bg is None and not self.bold:
+        if fg is None and bg is None:
             return None
-        return (fg, bg, self.bold)
+        return (fg, bg, False)
 
 
 def styled_line(line: str, sgr: Sgr, tab_size: int = 8) -> list:
@@ -294,7 +332,9 @@ def _edited_runs(line: str, sgr: Sgr, tab_size: int) -> list:
             i = csi.end()
             params, final = csi.group(1), csi.group(2)
             if final == "m":
-                sgr.apply(params)
+                # (ESC[>4;2m and the like set a mode, not a colour)
+                if not params or params[0] not in "<=>?":
+                    sgr.apply(params)
                 continue
             try:
                 count = int(params.lstrip("?").split(";")[0] or 0)

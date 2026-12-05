@@ -1363,7 +1363,8 @@ class Vt100Terminal(QWidget):
         """The session as log_export's ``(runs, line break)``, with the colours
         it was written in (and the keyword colouring the terminal adds)."""
         from ..results import Sgr, styled_line
-        sgr = Sgr(_EIGHT, _EIGHT_BRIGHT, _PALETTE["default"], _BG_DEFAULT)
+        sgr = Sgr(_EIGHT, _EIGHT_BRIGHT, _PALETTE["default"], _BG_DEFAULT,
+                  _BRIGHT["default"])
         tint = _tint_keywords if look.get("highlight") else (lambda runs: runs)
         wrote = False
         for kind, value in self._capture_events(parts, first, trimmed):
