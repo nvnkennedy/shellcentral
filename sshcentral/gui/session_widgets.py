@@ -7,6 +7,7 @@ GUI thread, so the window never blocks."""
 from __future__ import annotations
 
 import socket
+import threading
 import time
 
 from PySide6.QtCore import QThread, Signal, QTimer, Qt
@@ -128,12 +129,17 @@ class _SshConnectThread(QThread):
         super().__init__()
         self.cfg = cfg
         self._log = log_callback
+        self._cancel = threading.Event()
+
+    def cancel(self):
+        """The tab closed: stop connecting (within a fraction of a second)."""
+        self._cancel.set()
 
     def run(self):
         h = None
         try:
             h = SSHHandler(self.cfg, safe=True, quiet=True, log_callback=self._log)
-            res = h.connect()
+            res = h.connect(cancel=self._cancel)
             if isinstance(res, OperationResult) and not res.success:
                 self.fail.emit(str(res.error)); return
             sh = h.open_shell()
@@ -153,6 +159,17 @@ class _SshConnectThread(QThread):
                 except Exception:
                     pass
             self.fail.emit(f"{type(exc).__name__}: {exc}")
+
+
+def _stop_connect(thread) -> None:
+    """Ask a connect thread whose tab is closing to stop (a serial port's open
+    has no such thing: it is quick)."""
+    cancel = getattr(thread, "cancel", None)
+    if cancel is not None:
+        try:
+            cancel()
+        except RuntimeError:             # its C++ side is gone: it has ended
+            pass
 
 
 def _address(session: dict) -> str:
@@ -613,7 +630,11 @@ class SshSessionWidget(QWidget):
         self._write_gate.close()
         self._user_closed = True          # stop any auto-reconnect
         self._reconnecting = False
-        # a connect still in flight: let it finish, then close what it opened
+        # a connect still in flight is stopped (to a machine that does not
+        # answer it went on for its whole timeout, every retry, and a host
+        # program that quit meanwhile was aborted by Qt); if it got through
+        # anyway, what it opened is closed
+        _stop_connect(self._ct)
         qtutil.park_thread(self._ct, orphan={"ok": lambda h, _shell: _close_handler(h)})
         try:
             self.logs_tab.close_tab()
@@ -675,12 +696,17 @@ class _SerialSshConnectThread(QThread):
         self.cfg = cfg
         self.device = device
         self._log = log_callback
+        self._cancel = threading.Event()
+
+    def cancel(self):
+        """The tab closed: stop connecting (within a fraction of a second)."""
+        self._cancel.set()
 
     def run(self):
         h = None
         try:
             h = SSHHandler(self.cfg, safe=True, quiet=True, log_callback=self._log)
-            res = h.connect()
+            res = h.connect(cancel=self._cancel)
             if isinstance(res, OperationResult) and not res.success:
                 self.fail.emit(str(res.error)); return
             busy = False
@@ -984,7 +1010,9 @@ class SerialSessionWidget(QWidget):
         self._closed = True
         self._engine_log.close()          # the handler outlives us on a teardown thread
         self._write_gate.close()
-        # an open still in flight: let it finish, then close what it opened
+        # an open still in flight: stopped if it is a connect (see
+        # SshSessionWidget.close_session); what it opened anyway is closed
+        _stop_connect(self._ct)
         qtutil.park_thread(self._ct, orphan={"ok": lambda h, *_: _close_handler(h)})
         qtutil.close_jobs(self._jobs)
         reader, self.reader = self.reader, None

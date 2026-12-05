@@ -479,7 +479,9 @@ You do not have to call `shutdown()`. It happens by itself when:
 
 - the application quits (`QApplication.aboutToQuit`; it then waits up to 6 s for
   remote ports to be released, unless your last `shutdown(wait=…)`
-  already waited),
+  already waited, and up to 3 s more for its worker threads to end: a
+  connect still trying is stopped, and a thread still running when Python
+  ends makes Qt abort the process),
 - the widget is deleted: `deleteLater()`, a deleted parent, or the last Python
   reference to its parent dropped,
 - the widget is shown as a window of its own and the user closes it.

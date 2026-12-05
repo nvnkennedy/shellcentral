@@ -36,6 +36,7 @@ from .main_window import INHERIT_THEME, MainWindow, WindowOptions
 __all__ = ["SSHCentralWidget", "EmbeddedSession", "INHERIT_THEME"]
 
 _QUIT_WAIT = 6.0        # seconds a quitting host gives remote ports to be released
+_PARKED_WAIT = 3.0      # and then the workers that outlived their sessions
 
 # Every widget that has not been shut down yet, by id(). A strong reference on
 # purpose: its sessions own QThreads, and Qt aborts the whole process if one is
@@ -56,6 +57,11 @@ def _shutdown_all() -> None:
         widget.shutdown()
     if live or not _teardowns_waited:
         qtutil.wait_for_teardowns(_QUIT_WAIT)
+    # The host's process ends after this, and PySide6's teardown then destroys
+    # every QThread still running, which makes Qt abort the process. Workers
+    # parked by the shutdown (a connect being stopped, a reader whose
+    # connection is closing) end within moments: give them those.
+    qtutil.wait_parked(_PARKED_WAIT)
 
 
 def _quit_wait_done() -> None:

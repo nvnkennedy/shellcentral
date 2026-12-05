@@ -14,10 +14,13 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from .. import paths
+from . import qtutil
 from .main_window import MainWindow
 
 DOCS_URL = "https://pypi.org/project/sshcentral/"
 _FLAG_DIR = paths.state_dir()
+# how long the way out waits for workers that outlived the window
+_WORKERS_WAIT_S = 3.0
 _CRASH_LOG_LIMIT = 1024 * 1024       # crash.log is trimmed to its tail past this
 _window = None          # set after creation, used by the exception hook
 
@@ -237,7 +240,12 @@ def main(argv=None):
 
     # Update check is on-demand via Help → Check for updates — not on
     # startup, so the app opens instantly.
-    return app.exec()
+    code = app.exec()
+    # A worker that outlived its window (a connect still trying, a transfer
+    # being cancelled) gets a moment to end; then the process ends with the
+    # code, without the teardown in which a worker still running aborted it.
+    qtutil.wait_parked(_WORKERS_WAIT_S)
+    qtutil.exit_process(code)
 
 
 if __name__ == "__main__":

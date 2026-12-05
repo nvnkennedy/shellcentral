@@ -104,6 +104,48 @@ def park_thread(thread, orphan: dict | None = None) -> None:
         _PARKED.discard(thread)
 
 
+def wait_parked(timeout: float) -> bool:
+    """Wait up to *timeout* seconds in all for the parked workers to finish;
+    whether they all did. For the way out, once the event loop has ended."""
+    deadline = time.monotonic() + max(0.0, timeout)
+    for thread in list(_PARKED):
+        try:
+            if not thread.wait(max(0, int((deadline - time.monotonic()) * 1000))):
+                return False
+        except RuntimeError:             # the C++ object is gone: not running
+            continue
+    return True
+
+
+def exit_process(code: int):
+    """End this process with *code*, now: the exit handlers run (logging, the
+    library's own), then the process ends without Python's finalization.
+
+    There PySide6 destroys every Qt object still alive, and a worker thread
+    still running then (a connect to a machine that does not answer, a
+    transfer being cancelled) made Qt abort the process (0xC0000409 on
+    Windows, SIGABRT elsewhere) instead of ending with *code*: the exit code
+    a host program or a script reads. The OS frees what is left."""
+    import atexit
+    import os
+    import sys
+    try:
+        from PySide6 import QtCore
+        qt_shutdown = getattr(QtCore, "__moduleShutdown", None)
+        if qt_shutdown is not None:
+            atexit.unregister(qt_shutdown)
+        atexit._run_exitfuncs()          # one that fails is reported, the rest run
+    except Exception:
+        pass
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream is not None:
+                stream.flush()
+        except Exception:
+            pass
+    os._exit(code)
+
+
 class FunctionThread(QThread):
     """Run one callable off the GUI thread; ``done(result)`` or ``fail(text)``."""
     done = Signal(object)

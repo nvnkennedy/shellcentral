@@ -50,6 +50,7 @@ _BACKLOG = 5000                 # unsent messages before log events are dropped
 _LATER = object()               # a command that answers by itself, later
 _CHROME = tuple(p for p in PARTS if p != "home")
 _QUIT_WAIT = 6.0                # s for remote ports to be released at the end
+_WORKERS_WAIT_S = 3.0           # s for workers that outlived the window, after that
 _MAX_WAIT = 60.0                # the most a host may ask for that
 _MAX_RUN = 86400.0              # the longest timeout a `run` may have
 _MAX_PIXELS = 1_000_000         # beyond any screen: set_geometry's bound
@@ -967,7 +968,9 @@ def run_hosted(args) -> int:
     code = app.exec()
     if bridge is not None:
         bridge.flush()
-    return code
+    # as the desktop app ends (app.main): the host reads this exit code
+    qtutil.wait_parked(_WORKERS_WAIT_S)
+    qtutil.exit_process(code)
 
 
 def build_hosted(args, app, out=None):

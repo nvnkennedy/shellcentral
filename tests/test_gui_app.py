@@ -138,9 +138,13 @@ def test_failed_connect_is_reported_in_the_tab(qapp, ssh_server):
     widget.deleteLater()
 
 
-def test_closing_a_tab_mid_connect_closes_what_the_connect_opened(qapp, ssh_server):
+def test_closing_a_tab_mid_connect_closes_what_the_connect_opened(qapp, ssh_server,
+                                                                  monkeypatch):
     from sshcentral.gui import qtutil
+    from sshcentral.gui import session_widgets
     from sshcentral.gui.session_widgets import SshSessionWidget
+    # a connect that got through before the tab's cancel reached it
+    monkeypatch.setattr(session_widgets._SshConnectThread, "cancel", lambda self: None)
     widget = SshSessionWidget(_session(ssh_server.port), "good", "")
     widget.close_session()                            # before the connect returns
     widget.deleteLater()
@@ -148,6 +152,26 @@ def test_closing_a_tab_mid_connect_closes_what_the_connect_opened(qapp, ssh_serv
     assert wait_until(lambda: len(ssh_server.transports) >= 1)
     assert wait_until(lambda: qtutil.wait_for_teardowns(0.1)
                       and not any(t.is_active() for t in ssh_server.transports), 20)
+
+
+def test_closing_a_tab_stops_a_connect_to_a_machine_that_does_not_answer(qapp):
+    """The connect of a closed tab went on for its whole timeout, every retry:
+    a host program that quit meanwhile was aborted by Qt (the running thread)."""
+    import socket
+    from sshcentral.gui.session_widgets import SshSessionWidget
+    silent = socket.socket()                 # accepts, never says a word
+    silent.bind(("127.0.0.1", 0))
+    silent.listen(5)
+    try:
+        widget = SshSessionWidget(_session(silent.getsockname()[1]), "good", "")
+        connect = widget._ct
+        QTest.qWait(300)                     # it is waiting for the server's greeting
+        assert connect.isRunning()
+        widget.close_session()
+        widget.deleteLater()
+        assert connect.wait(3000)            # stopped, not left to time out
+    finally:
+        silent.close()
 
 
 def test_logs_tab_streams_and_refilters_what_already_arrived(qapp, ssh):
