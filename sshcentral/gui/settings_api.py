@@ -111,7 +111,9 @@ def _sections():
                     "Automatic: SSH Central's list of folders, files and programs "
                     "(a coloured mark for each type) on shells whose own Tab is "
                     "poor (BusyBox ash, ksh, dash), the shell's own on bash and "
-                    "zsh. The list reads the folder with one ls over the open "
+                    "zsh (on bash with the current folder's programs added as "
+                    "./name on the first word). The list reads the folder with one "
+                    "ls over the open "
                     "connection. SSH sessions opened from now on use it; serial, "
                     "local and Windows terminals keep the shell's own Tab.",
                     choices=[{"value": value, "label": label}

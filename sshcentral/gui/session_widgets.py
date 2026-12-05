@@ -139,9 +139,11 @@ _LS_PROBE = ('echo "$SHELL"; ls --color=auto -d / >/dev/null 2>&1 && echo ls-col
 _LS_SHELLS = frozenset(("sh", "ash", "dash", "ksh", "mksh", "pdksh", "busybox", "hush"))
 _LS_MARK = b"\x1b]7719;sshcentral\x07"
 # The one line typed at a session's start: the ls alias and/or the Tab list's
-# prompt set-up (tab_completion.setup_part), then the mark that ends what is
-# not shown. Under 250 characters (a shell without a line editor reads it
-# through the terminal's own input buffer: 255 on QNX).
+# prompt set-up (tab_completion.setup_part; on bash its first-word rule),
+# then the mark that ends what is not shown. With the ls alias as well, under
+# 250 characters (a shell without a line editor reads it through the
+# terminal's own input buffer: 255 on QNX); bash's rule alone is longer, and
+# bash reads it with its line editor.
 _LS_PART = "alias ls >/dev/null 2>&1 || alias ls='ls --color=auto'"
 _LS_END = "printf '\\033]7719;sshcentral\\007'"
 _LINE_MAX = 250

@@ -553,12 +553,17 @@ def test_a_target_that_does_not_answer_in_time_gets_the_tab_itself(ssh_server, s
     assert tabs.cache.folder(HOME) is not None
 
 
-def test_bash_on_auto_keeps_its_own_tab_and_is_not_touched(ssh_server, ssh_tab):
+def test_bash_on_auto_keeps_its_own_tab_with_programs_added(ssh_server, ssh_tab):
+    """bash keeps its own Tab; the start line only adds the first-word rule
+    (./programs), and the prompt is not set up for SSH Central's list."""
+    from sshcentral.gui.tab_completion import BASH_FIRST_WORD
     shell = _target(ssh_server, "bash")
     widget = ssh_tab()
     assert wait_until(lambda: widget._tabs is not None and widget._tabs.kind == "bash")
-    QTest.qWait(600)
-    assert shell.lines == [] and not shell.set_up          # no setup line typed
+    assert wait_until(lambda: any(b"complete -I" in line for line in shell.lines)), \
+        _why(widget, shell, ssh_server)
+    assert len(shell.lines) == 1 and BASH_FIRST_WORD.encode() in shell.lines[0]
+    assert not shell.set_up and widget._tabs.tracker.cwd is None    # no list set-up
     widget._send(b"cat no")
     QTest.keyClick(widget.term, Qt.Key_Tab)
     assert wait_until(lambda: shell.received.endswith(b"cat no\t"))
@@ -678,3 +683,53 @@ def test_a_command_name_that_is_not_plain_is_never_offered():
     options = build_options(plan, [], ["evil;reboot", "evince", "ev$(x)"])
     offered = [str(o) for o in options if isinstance(o, Completion)]
     assert "evince" in offered and "evil;reboot" not in offered and "ev$(x)" not in offered
+
+
+
+def _real_bash():
+    """A bash 5 to run the first-word rule in (Git for Windows' on Windows)."""
+    import os
+    import shutil
+    import subprocess
+    candidates = ([r"C:\Program Files\Git\bin\bash.exe"] if os.name == "nt"
+                  else [shutil.which("bash") or ""])
+    for path in candidates:
+        if path and os.path.exists(path):
+            out = subprocess.run([path, "-c", "echo ${BASH_VERSINFO[0]}"],
+                                 capture_output=True, text=True, timeout=30)
+            if out.returncode == 0 and out.stdout.strip().isdigit() and \
+                    int(out.stdout.strip()) >= 5:
+                return path
+    return None
+
+
+def test_bash_offers_the_folders_programs_on_the_first_word(tmp_path):
+    """In a real bash: 'hell' + Tab offers ./hello.sh (bash itself only after
+    ./ is typed), with the commands and folders as before; a word with a /
+    and an existing first-word rule are bash's own."""
+    import os
+    import subprocess
+    from sshcentral.gui.tab_completion import BASH_FIRST_WORD
+    bash = _real_bash()
+    if bash is None:
+        pytest.skip("no bash 5 here")
+    folder = tmp_path / "work"
+    (folder / "scripts").mkdir(parents=True)
+    script = folder / "hello.sh"
+    script.write_text("#!/bin/sh\necho hi\n")
+    os.chmod(script, 0o755)
+    (folder / "help.txt").write_text("not a program\n")
+    probe = ("cd \"$1\"; for w in hell scr ./he; do COMP_WORDS=(\"$w\"); COMP_CWORD=0; "
+             "COMPREPLY=(); _sshc_i; printf '%s=%s\\n' \"$w\" \"${COMPREPLY[*]}\"; done; "
+             "complete -p -I")
+    out = subprocess.run([bash, "-c", BASH_FIRST_WORD + "\n" + probe, "bash",
+                          str(folder).replace("\\", "/")],
+                         capture_output=True, text=True, timeout=60)
+    lines = dict(line.split("=", 1) for line in out.stdout.splitlines() if "=" in line)
+    assert lines["hell"].split() == ["./hello.sh"], out.stdout + out.stderr
+    assert "scripts" in lines["scr"].split()             # folders as before
+    assert lines["./he"] == ""                            # bash's own (the path)
+    assert "-F _sshc_i" in out.stdout
+    mine = subprocess.run([bash, "-c", "complete -I -F mine; " + BASH_FIRST_WORD
+                           + "; complete -p -I"], capture_output=True, text=True, timeout=60)
+    assert "-F mine" in mine.stdout and "_sshc_i" not in mine.stdout   # theirs kept

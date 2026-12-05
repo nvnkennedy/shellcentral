@@ -231,6 +231,21 @@ _SETUP = {
 }
 
 
+# bash keeps its own Tab ("auto"), with one thing added on the first word of
+# a line: the current folder's programs as ./name (a program there runs only
+# so; bash itself offers them only once ./ is typed). A completion rule for
+# the first word (complete -I, bash 5.0 and later), set only where bash has no
+# such rule of its own; with nothing to add, bash completes as it always does.
+# A word with a / in it is bash's alone.
+BASH_FIRST_WORD = (
+    '[ -n "$BASH_VERSION" ] && { _sshc_i(){ local w=${COMP_WORDS[COMP_CWORD]} f;'
+    'case $w in */*)return;;esac;mapfile -t COMPREPLY < <(compgen -c -- "$w";'
+    'compgen -d -- "$w");for f in ./"$w"*;do [ -x "$f" ]&&[ ! -d "$f" ]&&'
+    'COMPREPLY+=("$f");done;};complete -p -I >/dev/null 2>&1||complete -I -o '
+    'bashdefault -o default -o filenames -F _sshc_i 2>/dev/null;'
+    'case $(history 1) in *7719*) history -d $HISTCMD;; esac; }')
+
+
 def setup_part(kind: str) -> str:
     """The command that makes the *kind* shell's prompt report its folder, for
     the line typed at the session's start; "" for a shell not set up."""
@@ -850,6 +865,8 @@ class TabCompleter(QObject):
         if kind in SETUP_SHELLS and mode != "shell" and (
                 mode == "list" or kind not in OWN_TAB_SHELLS):
             self._state = "ready"            # the session's start line sets it up
+        elif kind == "bash" and mode == "auto":
+            self._state = "assist"           # bash's own Tab, plus ./programs
         else:
             self._state = "off"
         self._timer.stop()
@@ -860,10 +877,12 @@ class TabCompleter(QObject):
         probe has not answered yet (the line waits for it)."""
         if self._state == "probe":
             return None
+        if self._state == "assist":
+            return BASH_FIRST_WORD
         return setup_part(self.kind) if self._state == "ready" else ""
 
     def setup_sent(self) -> None:
-        if self._state == "ready":
+        if self._state in ("ready", "assist"):
             self._state = "done"
 
     def _tick(self) -> None:
