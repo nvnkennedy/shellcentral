@@ -463,7 +463,8 @@ def test_the_ssh_terminals_row_at_its_narrowest(qapp, monkeypatch):
         widget.set_compact(False)
         _settle(qapp)
         assert row.height() == page_bar.ROW_HEIGHT
-        assert [b.text() for b in icons] == ["Ctrl-C", "Paste", "Clear", "Save output"]
+        assert [b.text() for b in icons] == ["Ctrl-C", "Paste", "Clear", "Copy all",
+                                             "Save output"]
     finally:
         widget.close_session()
         qtutil.wait_for_teardowns(5)
