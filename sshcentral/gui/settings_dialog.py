@@ -209,7 +209,9 @@ class SettingsDialog(QDialog):
         f.addRow("Tab completion (SSH)", self.tab_mode)
         f.addRow("", _wrap("Automatic: SSH Central's list of folders, files and programs "
                            "on shells whose own Tab is poor (BusyBox ash, ksh, dash), "
-                           "the shell's own on bash and zsh. For SSH sessions opened "
+                           "the shell's own on bash and zsh (on bash with the current "
+                           "folder's programs added as ./name on the first word). For "
+                           "SSH sessions opened "
                            "from now on; serial, local and Windows terminals keep "
                            "the shell's own Tab."))
         return w

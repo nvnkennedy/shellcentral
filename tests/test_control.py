@@ -12,6 +12,11 @@ import time
 
 import pytest
 
+try:
+    from PySide6.QtTest import QTest
+except ImportError:                      # (the GUI tests skip without PySide6)
+    QTest = None
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -479,3 +484,34 @@ def test_lives_inside_a_tk_window_and_follows_it(tmp_path):
         root.destroy()                              # the host just closes its window
     assert gui.process.wait(timeout=30) == 0        # SSH Central notices and ends cleanly
     assert gui.wait_for("parent_closed", timeout=5)
+
+
+def test_open_saved_answers_with_the_open_session_when_set_to_go_to_it(bridge, ssh_server):
+    """Settings › "A saved session that is open": go to it. A second open_saved
+    answers with the open session's id: it comes to the front, nothing new
+    opens, and nothing is reported failed or closed (it answered a new id,
+    then session_failed and session_closed for it)."""
+    from sshcentral.gui import settings
+    out, win = bridge.out, bridge.widget.main_window
+    win.store.save({"name": "board", "type": "ssh", "host": "127.0.0.1",
+                    "port": ssh_server.port, "user": "u", "ignore_hostkey": True},
+                   password="good")
+    try:
+        settings.save({"duplicate_session_action": "switch"})
+        first = out.reply(bridge.request("open_saved", name="board"))["result"]["session"]
+        assert wait_until(lambda: out.events("session_opened"))
+        bridge.request("open_local_terminal")          # another tab in front
+        assert wait_until(lambda: len(out.events("session_opened")) == 2)
+        again = out.reply(bridge.request("open_saved", name="board"))["result"]
+        assert again == {"session": first}
+        assert wait_until(lambda: win.tabs.currentWidget() is win._open_named("board"))
+        QTest.qWait(300)
+        assert len(out.events("session_opened")) == 2
+        assert not out.events("session_failed") and not out.events("session_closed")
+        settings.save({"duplicate_session_action": "new"})
+        third = out.reply(bridge.request("open_saved", name="board"))["result"]["session"]
+        assert third != first
+        assert wait_until(lambda: len(out.events("session_opened")) == 3)
+    finally:
+        settings.save({"duplicate_session_action": "new"})
+        win.store.delete("board")

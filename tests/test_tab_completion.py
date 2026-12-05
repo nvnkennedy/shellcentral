@@ -703,13 +703,18 @@ def _real_bash():
     return None
 
 
-def test_bash_offers_the_folders_programs_on_the_first_word(tmp_path):
+@pytest.mark.parametrize("posix", [False, True])
+def test_bash_offers_the_folders_programs_on_the_first_word(tmp_path, posix):
     """In a real bash: 'hell' + Tab offers ./hello.sh (bash itself only after
     ./ is typed), with the commands and folders as before; a word with a /
-    and an existing first-word rule are bash's own."""
+    and an existing first-word rule are bash's own. Also in bash's POSIX mode
+    (bash as sh), and a user's noglob stays as it was."""
     import os
     import subprocess
     from sshcentral.gui.tab_completion import BASH_FIRST_WORD
+    # process substitution is not parsed in POSIX mode before bash 5.1: the
+    # whole start line would fail there
+    assert "<(" not in BASH_FIRST_WORD and ">(" not in BASH_FIRST_WORD
     bash = _real_bash()
     if bash is None:
         pytest.skip("no bash 5 here")
@@ -721,15 +726,47 @@ def test_bash_offers_the_folders_programs_on_the_first_word(tmp_path):
     (folder / "help.txt").write_text("not a program\n")
     probe = ("cd \"$1\"; for w in hell scr ./he; do COMP_WORDS=(\"$w\"); COMP_CWORD=0; "
              "COMPREPLY=(); _sshc_i; printf '%s=%s\\n' \"$w\" \"${COMPREPLY[*]}\"; done; "
-             "complete -p -I")
-    out = subprocess.run([bash, "-c", BASH_FIRST_WORD + "\n" + probe, "bash",
-                          str(folder).replace("\\", "/")],
+             "complete -p -I; COMP_WORDS=(hell); COMP_CWORD=0; _sshc_i; "
+             "case $- in *f*) echo glob=off;; *) echo glob=on;; esac; set -f; _sshc_i; "
+             "case $- in *f*) echo noglob=kept;; *) echo noglob=lost;; esac")
+    out = subprocess.run([bash] + (["--posix"] if posix else [])
+                         + ["-c", BASH_FIRST_WORD + "\n" + probe, "bash",
+                            str(folder).replace("\\", "/")],
                          capture_output=True, text=True, timeout=60)
     lines = dict(line.split("=", 1) for line in out.stdout.splitlines() if "=" in line)
     assert lines["hell"].split() == ["./hello.sh"], out.stdout + out.stderr
     assert "scripts" in lines["scr"].split()             # folders as before
     assert lines["./he"] == ""                            # bash's own (the path)
     assert "-F _sshc_i" in out.stdout
+    assert lines["glob"] == "on" and lines["noglob"] == "kept"
     mine = subprocess.run([bash, "-c", "complete -I -F mine; " + BASH_FIRST_WORD
                            + "; complete -p -I"], capture_output=True, text=True, timeout=60)
     assert "-F mine" in mine.stdout and "_sshc_i" not in mine.stdout   # theirs kept
+
+
+def test_ksh_with_the_ls_alias_gets_both_in_its_one_line(ssh_server, ssh_tab):
+    """A Linux ksh whose ls colours: the ls alias and the Tab list's set-up go
+    out together (the line was cut to the set-up alone, losing the colours).
+    Only Linux targets get the alias, and their terminal takes 4095."""
+    from sshcentral.gui import session_widgets as sw
+    from sshcentral.gui.tab_completion import setup_part
+    shell = _target(ssh_server, "ksh")
+    run = ssh_server.server._run
+
+    def answer_ls(channel, cmd):
+        if cmd != sw._LS_PROBE:
+            return run(channel, cmd)
+        time.sleep(0.2)
+        try:
+            channel.sendall(b"/bin/ksh\nls-colour-ok\n")
+            channel.send_exit_status(0)
+            channel.close()
+        except Exception:
+            pass
+    ssh_server.server._run = answer_ls
+    widget = ssh_tab()
+    assert wait_until(lambda: any(b"7719" in line for line in shell.lines)), \
+        _why(widget, shell, ssh_server)
+    line = next(line for line in shell.lines if b"7719" in line)
+    assert sw._LS_PART.encode() in line and setup_part("ksh").encode() in line
+    assert len(" " + "; ".join([setup_part("ksh"), sw._LS_END]) + "\r") <= sw._LINE_MAX

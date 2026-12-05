@@ -168,7 +168,7 @@ events rather than wait for you; answers and the other events are never dropped.
 | `connect_ssh` | `host`, and any of `username`, `password`, `port`, `domain`, `key_file`, `name`, `jump_host`, `jump_username`, `jump_password`, `jump_port`, `jump_domain`, `legacy_algorithms`, `ignore_host_key`, `quick_commands` | `{"session"}` — an SSH tab; nothing is saved. Host keys are checked unless `ignore_host_key` is true |
 | `open_serial` | `device`, and any of `baudrate`, `name`, `quick_commands` | `{"session"}` — a serial port on that machine |
 | `open_serial_over_ssh` | `device`, `host`, and any of `username`, `password`, `port`, `domain`, `key_file`, `baudrate`, `name`, `ignore_host_key`, `quick_commands` | `{"session"}` |
-| `open_saved` | `name` | `{"session"}` — a session saved in SSH Central, with its stored passwords |
+| `open_saved` | `name` | `{"session"}` — a session saved in SSH Central, with its stored passwords. With Settings › Defaults › "A saved session that is open" set to go to it, the id of that session when it is open already (it comes to the front; no `session_opened` follows) |
 | `open_local_terminal` | — | `{"session"}` |
 | `open_home` | — | `{}` |
 | `new_session_dialog` | — | `{}` — SSH Central's own dialog |
@@ -426,7 +426,7 @@ Each returns an [`EmbeddedSession`](#embeddedsession) and shows the new tab.
 | `connect_ssh(host, *, username=None, password=None, port=22, domain=None, key_file=None, name=None, jump_host=None, jump_username=None, jump_password=None, jump_port=22, jump_domain=None, legacy_algorithms=False, ignore_host_key=False, quick_commands=())` | An SSH tab (Terminal, File transfer and Logs). Nothing is saved: not the session, not the password. With no password it logs in with `key_file`, the SSH agent or the default keys. The host key is checked as the library does: known hosts are verified and a changed key is refused; `ignore_host_key=True` accepts any key, for lab devices that are reimaged and get a new one. `quick_commands` become the one-click buttons above the terminal. |
 | `open_serial(device, *, baudrate=115200, name=None, quick_commands=())` | A serial port on this machine (`"COM5"`, `"/dev/ttyUSB0"`). Returns `None` when that port is already open in another tab and the user chose to leave it there. |
 | `open_serial_over_ssh(device, host, *, username=None, password=None, port=22, domain=None, key_file=None, baudrate=115200, name=None, ignore_host_key=False, quick_commands=())` | A serial port on another machine, over SSH (see "Serial over RDP" in the README). |
-| `open_saved(name)` | A session the user saved in SSH Central, with its stored passwords. `KeyError` if there is none by that name. |
+| `open_saved(name)` | A session the user saved in SSH Central, with its stored passwords. `KeyError` if there is none by that name. With Settings › Defaults › "A saved session that is open" set to go to it, the session of that name that is open already (it comes to the front). |
 | `open_local_terminal()` | A shell on this machine. |
 | `open_home()` | Shows the start page: with sessions open, as a Start tab of its own (focused if it is open already). Returns nothing. |
 | `new_session_dialog()` | SSH Central's own New session dialog. |

@@ -337,7 +337,9 @@ class SSHCentralWidget(QWidget):
     def open_saved(self, name: str) -> Optional[EmbeddedSession]:
         """Open a session saved in SSH Central, with its stored passwords. ``KeyError``
         if there is none by that name; ``None`` if the user declined to take over
-        a serial port that is already open."""
+        a serial port that is already open. With Settings › Defaults › "A saved
+        session that is open" set to go to it, a session of that name already
+        open comes to the front and is returned (nothing new opens)."""
         self._require_running()
         self._reload_saved()
         if not self._win.store.exists(name):

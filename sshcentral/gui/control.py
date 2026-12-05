@@ -725,7 +725,18 @@ class ControlBridge(QObject):
     def cmd_open_saved(self, rid, name):
         if name not in self.widget.saved_session_names():
             raise ProtocolError(f"no saved session named {name!r}")
+        # Settings › "A saved session that is open": go to it. The answer is
+        # that session's own id; it comes to the front, and nothing new opens.
+        sid = self._open_session_to_go_to(name)
+        if sid is not None:
+            self._later(self.widget.open_saved, name)
+            return {"session": sid}
         return self._open(self.widget.open_saved, name)
+
+    def _open_session_to_go_to(self, name):
+        page = self.widget.main_window.open_page_to_go_to(name)
+        session = self.widget._sessions.get(page) if page is not None else None
+        return self._ids.get(session) if session is not None else None
 
     def cmd_open_local_terminal(self, rid):
         return self._open(self.widget.open_local_terminal)

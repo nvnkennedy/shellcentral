@@ -236,13 +236,16 @@ _SETUP = {
 # so; bash itself offers them only once ./ is typed). A completion rule for
 # the first word (complete -I, bash 5.0 and later), set only where bash has no
 # such rule of its own; with nothing to add, bash completes as it always does.
-# A word with a / in it is bash's alone.
+# A word with a / in it is bash's alone. No process substitution: bash running
+# as sh (POSIX mode) cannot parse it before 5.1, and the whole line would fail.
+# The names are split on new lines with globbing off for the moment (a user's
+# own noglob stays as it was).
 BASH_FIRST_WORD = (
-    '[ -n "$BASH_VERSION" ] && { _sshc_i(){ local w=${COMP_WORDS[COMP_CWORD]} f;'
-    'case $w in */*)return;;esac;mapfile -t COMPREPLY < <(compgen -c -- "$w";'
-    'compgen -d -- "$w");for f in ./"$w"*;do [ -x "$f" ]&&[ ! -d "$f" ]&&'
-    'COMPREPLY+=("$f");done;};complete -p -I >/dev/null 2>&1||complete -I -o '
-    'bashdefault -o default -o filenames -F _sshc_i 2>/dev/null;'
+    '[ -n "$BASH_VERSION" ] && { _sshc_i(){ local w=${COMP_WORDS[COMP_CWORD]} f g=$- '
+    "IFS=$'\\n';COMPREPLY=();case $w in */*)return;;esac;set -f;COMPREPLY=($(compgen "
+    '-c -- "$w";compgen -d -- "$w"));case $g in *f*);;*)set +f;;esac;for f in ./"$w"*;'
+    'do [ -x "$f" ]&&[ ! -d "$f" ]&&COMPREPLY+=("$f");done;};complete -p -I >/dev/null '
+    '2>&1||complete -I -o bashdefault -o default -o filenames -F _sshc_i 2>/dev/null;'
     'case $(history 1) in *7719*) history -d $HISTCMD;; esac; }')
 
 

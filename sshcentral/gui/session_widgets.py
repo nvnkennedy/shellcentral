@@ -140,10 +140,11 @@ _LS_SHELLS = frozenset(("sh", "ash", "dash", "ksh", "mksh", "pdksh", "busybox", 
 _LS_MARK = b"\x1b]7719;sshcentral\x07"
 # The one line typed at a session's start: the ls alias and/or the Tab list's
 # prompt set-up (tab_completion.setup_part; on bash its first-word rule),
-# then the mark that ends what is not shown. With the ls alias as well, under
-# 250 characters (a shell without a line editor reads it through the
-# terminal's own input buffer: 255 on QNX); bash's rule alone is longer, and
-# bash reads it with its line editor.
+# then the mark that ends what is not shown. The Tab list's set-up alone is
+# under 250 characters (a shell without a line editor reads a line through
+# the terminal's own input buffer: 255 on QNX). The ls alias is set only on
+# Linux targets, whose terminal takes a line of 4095, so a line with it is
+# never cut short; bash reads its rule with its line editor.
 _LS_PART = "alias ls >/dev/null 2>&1 || alias ls='ls --color=auto'"
 _LS_END = "printf '\\033]7719;sshcentral\\007'"
 _LINE_MAX = 250
@@ -385,19 +386,18 @@ class SshSessionWidget(QWidget):
         if tab_part is None:
             return                       # the Tab list's probe has not answered yet
         parts = [part for part in ((_LS_PART if self._ls_wanted else ""), tab_part) if part]
-        if len(" " + "; ".join(parts + [_LS_END]) + "\r") > _LINE_MAX and len(parts) > 1:
-            parts = [tab_part]           # (the shorter line: the Tab list's set-up)
         self._stop_ls_line()
         if not parts:
             return
         # a leading space: shells that honour it keep the line out of their history
         line = (" " + "; ".join(parts + [_LS_END]) + "\r").encode()
         self._line_echo = line[:_ECHO_LEN]
-        self._ls_hold = (bytearray(), time.monotonic())
+        hold = self._ls_hold = (bytearray(), time.monotonic())
         self._writer.send(line)                  # (not _send: that is the user's input)
         if tabs is not None and tab_part:
             tabs.setup_sent()
-        qtutil.single_shot(_LS_HOLD_MS, self, self._release_ls_hold)
+        # (this hold's own: after a reconnect, another hold may be running)
+        qtutil.single_shot(_LS_HOLD_MS, self, lambda: self._release_ls_hold(hold))
 
     def _at_first_prompt(self) -> bool:
         """The cursor sits right after a prompt on the main screen."""
@@ -440,9 +440,12 @@ class SshSessionWidget(QWidget):
             return b""
         return pull
 
-    def _release_ls_hold(self):
-        """No mark in time (a shell that ran the line otherwise): what was held
-        is shown as it came."""
+    def _release_ls_hold(self, hold=None):
+        """No mark in time (a shell that ran the line otherwise), or the
+        connection ended: what was held is shown as it came. *hold*: only that
+        hold (the timer of a line typed on an earlier connection does nothing)."""
+        if hold is not None and self._ls_hold is not hold:
+            return
         hold, self._ls_hold = self._ls_hold, None
         if hold is not None and hold[0] and not self._closed:
             self.term.feed_output(bytes(hold[0]))     # (through the Tab list's filter)
@@ -505,7 +508,7 @@ class SshSessionWidget(QWidget):
         self.reader.closed.connect(self._on_disconnected)
         self.reader.start()
         # the GUI drains on a timer, and is told when output had to be skipped
-        self._ls_hold = None
+        self._release_ls_hold()          # (the previous connection's, if any)
         self._ls_input_seen = False
         self._ls_last_output = time.monotonic()
         self._stop_ls_line()
@@ -631,6 +634,7 @@ class SshSessionWidget(QWidget):
         # automatically for ~30 s
         if self._user_closed or self._reconnecting:
             return
+        self._release_ls_hold()          # (what came before the end, shown first)
         status = self._exit_status()
         if status is not None:
             self._on_shell_ended(status)

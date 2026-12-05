@@ -601,3 +601,19 @@ def test_a_new_file_transfer_page_goes_before_logs_also_while_logs_is_lent(two):
     window.add_to_split(pi, "Logs")
     pi.add_files_tab()
     assert _page_texts(pi) == ["Terminal", "File transfer", "File transfer 2", "Logs"]
+
+
+def test_closing_a_session_of_a_two_pane_split_in_front_is_not_announced(ssh_server, two):
+    """Split(pi, router) in front, router closes: the Split tab goes, pi is in
+    front. Removing the Split tab brought its neighbour, router, to the front
+    for a moment: router was announced as current just before it closed."""
+    window, pi, router = two
+    split = window._open_split([(pi, "Terminal"), (router, "Terminal")])
+    window.tabs.setCurrentWidget(split)
+    QApplication.processEvents()
+    heard = []
+    window.current_page_changed.connect(heard.append)
+    window._close_session_widget(router)
+    QApplication.processEvents()
+    assert router not in heard, heard
+    assert window.tabs.currentWidget() is pi and heard and heard[-1] is pi

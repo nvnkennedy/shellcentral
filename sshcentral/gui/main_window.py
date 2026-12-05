@@ -1725,13 +1725,10 @@ class MainWindow(QMainWindow):
         s = self.store.get(name)
         if not s:
             return None
-        if s.get("type") != "serial":    # (a serial port asks itself: it cannot be shared)
-            from . import settings as _s
-            if _s.get("duplicate_session_action") == "switch":
-                open_one = self._open_named(name)
-                if open_one is not None:
-                    self.activate_session_widget(open_one)
-                    return open_one
+        open_one = self.open_page_to_go_to(name)
+        if open_one is not None:
+            self.activate_session_widget(open_one)
+            return open_one
         # its own jump password, else the shared one from Settings
         return self.open_session_config(s, SessionStore.password(name) or "",
                                         jump_password_for(name, s))
@@ -1781,6 +1778,18 @@ class MainWindow(QMainWindow):
         target = s.get("device") if kind == "serial" and not s.get("via_ssh") else s.get("host")
         self.statusBar().showMessage(f"Connecting to {target}…")
         return w
+
+    def open_page_to_go_to(self, name):
+        """The open page of the saved session *name* that opening it again
+        brings to the front instead (Settings › Defaults › "A saved session
+        that is open": go to it), or None: a new session opens."""
+        s = self.store.get(name)
+        if not s or s.get("type") == "serial":   # (a serial port asks itself)
+            return None
+        from . import settings as _s
+        if _s.get("duplicate_session_action") != "switch":
+            return None
+        return self._open_named(name)
 
     def _open_named(self, name, but=None):
         """The open session page of the saved session *name* (the first one),
@@ -1883,12 +1892,15 @@ class MainWindow(QMainWindow):
         session to show after, if the Split tab was in front."""
         index = self.tabs.indexOf(split)
         was_current = index >= 0 and self.tabs.currentWidget() is split
-        if index >= 0:
-            self._close_tab(index)
-        else:
-            self._dispose(split)
+        # *home* in front first: removing the tab in front brings its neighbour
+        # to the front, and that may be the session that is closing (it was
+        # announced as current just before it closed)
         if was_current and home is not None and self.tabs.indexOf(home) >= 0:
             self.tabs.setCurrentWidget(home)
+        if index >= 0:
+            self._close_tab(self.tabs.indexOf(split))
+        else:
+            self._dispose(split)
 
     def _show_log(self):
         """The toasts' Show log: the log dock, in front."""

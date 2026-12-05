@@ -68,6 +68,11 @@ def target(ssh_server, monkeypatch):
                     channel.sendall(data.replace(b"\r", b"\r\n"))       # the echo
                     if b"alias ls" in data and state["mark"]:
                         channel.sendall(session_widgets._LS_MARK + b"$ ")
+                    if b"alias ls" in data and state.get("end"):
+                        channel.sendall(b"output-before-the-end\r\n")
+                        channel.send_exit_status(0)
+                        channel.close()
+                        break
             except Exception:
                 pass
         threading.Thread(target=serve, daemon=True).start()
@@ -244,3 +249,37 @@ def test_the_probe_leaves_no_line_in_the_log(target, make_config):
         assert len(seen) > before
     finally:
         handler.disconnect()
+
+
+def test_held_output_is_shown_before_the_end_of_the_shell(target, open_tab, monkeypatch):
+    """The shell ended (or the link dropped) before the line's mark came: what
+    was held is shown at once, before the notice of the end (it waited for
+    the hold's timer, after the notice, or was lost on a reconnect)."""
+    from sshcentral.gui import session_widgets
+    monkeypatch.setattr(session_widgets, "_LS_HOLD_MS", 60000)
+    (server, state) = target
+    state["mark"], state["end"] = False, True
+    tab = open_tab(server.port)
+    assert wait_until(lambda: "remote shell ended" in screen(tab.term), 20), screen(tab.term)
+    text = screen(tab.term)
+    assert "output-before-the-end" in text
+    assert text.index("output-before-the-end") < text.index("remote shell ended")
+    assert tab._ls_hold is None
+
+
+def test_the_timer_of_an_earlier_line_leaves_a_later_hold_alone(target, open_tab,
+                                                                monkeypatch):
+    """A reconnect within the hold's time: the first line's timer must not
+    release the next connection's hold (its echo would be shown)."""
+    from sshcentral.gui import session_widgets
+    monkeypatch.setattr(session_widgets, "_LS_HOLD_MS", 60000)
+    (server, state) = target
+    state["mark"] = False
+    tab = open_tab(server.port)
+    assert wait_until(lambda: tab._ls_hold is not None)
+    earlier = tab._ls_hold
+    later = tab._ls_hold = (bytearray(b"held"), time.monotonic())
+    tab._release_ls_hold(earlier)                  # the earlier line's timer
+    assert tab._ls_hold is later
+    tab._release_ls_hold(later)                    # its own
+    assert tab._ls_hold is None and "held" in screen(tab.term)
