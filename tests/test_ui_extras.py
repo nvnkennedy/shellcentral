@@ -62,20 +62,23 @@ def window(qapp):
     QTest.qWait(50)
 
 
-def test_toasts_stack_in_the_corner_and_are_capped(window):
+def test_toasts_replace_in_place_and_stay_in_the_corner(window):
+    """One activity card per window (a new message replaces the last one) and
+    one error card that counts a burst of errors — not a pile of popups."""
     host = window._toasts
     for i in range(6):
         host.show(f"message {i}", "info" if i % 2 else "error")
-    assert len(host.toasts) == 4, "old toasts must make room"
-    assert [t.label.text() for t in host.toasts] == [f"message {i}" for i in range(2, 6)]
+    assert len(host.toasts) == 2, "one activity card and one error card"
+    activity, error = host._activity, host._error
+    assert activity.label.text() == "message 5"
+    assert error.label.text() == "message 4" and error.title.text() == "Error (3)"
     for toast in host.toasts:
         assert toast.isVisible()
         assert 0 <= toast.x() and toast.x() + toast.width() <= window.width()
         assert toast.y() + toast.height() <= window.height()
-    lowest = host.toasts[-1]
-    assert all(t.y() < lowest.y() for t in host.toasts[:-1])   # newest at the bottom
-    host.dismiss(lowest)
-    assert len(host.toasts) == 3
+    assert activity.y() + activity.height() <= error.y()      # never over each other
+    host.dismiss(activity)
+    assert host.toasts == [error]
     host.clear()
     assert host.toasts == []
     assert host.show("", "ok") is None

@@ -38,6 +38,12 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   header per pane, the page's buttons as icons. Closing the Split tab gives
   every page back; closing a session closes its pane.
 
+### Changed — GUI
+- **Toasts redesigned:** one activity card per window (badge, title, detail,
+  progress with Cancel), "<What> saved" cards with Open / Show in folder / Copy
+  path and a countdown that waits while pointed at, and a red error card with
+  Show log and Copy; none takes the keyboard focus.
+
 ### Fixed
 - **Quitting while a worker thread still ran ended the app with Qt's abort**
   (exit code 0xC0000409, a Windows error report) instead of 0: closing the

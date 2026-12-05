@@ -195,7 +195,7 @@ class MainWindow(QMainWindow):
         self._build_status_chips()
         self._install_shortcuts()
         from .toast import ToastHost
-        self._toasts = ToastHost(self)
+        self._toasts = ToastHost(self, show_log=self._show_log)
         self._home = None
         self._start_tab = None           # File › Start page while sessions are open
         if self.options.home:
@@ -1829,6 +1829,11 @@ class MainWindow(QMainWindow):
             self._dispose(split)
         if was_current and home is not None and self.tabs.indexOf(home) >= 0:
             self.tabs.setCurrentWidget(home)
+
+    def _show_log(self):
+        """The toasts' Show log: the log dock, in front."""
+        self._log_dock.show()
+        self._log_dock.raise_()
 
     def toggle_split(self):
         """Split / unsplit: a Split tab with every open session's terminal side
