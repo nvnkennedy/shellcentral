@@ -50,7 +50,8 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
 - **A saved session opened again** while it is open opens another session, its
   tab numbered ("board (2)"); a number is not given again until all of that
   session's tabs have closed. Settings › Defaults › "A saved session that is
-  open" can bring its open tab to the front instead.
+  open" can bring its open tab to the front instead (a host program's
+  `open_saved` then answers with that session's id).
 - **For a program SSH Central is embedded in: its settings on the host's own
   Settings page.** `SSHCentralWidget.settings_schema()` describes every setting
   (sections, types, bounds, choices, defaults, whether it applies now or at the
@@ -91,9 +92,12 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   `%LOCALAPPDATA%\SSH Central\`. **After updating from 1.0.0:** start
   `sshcentral-gui` once, or run `sshcentral-shortcut`, to mend the Desktop and
   Start-menu shortcuts (they pointed at the old exe); an update made from inside
-  1.0.0 cannot start the new version by itself. A 32-bit Python, which cannot
-  install PySide6, installs the library with `pip install --no-deps sshcentral`
-  and its requirements.
+  1.0.0 cannot start the new version by itself. A 32-bit or free-threaded
+  Python (3.13t, 3.14t), which cannot install PySide6, gets 1.0.0 from a plain
+  `pip install sshcentral`: install with `pip install --no-deps sshcentral` and
+  its requirements. Where Windows does not start the unpacked app (a policy
+  that allows no programs under `%LOCALAPPDATA%`), the shortcuts run the GUI
+  from the package, and crash.log says why.
 
 ### Fixed
 - **Quitting while a worker thread still ran ended the app with Qt's abort**

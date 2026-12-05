@@ -9,11 +9,12 @@ toolkit built on Paramiko, usable three ways from one install:
    standalone `.exe` with the bundled SSH Central icon).
 
 ```bash
-pip install sshcentral          # everything except the GUI toolkit
-pip install "sshcentral[gui]"   # also installs PySide6-Essentials for the GUI
+pip install sshcentral          # on Windows with PySide6-Essentials, for the GUI
+pip install "sshcentral[gui]"   # Linux and macOS: also PySide6-Essentials
 ```
-Batteries included: `paramiko`, `scp`, `pyserial`, `keyring`, `pywinrm` are all
-pulled in automatically. Only PySide6 is optional.
+Batteries included: `paramiko`, `scp`, `pyserial`, `keyring`, `pywinrm` and
+`pyte` are all pulled in automatically; PySide6 too on Windows (elsewhere it is
+the `gui` extra).
 
 ---
 

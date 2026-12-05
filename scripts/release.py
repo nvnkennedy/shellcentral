@@ -6,7 +6,8 @@ A release is the commit at the tip of main, exactly as GitHub's CI tested it.
 Before anything is built, this checks, and lists everything that is not so:
 
   * this is main, the checkout is exactly the commit (nothing changed, no file
-    git does not have, nothing ignored inside the package but the exe), and
+    git does not have, nothing ignored inside the package but the bundled
+    app's zip), and
     main is pushed (HEAD is where main is on GitHub);
   * sshcentral/__init__.py already says the version - the bump is a commit of
     its own, so CI tests it - and CHANGELOG.md has a "## X.Y.Z" section;

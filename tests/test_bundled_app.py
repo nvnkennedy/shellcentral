@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import time
 import re
 import sys
 import zipfile
@@ -373,3 +374,53 @@ def test_pip_brings_pyside6_on_windows_where_it_has_wheels(source):
     assert not on("AMD64", "3.11", implementation="PyPy")
     assert not on("x86_64", "3.11", system="linux")
     assert not on("arm64", "3.12", system="darwin")
+
+
+def test_a_program_windows_will_not_start_falls_back_to_the_gui_from_source(
+        tmp_path, monkeypatch):
+    """A policy that allows no programs under %LOCALAPPDATA% (or an antivirus):
+    the shortcuts' launcher died without a window or a word. Now the GUI runs
+    from source, and crash.log says why."""
+    from sshcentral import paths
+    monkeypatch.setattr(paths, "state_dir", lambda: str(tmp_path / "state"))
+    monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: r"C:\a\sshcentral-gui.exe")
+    monkeypatch.setattr(bundled, "start_detached", lambda cmd, cwd=None: False)
+
+    def blocked(cmd, **kwargs):
+        raise OSError(1260, "This program is blocked by group policy")
+    monkeypatch.setattr(bundled.subprocess, "call", blocked)
+    seen = []
+    monkeypatch.setattr(cli, "launch_gui",
+                        lambda argv=None, bundled_app=True: seen.append((argv, bundled_app)) or 0)
+    assert bundled.main(["--x"]) == 0
+    assert seen == [(["--x"], False)]                 # not the same app again
+    log = (tmp_path / "state" / "crash.log").read_text(encoding="utf-8")
+    assert "could not be started" in log and "blocked by group policy" in log
+
+
+def test_without_pyside6_a_blocked_app_is_said_not_raised(no_pyside6, tmp_path, monkeypatch,
+                                                          capsys):
+    from sshcentral import paths
+    monkeypatch.setattr(paths, "state_dir", lambda: str(tmp_path / "state"))
+    monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: r"C:\a\sshcentral-gui.exe")
+    monkeypatch.setattr(cli, "_gui_exe_path", lambda: r"C:\a\sshcentral-gui.exe")
+
+    def blocked(*args, **kwargs):
+        raise OSError(1260, "blocked")
+    monkeypatch.setattr(bundled, "run_app", blocked)
+    assert cli.launch_gui([]) == 1
+    assert "could not be started" in capsys.readouterr().err
+    assert cli.launch_gui([], bundled_app=False) == 1     # (said what is missing)
+
+
+@windows_only
+def test_a_stale_half_unpacked_copy_goes_on_any_start(app_zip, local_app_data):
+    assert bundled.ensure_app(str(app_zip), version="9.9.9")
+    part = local_app_data / "app-9.9.9.part-abc"
+    make_app(part)
+    fresh = local_app_data / "app-9.9.9.part-new"
+    make_app(fresh)
+    old = time.time() - 2 * bundled._STALE_PART_S
+    os.utime(part, (old, old))
+    assert bundled.ensure_app(str(app_zip), version="9.9.9")     # the fast path
+    assert not part.exists() and fresh.exists()        # (another start may be unpacking)

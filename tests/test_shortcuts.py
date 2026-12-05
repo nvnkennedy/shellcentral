@@ -277,3 +277,20 @@ def test_the_window_has_the_apps_icons_and_id_on_its_real_handle(tmp_path):
     assert facts["app_id"] == bundled.APP_ID
     assert facts["small"] and facts["big"] and facts["class"] and facts["class_small"], facts
     assert {16, 32, 48, 256} <= set(facts["sizes"]), facts
+
+
+def test_options_the_user_added_to_a_shortcut_stay_on_it(folders, tmp_path, monkeypatch):
+    """Arguments compared as a whole: '-m sshcentral.bundled --theme light' was
+    written again on every start, without the user's option."""
+    app_zip = tmp_path / "sshcentral-gui.zip"
+    app_zip.write_bytes(b"PK")
+    monkeypatch.setattr(bundled, "zip_path", lambda: str(app_zip))
+    pyw = cli.shortcut_spec()["target"]
+    winlink.write(folders[0], pyw, "-m sshcentral.bundled --theme light", os.path.dirname(pyw),
+                  PACKAGE_ICON, app_id=bundled.APP_ID)
+    assert cli.refresh_shortcuts() == []
+    assert read(folders[0])["args"] == "-m sshcentral.bundled --theme light"
+    winlink.write(folders[0], pyw, "-m sshcentral.gui --theme dark", os.path.dirname(pyw),
+                  PACKAGE_ICON, app_id=bundled.APP_ID)
+    assert cli.refresh_shortcuts() == [folders[0]]
+    assert read(folders[0])["args"] == "-m sshcentral.bundled --theme dark"

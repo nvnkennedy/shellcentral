@@ -67,9 +67,11 @@ from source. The Desktop and Start-menu shortcuts start the GUI's own Windows
 build, which ships in the package: it is unpacked once per version, the first
 time, to `%LOCALAPPDATA%\SSH Central\`. Where PySide6 has no wheel for your
 Python (ARM64 Windows with Python 3.8) `sshcentral-gui` runs that build too. On
-32-bit Python, which has no PySide6 wheels either, install with
-`pip install --no-deps sshcentral` and the dependencies in `requirements.txt` but
-PySide6. On Linux and macOS, for the GUI:
+32-bit Python and on a free-threaded Python (3.13t, 3.14t), which have no
+PySide6 wheels either, a plain `pip install sshcentral` quietly picks 1.0.0, the
+last version without PySide6: install with `pip install --no-deps sshcentral`
+and the dependencies in `requirements.txt` but PySide6 (the shortcuts and
+`sshcentral-gui` then run the bundled build). On Linux and macOS, for the GUI:
 
 ```bash
 pip install "sshcentral[gui]"

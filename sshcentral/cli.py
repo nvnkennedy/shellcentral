@@ -359,6 +359,15 @@ def _shortcut_broken(info: dict) -> bool:
             and not os.path.basename(target).lower().startswith("python"))
 
 
+def _module_and_rest(args) -> tuple:
+    """A shortcut's arguments as ("-m module", the rest): '-m sshcentral.gui
+    --theme light' -> ('-m sshcentral.gui', '--theme light')."""
+    words = (args or "").split(None, 2)
+    if len(words) >= 2 and words[0] == "-m":
+        return " ".join(words[:2]), (words[2] if len(words) > 2 else "")
+    return (args or ""), ""
+
+
 def _is_ours(info: dict) -> bool:
     from . import bundled
     target = info.get("target") or ""
@@ -387,9 +396,12 @@ def refresh_shortcuts(name: str = "SSH Central") -> list:
             continue
         same_python = os.path.normcase(info.get("target") or "") == os.path.normcase(
             spec["target"])
-        if _shortcut_broken(info) or (same_python and info.get("args") != spec["args"]
-                                      and spec["args"] == "-m sshcentral.bundled"):
+        # (the module only: options the user added to a shortcut stay on it)
+        module, rest = _module_and_rest(info.get("args"))
+        if _shortcut_broken(info):
             wrote = _write_shortcut(path, spec)
+        elif same_python and module != spec["args"] and spec["args"] == "-m sshcentral.bundled":
+            wrote = _write_shortcut(path, dict(spec, args=f"{spec['args']} {rest}".strip()))
         elif info.get("app_id") != bundled.APP_ID:
             wrote = _write_shortcut(path, {key: info.get(key) or ""
                                            for key in ("target", "args", "workdir", "icon")})
@@ -425,7 +437,7 @@ def create_shortcut(argv=None) -> int:
     return 1
 
 
-def launch_gui(argv=None) -> int:
+def launch_gui(argv=None, bundled_app=True) -> int:
     """
     Console entry point (`sshcentral-gui`): launch the Qt (PySide6) application.
 
@@ -435,6 +447,7 @@ def launch_gui(argv=None) -> int:
     (bundled.py) — not a single-file exe that unpacked itself on every start.
     The desktop app is started on its own and this returns; a run for another
     program (--embed / --control) is waited for, as it talks over our stdio.
+    *bundled_app*: False when the bundled app has just failed to start.
     """
     try:
         import PySide6  # noqa: F401  (just probing availability)
@@ -446,10 +459,15 @@ def launch_gui(argv=None) -> int:
         # show, not a reason to fall through to "the GUI needs PySide6"
         from .gui.app import main as gui_main
         return gui_main(argv)
-    exe = _gui_exe_path() if os.name == "nt" else ""
+    exe = _gui_exe_path() if os.name == "nt" and bundled_app else ""
     if exe:
         from . import bundled
-        return bundled.run_app(exe, list(argv) if argv is not None else sys.argv[1:])
+        try:
+            return bundled.run_app(exe, list(argv) if argv is not None else sys.argv[1:])
+        except OSError as exc:
+            bundled.note_not_started(exe, exc)
+            print(f"The bundled app could not be started: {exc}", file=sys.stderr)
+            return 1
     print("The GUI needs PySide6 (or the bundled Windows app). On a platform "
           "with PySide6 wheels: pip install \"sshcentral[gui]\".", file=sys.stderr)
     return 1

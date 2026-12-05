@@ -184,6 +184,26 @@ def _sweep(root: str, keep: str) -> None:
         shutil.rmtree(aside, ignore_errors=True)
 
 
+def _sweep_parts(root: str) -> None:
+    """Half-unpacked copies an hour old (the app closed, or the launcher was
+    ended, while it unpacked): gone on any start, not only the next unpack,
+    which may be the next version's. One listdir when there are none."""
+    try:
+        names = [name for name in os.listdir(root)
+                 if name.startswith("app-") and ".part-" in name]
+    except OSError:
+        return
+    now = time.time()
+    for name in names:
+        path = os.path.join(root, name)
+        try:
+            if now - os.path.getmtime(path) < _STALE_PART_S:
+                continue                          # another start may be unpacking it
+        except OSError:
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+
+
 def _note_source(folder: str) -> None:
     """Record which Python and package unpacked the app: the app itself asks
     (to make shortcuts that survive an update, and to update with pip). Both
@@ -224,6 +244,7 @@ def ensure_app(zip_file: Optional[str] = None, version: Optional[str] = None) ->
     # the same zip as last time (size and time): no need to open it
     if all(stamp.get(k) == v for k, v in identity.items()) and _whole(folder):
         _note_source(folder)
+        _sweep_parts(os.path.dirname(folder))
         return exe
     try:
         with zipfile.ZipFile(zip_file) as archive:
@@ -356,13 +377,35 @@ def run_app(exe: str, args: List[str]) -> int:
     return subprocess.call([exe] + list(args))
 
 
+def note_not_started(exe: str, exc: BaseException) -> None:
+    """Windows did not start the bundled app (a policy that allows no programs
+    under %LOCALAPPDATA%, an antivirus): said in crash.log, which the shortcuts'
+    windowless Python has no other place to say it."""
+    try:
+        from . import paths
+        folder = paths.state_dir()
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "crash.log"), "a", encoding="utf-8") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} the bundled app {exe} "
+                     f"could not be started ({exc}); the GUI runs from source "
+                     f"where it can\n")
+    except Exception:
+        pass
+
+
 def main(argv=None) -> int:
     """``pythonw -m sshcentral.bundled [GUI options]`` (the shortcuts): the
-    bundled app, unpacked if need be; without it, the GUI from source."""
+    bundled app, unpacked if need be; without it, or where Windows does not
+    start it, the GUI from source."""
     args = list(sys.argv[1:] if argv is None else argv)
     exe = ensure_app()
     if exe:
-        return run_app(exe, args)
+        try:
+            return run_app(exe, args)
+        except OSError as exc:
+            note_not_started(exe, exc)
+            from .cli import launch_gui
+            return launch_gui(args, bundled_app=False)
     from .cli import launch_gui
     return launch_gui(args)
 
