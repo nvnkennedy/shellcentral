@@ -209,3 +209,30 @@ def test_reader_reports_what_it_had_to_drop():
     assert reader.take_dropped() == 200
     assert reader.take_dropped() == 0
     assert len(reader.pull()) == 1000
+
+
+def test_what_clear_put_in_the_scrollback_stays_there_on_a_resize(qapp):
+    """Clear moves the screen into the scrollback and leaves the cursor at the
+    top. A resize then brought those lines back onto the screen, and a
+    console's screen wipe (a new console after Restart) erased them for good:
+    the toolbar wrapping as its status changed was such a resize."""
+    from sshcentral.gui.vt100 import Vt100Terminal
+    term = Vt100Terminal(lambda data: None, cols=40, rows=10)
+    try:
+        term.feed(b"".join(b"line %d\r\n" % i for i in range(6)))
+        term.clear()
+        screen = term.screen
+        kept = [screen.row_text(i).rstrip() for i in range(len(screen.history.top))]
+        assert "line 5" in kept
+        screen.resize_keeping_cursor(14, 40)            # taller
+        screen.resize_keeping_cursor(9, 40)             # and shorter
+        term.feed(b"\x1b[2J\x1b[H")                    # the new console's wipe
+        after = [screen.row_text(i).rstrip() for i in range(len(screen.history.top))]
+        assert after[:len(kept)] == kept
+        # lines that only scrolled off still come back when the window grows
+        term.feed(b"".join(b"more %d\r\n" % i for i in range(12)))
+        before = len(screen.history.top)
+        screen.resize_keeping_cursor(16, 40)
+        assert len(screen.history.top) < before and len(screen.history.top) >= len(kept)
+    finally:
+        term.deleteLater()

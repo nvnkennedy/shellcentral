@@ -96,14 +96,17 @@ def rows_text(rows) -> str:
 class _History:
     """Scrollback. ``top`` holds the lines that scrolled off (oldest first);
     ``pushed`` counts every line ever added, so a scrolled-back view can stay
-    anchored even while old lines are being trimmed away."""
+    anchored even while old lines are being trimmed away. ``kept``: how many of
+    the oldest lines stay in the scrollback whatever the size (what Clear put
+    there: see :meth:`TermScreen.keep_history`)."""
 
-    __slots__ = ("top", "limit", "pushed")
+    __slots__ = ("top", "limit", "pushed", "kept")
 
     def __init__(self, limit: int):
         self.top: list = []
         self.limit = max(0, int(limit))
         self.pushed = 0
+        self.kept = 0
 
 
 class TermScreen(pyte.Screen):
@@ -206,10 +209,19 @@ class TermScreen(pyte.Screen):
         history.top.append(compact(line))
         history.pushed += 1
         if len(history.top) > history.limit + _TRIM_SLACK:
-            del history.top[:len(history.top) - history.limit]
+            dropped = len(history.top) - history.limit
+            del history.top[:dropped]
+            history.kept = max(0, history.kept - dropped)
 
     def clear_history(self) -> None:
         self.history.top.clear()
+        self.history.kept = 0
+
+    def keep_history(self) -> None:
+        """What is in the scrollback now stays there: a resize does not bring
+        it back onto the screen (Clear put it there; back on the screen, a
+        console's screen wipe, as a new console starts, erased it for good)."""
+        self.history.kept = len(self.history.top)
 
     def _as_line(self, row):
         """A :class:`Row` coming back onto the screen, as a writable line."""
@@ -363,6 +375,7 @@ class TermScreen(pyte.Screen):
         rows = top + [self.buffer[y] for y in range(old_rows)]
         cur_abs = len(top) + cur_y
         start = 0 if cur_abs < new_rows else cur_abs - (new_rows - 1)
+        start = max(start, min(self.history.kept, len(top)))     # (see keep_history)
         window = rows[start:start + new_rows]
         pyte.Screen.resize(self, new_rows, new_cols)
         top[:] = [compact(line) for line in rows[:start]]

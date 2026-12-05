@@ -3,7 +3,7 @@
 All notable changes to SSH Central. Dates are ISO-8601. SSH Central carries on
 from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section.
 
-## 1.1.0 — 2026-12-05
+## 1.1.0 — 2026-12-06
 
 ### New
 - **A new icon, one family with ADB Central's.** A white hub of six devices,
@@ -100,6 +100,11 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   from the package, and crash.log says why.
 
 ### Fixed
+- **What Clear put in the scrollback could be lost**: Clear leaves the cursor at
+  the top, and a change of the terminal's size then brought those lines back
+  onto the screen, where a new console's screen wipe (Restart of a local
+  terminal) erased them. The toolbar wrapping as its status changed was such
+  a change. What Clear puts in the scrollback now stays there.
 - **Quitting while a worker thread still ran ended the app with Qt's abort**
   (exit code 0xC0000409, a Windows error report) instead of 0: closing the
   window while an SSH tab was still connecting to a machine that does not

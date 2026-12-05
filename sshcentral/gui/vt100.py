@@ -1479,6 +1479,7 @@ class Vt100Terminal(QWidget):
                            default=-1)
                 for y in range(last + 1):
                     screen._push_history(screen.buffer[y])
+                screen.keep_history()    # (a resize does not bring it back)
             screen.buffer.clear()
             screen.cursor_position()
             screen.dirty.update(range(screen.lines))
