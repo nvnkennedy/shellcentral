@@ -465,6 +465,19 @@ def ssh_tab(qapp, ssh_server, mode, monkeypatch):
     monkeypatch.setattr(TabCompleter, "LOOKUP_S", 15.0)
     monkeypatch.setattr(TabCompleter, "SETUP_WAIT_S", 60.0)
     monkeypatch.setattr(TabCompleter, "PROMPT_WAIT_S", 30.0)
+    # The loopback server forgets a channel it accepted at its next accept
+    # (0.5 s later); Paramiko holds channels weakly and closes one that is
+    # collected, so on a busy machine a channel whose request came late was
+    # closed under the client ("Channel is not open"). Here it keeps them.
+    import paramiko
+    accepted, accept = [], paramiko.Transport.accept
+
+    def keep(self, timeout=None):
+        chan = accept(self, timeout)
+        if chan is not None:
+            accepted.append(chan)
+        return chan
+    monkeypatch.setattr(paramiko.Transport, "accept", keep)
     widgets = []
 
     def open_tab():
