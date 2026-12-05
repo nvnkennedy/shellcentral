@@ -600,6 +600,10 @@ def test_a_delete_that_cannot_use_the_recycle_bin_asks_first(qapp, tmp_path, mon
                         lambda *a, **k: (asked.append(a[2]), QMessageBox.No)[1])
     pane = LocalPane(str(tmp_path))
     try:
+        # the start folder is checked on a worker: arriving there after the
+        # delete would clear the message this test reads
+        assert wait_until(lambda: os.path.normcase(pane.cwd) == os.path.normcase(
+            str(tmp_path)) and not pane._loading)
         pane.deleted.connect(gone.append)
         assert pane.do_delete([str(keep)])
         assert wait_until(lambda: gone == [0])
