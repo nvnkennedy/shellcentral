@@ -102,6 +102,19 @@ def test_a_pip_install_makes_shortcuts_to_the_bundled_app_that_outlive_updates(
     assert cli.shortcut_spec()["args"] == "-m sshcentral.gui"
 
 
+def test_shortcuts_start_outside_site_packages(tmp_path, monkeypatch):
+    """python -m puts the folder it starts in ahead of the standard library: in
+    site-packages, an old backport there (enum34, typing) broke the start. A
+    source checkout that is not installed starts beside its package."""
+    pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    site = tmp_path / "Lib" / "site-packages" / "sshcentral" / "cli.py"
+    monkeypatch.setattr(cli, "__file__", str(site))
+    assert cli.shortcut_spec()["workdir"] == os.path.dirname(pyw)
+    checkout = tmp_path / "src" / "sshcentral" / "cli.py"
+    monkeypatch.setattr(cli, "__file__", str(checkout))
+    assert cli.shortcut_spec()["workdir"] == str(tmp_path / "src")
+
+
 def test_the_bundled_app_makes_shortcuts_through_the_python_that_unpacked_it(
         folders, tmp_path, monkeypatch):
     """Not to its own folder: app-<version> is gone after the next update."""

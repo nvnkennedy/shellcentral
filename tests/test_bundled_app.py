@@ -144,6 +144,8 @@ def test_a_frozen_program_that_ships_sshcentral_can_start_the_app(app_zip, local
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(host))
     assert bundled.ensure_app(str(app_zip), version="9.9.9")
+    # it is no Python: the app's update would run it as one
+    assert not (local_app_data / "app-9.9.9" / bundled.SOURCE).exists()
     monkeypatch.setattr(sys, "executable", str(local_app_data / "app-9.9.9" / "sshcentral-gui.exe"))
     assert bundled.ensure_app(str(app_zip), version="9.9.9") is None
 
@@ -199,17 +201,36 @@ def test_a_zip_with_a_path_out_of_its_folder_is_refused(local_app_data, tmp_path
 
 @windows_only
 def test_older_apps_not_running_are_removed(app_zip, local_app_data, monkeypatch):
-    for name in ("app-1.0.0", "app-1.0.1", "app-9.9.9rc1", "app-9.9.10", "app-99.0.0"):
+    for name in ("app-1.0.0", "app-1.0.1", "app-9.9.9rc1", "app-9.9.10", "app-99.0.0",
+                 "app-9.9.9.post1"):
         make_app(local_app_data / name)
     running = {str(local_app_data / "app-1.0.1" / "sshcentral-gui.exe")}
     monkeypatch.setattr(bundled, "_in_use", lambda exe: exe in running)
     bundled.ensure_app(str(app_zip), version="9.9.9")
     left = sorted(p.name for p in local_app_data.iterdir())
-    # 1.0.1 still runs; 9.9.10 and 99.0.0 are newer (another Python's, perhaps)
-    assert left == ["app-1.0.1", "app-9.9.10", "app-9.9.9", "app-99.0.0"]
-    running.clear()                                  # it ended: the next start removes it
-    bundled.ensure_app(str(app_zip), version="9.9.9")
+    # 1.0.1 still runs; the others are newer (another Python's, perhaps)
+    assert left == ["app-1.0.1", "app-9.9.10", "app-9.9.9", "app-9.9.9.post1", "app-99.0.0"]
+    # once it has ended, an unpack removes it; a start that unpacks nothing
+    # leaves the folders alone (two installs of two versions must not take
+    # turns removing each other's app)
+    running.clear()
+    assert bundled.ensure_app(str(app_zip), version="9.9.9")
+    assert "app-1.0.1" in os.listdir(local_app_data)
+    bundled._sweep(str(local_app_data), str(local_app_data / "app-9.9.9"))
     assert "app-1.0.1" not in os.listdir(local_app_data)
+
+
+def test_asking_whether_a_program_runs_never_makes_one(tmp_path):
+    missing = tmp_path / "sshcentral-gui.exe"
+    assert not bundled._in_use(str(missing)) and not missing.exists()
+
+
+@windows_only
+def test_an_empty_program_file_is_not_an_app(app_zip, local_app_data, unpacks):
+    exe = bundled.ensure_app(str(app_zip), version="9.9.9")
+    open(exe, "wb").close()                          # an antivirus emptied it
+    assert bundled.ensure_app(str(app_zip), version="9.9.9") == exe
+    assert Path(exe).read_bytes() == b"MZ app" and len(unpacks) == 2
 
 
 def test_runs_for_another_program_are_known_by_their_options():

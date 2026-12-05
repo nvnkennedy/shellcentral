@@ -100,7 +100,10 @@ def _whole(folder: str, fingerprint: Optional[str] = None) -> bool:
     """Is *folder* an unpacked app, every file of it there (its stamp is
     written last), of the zip with *fingerprint* (None: any)?"""
     stamp = _read_json(os.path.join(folder, STAMP))
-    if not stamp or not os.path.isfile(os.path.join(folder, EXE_NAME)):
+    try:
+        if not stamp or os.path.getsize(os.path.join(folder, EXE_NAME)) == 0:
+            return False
+    except OSError:
         return False
     if fingerprint is not None and stamp.get("fingerprint") != fingerprint:
         return False
@@ -134,15 +137,16 @@ def _version_key(text: str) -> tuple:
     if not match:
         return ((), 0)
     numbers = tuple(int(part) for part in match.group(1).split("."))
-    return (numbers, 0 if match.group(2) else 1)
+    pre = re.match(r"[.-]?(a|b|rc|c|alpha|beta|pre|preview|dev)\d*", match.group(2), re.I)
+    return (numbers, 0 if pre else 1)
 
 
 def _in_use(exe: str) -> bool:
     """Is the program file *exe* running? (Windows does not let a running
-    program's file be opened for writing.)"""
+    program's file be opened for writing.) Never creates the file."""
     try:
-        with open(exe, "ab"):
-            return False
+        os.close(os.open(exe, os.O_WRONLY | os.O_APPEND))
+        return False
     except FileNotFoundError:
         return False
     except OSError:
@@ -184,7 +188,10 @@ def _note_source(folder: str) -> None:
     """Record which Python and package unpacked the app: the app itself asks
     (to make shortcuts that survive an update, and to update with pip). Both
     of its programs: pip runs in python.exe (PowerShell does not wait for the
-    windowed pythonw.exe, which the shortcuts start)."""
+    windowed pythonw.exe, which the shortcuts start). A frozen program that
+    ships sshcentral is no Python: nothing is recorded for it."""
+    if getattr(sys, "frozen", False):
+        return
     here = os.path.dirname(sys.executable)
     py, pyw = os.path.join(here, "python.exe"), os.path.join(here, "pythonw.exe")
     source = {"python": py if os.path.isfile(py) else sys.executable,
@@ -217,7 +224,6 @@ def ensure_app(zip_file: Optional[str] = None, version: Optional[str] = None) ->
     # the same zip as last time (size and time): no need to open it
     if all(stamp.get(k) == v for k, v in identity.items()) and _whole(folder):
         _note_source(folder)
-        _sweep(os.path.dirname(folder), folder)
         return exe
     try:
         with zipfile.ZipFile(zip_file) as archive:

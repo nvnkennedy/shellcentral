@@ -314,11 +314,13 @@ def shortcut_spec() -> dict:
     if not os.path.isfile(pyw):
         pyw = sys.executable
     module = "sshcentral.bundled" if os.path.isfile(bundled.zip_path()) else "sshcentral.gui"
-    # started in the folder that holds the package: a source checkout that is
-    # not installed imports it from there (the app moves on to Documents)
-    package = os.path.dirname(os.path.abspath(__file__))
-    return {"target": pyw, "args": f"-m {module}", "workdir": os.path.dirname(package),
-            "icon": _icon_path()}
+    # a source checkout that is not installed: started in the folder that holds
+    # the package, so -m finds it (the app moves on to Documents). Never in
+    # site-packages: -m would take a module there over the standard library's.
+    holder = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    installed = os.path.basename(holder).lower() in ("site-packages", "dist-packages")
+    return {"target": pyw, "args": f"-m {module}",
+            "workdir": os.path.dirname(pyw) if installed else holder, "icon": _icon_path()}
 
 
 def _write_shortcut(path: str, spec: dict) -> bool:
