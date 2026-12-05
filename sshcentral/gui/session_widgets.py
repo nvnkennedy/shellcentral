@@ -19,7 +19,7 @@ from ..config import SSHConfig
 from ..core import SSHHandler
 from ..serial_handler import SerialHandler
 from ..results import OperationResult
-from . import glyphs, intro, qtutil
+from . import glyphs, intro, qtutil, split_view
 from .page_bar import (PageBar, PageTabs, page_row, quick_button, row_button, row_label,
                        row_separator, set_row_compact)
 from .terminal import ReaderThread, Writer
@@ -265,7 +265,7 @@ class SshSessionWidget(QWidget):
         self.status.setObjectName("pageStatus")
 
         # --- Terminal page (its row of buttons + VT100) ---
-        term_page = QWidget()
+        term_page = self.term_page = QWidget()
         tlay = QVBoxLayout(term_page); tlay.setContentsMargins(0, 0, 0, 0)
         tlay.setSpacing(0)
         self.toolbar, quick = page_row()
@@ -566,6 +566,7 @@ class SshSessionWidget(QWidget):
             return False
         if browser not in self._more_files:      # the session closed meanwhile
             return False
+        split_view.give_back(self, browser)      # out of the Split tab first
         self._more_files.remove(browser)
         try:
             browser.close_browser()
@@ -723,12 +724,12 @@ class SshSessionWidget(QWidget):
     def _close_page_at(self, index):
         """A middle click on a page: closes it if it is a file browser opened
         by New tab (the others stay)."""
-        page = self.inner.widget(index)
+        page = split_view.real_page(self, self.inner.widget(index))
         if page in self._more_files:
             self.close_files_tab(page)
 
     def _page_menu(self, index, pos):
-        page = self.inner.widget(index)
+        page = split_view.real_page(self, self.inner.widget(index))
         from PySide6.QtWidgets import QMenu
         menu = QMenu(self)
         menu.addAction(glyphs.icon("plus", "blue"), "New SFTP page",
@@ -902,8 +903,11 @@ class SerialSessionWidget(QWidget):
         lay = QHBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(0)
         self.page_bar = PageBar(page=("Terminal", "terminal", "teal"))
         lay.addWidget(self.page_bar)
-        body = QVBoxLayout(); body.setContentsMargins(0, 0, 0, 0); body.setSpacing(0)
-        lay.addLayout(body, 1)
+        # the page: its row of buttons over the terminal (a split view lends it)
+        self.term_page = QWidget()
+        body = QVBoxLayout(self.term_page); body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        lay.addWidget(self.term_page, 1)
         dev = session.get("device") or ("/dev/ser1" if self.via_ssh else "COM5")
         self.status = QLabel(f"{dev}  ·  opening…")
         self.status.setObjectName("pageStatus")

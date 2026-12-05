@@ -219,14 +219,16 @@ def test_split_view_keeps_the_tab_row_and_the_panel(window):
         pages.append(page)
     window.toggle_split()
     try:
-        assert window._tiled and window._content.currentWidget() is window._tiled_widget
+        split = window._split_tab()
+        assert window._content.currentWidget() is window.tabs     # a tab of its own
+        assert window.tabs.currentWidget() is split
         assert window._tab_row.isVisible() and window._new_button.isVisible()
         window.toggle_sidebar(True)
         assert window.sidebar_shown()
         window.toggle_sidebar(False)
         assert "2 sessions open" in window._summary.text()
     finally:
-        window._untile()
+        window.toggle_split()
     assert window._content.currentWidget() is window.tabs
     assert [window.tabs.widget(i) for i in range(window.tabs.count())] == pages
     for page in pages:

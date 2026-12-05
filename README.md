@@ -705,7 +705,10 @@ sshcentral-gui
   in a tab, next to the remote sessions. On Windows 10 1809 and later it is a
   real console: Tab completion, the shell's own line editing and history, and
   Ctrl+C.
-- **Split view** tiles several sessions at once.
+- **Split view**: pages of several sessions side by side in a Split tab of their
+  own — two hosts' terminals, or one's Terminal beside another's SFTP. Right-click
+  a tab › Add to split (or Split for every session's terminal); closing the Split
+  tab gives each page back to its tab.
 - **Toasts** in the corner for news that needs no click: connected, connection
   lost, transfer finished.
 - **Menu bar** (File / Edit / View / Session / Themes / Help); the status bar's

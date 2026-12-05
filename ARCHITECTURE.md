@@ -48,6 +48,7 @@ sshcentral/
     ├── app.py             QApplication setup, theme, crash hook, shortcuts
     ├── main_window.py     menu bar, tab row, Sessions panel, tabs, split view, log,
     │                      status chips, View › Layout, F11 work area
+    ├── split_view.py      the Split tab: pages of several sessions side by side
     ├── session_tabs.py    the tab row and SessionTabs (the tabs' pages, QTabWidget-like)
     ├── sessions_panel.py  the Sessions panel: Open now / Saved
     ├── page_bar.py        a session's pages down its tab's left edge; its rows of buttons

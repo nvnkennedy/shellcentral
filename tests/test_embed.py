@@ -1025,7 +1025,10 @@ def test_split_view_menu_actions_skip_the_start_tab(window):
     window.tabs.addTab(page, "s")
     window.open_home()                                    # a Start tab beside it
     window.toggle_split()
-    assert [w for (w, _t) in window._tiled_items] == [page]   # the Start tab is not tiled
+    split = window._split_tab()
+    assert split.entries() == [(page, "Terminal")]       # the Start tab is not split
+    assert window.tabs.indexOf(window._start_tab) >= 0    # it stays a tab
     assert window._current_session_widget() is page
-    window._untile()
+    window.toggle_split()
+    assert window._split_tab() is None and page.term.parentWidget() is page
     page.term.cleanup()

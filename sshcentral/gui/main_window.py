@@ -3,8 +3,10 @@
 Under the menu bar, one tab row: the Sessions icon (its panel floats over the
 page, or is pinned beside it), the session tabs, New, Quick connect and the
 work area button. Each session tab has its pages (an SSH session's Terminal,
-SFTP and Logs) on a bar down its left edge. The log docks at the bottom, shown
-on demand; the status bar's chips say what is going on.
+SFTP and Logs) on a bar down its left edge; the Split tab shows pages of
+several sessions side by side (see :mod:`sshcentral.gui.split_view`). The log
+docks at the bottom, shown on demand; the status bar's chips say what is
+going on.
 
 The same window runs as the desktop app or, with ``WindowOptions(embedded=True)``,
 as a child widget of another application (see :mod:`sshcentral.gui.embed`)."""
@@ -19,7 +21,7 @@ from PySide6.QtCore import Qt, QEvent, QSize, QTimer, QThread, Signal
 from PySide6.QtGui import QIcon, QKeySequence
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QDockWidget,
                                QLabel, QLineEdit, QMessageBox, QStatusBar, QToolButton,
-                               QApplication, QSplitter, QDialog, QFormLayout, QSpinBox,
+                               QApplication, QDialog, QFormLayout, QSpinBox,
                                QDialogButtonBox, QWidgetAction)
 from PySide6.QtGui import QAction, QShortcut
 
@@ -170,8 +172,6 @@ class MainWindow(QMainWindow):
         self._store_retry.timeout.connect(self.reload_saved_sessions)
         if self.store.unread:
             self._store_retry.start(self._STORE_RETRY_MS)
-        self._tiled = False
-        self._tiled_widget = None
         self._states = {}                # page -> "ok" / "busy" / "down" (its dot)
         self._title_numbers = {}         # session name -> the last "(n)" its tabs got
         self._work_area_saved = None     # what F11 hid, to bring back
@@ -375,7 +375,8 @@ class MainWindow(QMainWindow):
         a("logs", "amber", "Logs", lambda: self._show_inner("Logs"), name="logs",
           tip="The open session's Logs page")
         a("split", "blue", "Split / unsplit", self.toggle_split, name="split",
-          tip="Every open session side by side, or back to tabs")
+          tip="A Split tab with every open session's terminal side by side, "
+              "or back to tabs")
         a("logs", "dim", "Show / hide the log", self.toggle_log, name="log_dock",
           tip="SSH Central's own log")
         a("gear", "dim", "Settings…", self.show_settings, name="settings",
@@ -511,20 +512,13 @@ class MainWindow(QMainWindow):
 
     # --- menu helpers that act on the current session's terminal ---
     def _current_session_widget(self):
-        """The session the user is working in: the current tab — or, in split
-        view (where the tab bar is empty, so every menu action used to do
-        nothing), the pane that holds the keyboard focus, else the first pane
-        that is a session."""
-        if getattr(self, "_tiled", False):
-            panes = [w for (w, _title) in getattr(self, "_tiled_items", [])
-                     if hasattr(w, "close_session")]
-            focus = QApplication.focusWidget()
-            while focus is not None:
-                if focus in panes:
-                    return focus
-                focus = focus.parentWidget()
-            return panes[0] if panes else None
-        return self.tabs.currentWidget() if hasattr(self, "tabs") else None
+        """The session the user is working in: the current tab's — or, on the
+        Split tab, the session whose pane holds the keyboard focus, else the
+        first pane's (so the menus' actions act on a session there too)."""
+        w = self.tabs.currentWidget() if hasattr(self, "tabs") else None
+        if getattr(w, "is_split_tab", False):
+            return w.current_session()
+        return w
 
     def _current_term(self):
         return getattr(self._current_session_widget(), "term", None)
@@ -784,10 +778,8 @@ class MainWindow(QMainWindow):
         self._place_sessions_overlay()
 
     def _all_pages(self):
-        """Every page widget in a tab or a split pane (sessions, the Start tab)."""
+        """Every tab's page widget (sessions, the Start tab, the Split tab)."""
         pages = [self.tabs.widget(i) for i in range(self.tabs.count())]
-        if getattr(self, "_tiled", False):
-            pages += [w for (w, _t) in getattr(self, "_tiled_items", [])]
         return [w for w in pages if w is not None]
 
     # ---- F11: the work area ----
@@ -873,12 +865,20 @@ class MainWindow(QMainWindow):
         check_now(self)
 
     def _show_inner(self, name):
-        """Switch the CURRENT session tab to its Terminal/SFTP/Logs inner tab."""
+        """Switch the CURRENT session to its Terminal/SFTP/Logs page: in its tab,
+        or the Split tab's pane while the page is there."""
+        from . import split_view
         w = self._current_session_widget()
         if w is not None and hasattr(w, "inner"):
             for i in range(w.inner.count()):
                 if w.inner.tabText(i) == name:
+                    holder = split_view.lent_to(w, name)
+                    if holder is not None:
+                        holder.reveal(w, name)
+                        return
                     w.inner.setCurrentIndex(i)
+                    if self.tabs.indexOf(w) >= 0:    # (from the Split tab: to its tab)
+                        self.tabs.setCurrentWidget(w)
                     return
         self.notify(f"{name}: open an SSH session first — its tab has the {name} page.",
                     "info")
@@ -1045,11 +1045,10 @@ class MainWindow(QMainWindow):
             self._on_open_row(item.data(ROLE_PAGE))
 
     def _on_open_row(self, page):
-        """An open session's row: its tab to the front (a split pane: back to tabs)."""
+        """An open session's row: its tab to the front (or the Split tab, while
+        the page it shows is there)."""
         if page is None:
             return
-        if getattr(self, "_tiled", False):
-            self._untile()
         self.activate_session_widget(page)
         if self._sessions_floating:
             self.toggle_sidebar(False)
@@ -1085,8 +1084,8 @@ class MainWindow(QMainWindow):
         self.quick.textChanged.connect(self._filter_sessions)
         self.quick.returnPressed.connect(self._quick_enter)
         column.addWidget(self._tab_row)
-        # the pages: the open tab's, the start page (no session open), or the
-        # split view's grid
+        # the pages: the open tab's (the Split tab is a tab too), or the start
+        # page while no session is open
         self._content = QStackedWidget()
         self._content.setObjectName("contentStack")
         self._content.addWidget(self.tabs)
@@ -1095,13 +1094,11 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
 
     def _sync_content(self):
-        """Which of the tabs, the start page and the split grid shows."""
+        """Which of the tabs and the start page shows."""
         content = getattr(self, "_content", None)
         if content is None:
             return
-        if getattr(self, "_tiled", False) and getattr(self, "_tiled_widget", None) is not None:
-            want = self._tiled_widget
-        elif self.tabs.count() == 0 and self._home is not None:
+        if self.tabs.count() == 0 and self._home is not None:
             want = self._home
             self._home.refresh()
         else:
@@ -1116,32 +1113,27 @@ class MainWindow(QMainWindow):
 
     def _host_session_widget(self, w, title, make_current=True, name=None, icon=None,
                              tone="accent"):
-        """Add a session's page widget either to the tab bar or, when the split
-        (tiled) view is active, into the grid — otherwise a session opened while
-        split connected but appeared nowhere."""
-        tiled = getattr(self, "_tiled", False)
-        before = None if tiled else self.tabs.currentWidget()
+        """Add a session's page widget to the tabs (also while a Split tab is
+        open: a new session gets a tab of its own; Add to split puts its pages
+        beside the others)."""
+        before = self.tabs.currentWidget()
         self._wire_page(w, name or title)
-        if tiled:
-            self._tiled_items.append((w, title))
-            self._build_tiles()
-        else:
-            # The new tab is current before session_opened has registered it (the
-            # first tab is current as soon as it is added): announced then, it was
-            # "no session" for every embedder, and the new one never came.
-            self._hosting = w
-            try:
-                idx = self.tabs.addTab(w, icon or QIcon(), title)
-                self.tabs.set_tone(w, tone)
-                if make_current:
-                    self.tabs.setCurrentIndex(idx)
-            finally:
-                self._hosting = None
+        # The new tab is current before session_opened has registered it (the
+        # first tab is current as soon as it is added): announced then, it was
+        # "no session" for every embedder, and the new one never came.
+        self._hosting = w
+        try:
+            idx = self.tabs.addTab(w, icon or QIcon(), title)
+            self.tabs.set_tone(w, tone)
+            if make_current:
+                self.tabs.setCurrentIndex(idx)
+        finally:
+            self._hosting = None
         self._refresh_tab_icons()
         self._update_summary()
         self.refresh_sessions()          # its row under Open now
         self.session_opened.emit(w, name or title)
-        if not tiled and self.tabs.currentWidget() is not before:
+        if self.tabs.currentWidget() is not before:
             self.current_page_changed.emit(self.tabs.currentWidget())
 
     def _wire_page(self, w, name):
@@ -1177,14 +1169,33 @@ class MainWindow(QMainWindow):
                            lambda: self._edit_named(name))
         if not menu.isEmpty():
             menu.addSeparator()
+        self._add_to_split_menu(menu, page)
         if index >= 0:
             menu.addAction(glyphs.close_icon(), "Close this tab", lambda: self._close_tab(index))
             menu.addAction("Close other tabs", lambda: self._close_others(index))
-        elif getattr(self, "_tiled", False):
-            menu.addAction(glyphs.close_icon(), "Close this pane",
-                           lambda: self._close_tiled(page))
         menu.addAction(glyphs.icon("split", "blue"), "Split / unsplit all", self.toggle_split)
         menu.exec(pos)
+
+    def _add_to_split_menu(self, menu, session):
+        """Add to split ▸ with *session*'s pages: the one chosen goes into a
+        pane of the Split tab (opened if there is none)."""
+        from . import split_view
+        from .page_bar import page_look
+        names = split_view.page_names(session) if hasattr(session, "close_session") else []
+        if not names:
+            return None
+        split = self._split_tab()
+        sub = menu.addMenu(glyphs.icon("split", "blue"), "Add to split")
+        sub.setToolTipsVisible(True)
+        for page in names:
+            held = split is not None and split.holds(session, page)
+            ok = split_view.ready(session, page)
+            text = (f"{page}  (in the split)" if held
+                    else page if ok else f"{page}  (connecting…)")
+            act = sub.addAction(glyphs.icon(*page_look(page)), text,
+                                lambda p=page: self.add_to_split(session, p))
+            act.setEnabled(ok and not held)
+        return sub
 
     def _edit_named(self, name):
         for item in self._sessions_panel.saved_items():
@@ -1195,10 +1206,20 @@ class MainWindow(QMainWindow):
 
     def _on_tab_changed(self, index):
         if self._hosting is None:        # else _host_session_widget announces it
-            self.current_page_changed.emit(self.tabs.widget(index))
+            page = self.tabs.widget(index)
+            if getattr(page, "is_split_tab", False):
+                page = page.current_session()        # the session working there
+            self.current_page_changed.emit(page)
 
     def activate_session_widget(self, w):
-        """Bring a session to the front and give it the keyboard."""
+        """Bring a session to the front and give it the keyboard: its tab, or
+        the Split tab while the page it shows is in a pane there."""
+        from . import split_view
+        shown = split_view.where_shown(w)
+        if shown is not None:
+            split, name = shown
+            split.reveal(w, name)
+            return
         index = self.tabs.indexOf(w)
         if index >= 0:
             self.tabs.setCurrentIndex(index)
@@ -1209,8 +1230,6 @@ class MainWindow(QMainWindow):
     def open_home(self):
         """The start page: what shows while no session is open; with sessions
         open, a Start tab of its own (focused if there is one already)."""
-        if getattr(self, "_tiled", False):
-            self._untile()
         if self.tabs.count() == 0:
             self._sync_content()
             return
@@ -1243,6 +1262,8 @@ class MainWindow(QMainWindow):
         return kind if kind in glyphs.KINDS else None
 
     def _page_icon(self, w, ring="ribbon"):
+        if getattr(w, "is_split_tab", False):
+            return glyphs.icon("split", "blue")
         kind = self._page_kind(w)
         if kind is None:
             return glyphs.kind_icon("start")
@@ -1268,10 +1289,8 @@ class MainWindow(QMainWindow):
             if bar is not None:
                 name = (getattr(w, "session", None) or {}).get("name") or tabs.tabText(i)
                 bar.set_session(self._page_icon(w, ring="panel"), name)
-        for (w, title) in getattr(self, "_tiled_items", []) if getattr(self, "_tiled", False) else []:
-            bar = getattr(w, "page_bar", None)
-            if bar is not None:
-                bar.set_session(self._page_icon(w, ring="panel"), title)
+        for split in self._split_tabs():
+            split.refresh()              # its panes' icons: the sessions' state dots
 
     def _tab_menu(self, pos, idx=None):
         from PySide6.QtWidgets import QMenu
@@ -1289,31 +1308,41 @@ class MainWindow(QMainWindow):
         header = m.addAction(self.tabs.tabText(idx).strip() or "This tab")
         header.setEnabled(False)
         m.addSeparator()
-        m.addAction(ic("✖"), "Close this tab", lambda: self._close_tab(idx))
+        page = self.tabs.widget(idx)
+        if getattr(page, "is_split_tab", False):
+            m.addAction(ic("✖"), "Close the split (pages back to their tabs)",
+                        lambda: self._close_tab(idx))
+        else:
+            m.addAction(ic("✖"), "Close this tab", lambda: self._close_tab(idx))
         m.addAction(ic("⬅"), "Close tabs to the left", lambda: self._close_side(idx, "left"))
         m.addAction(ic("➡"), "Close tabs to the right", lambda: self._close_side(idx, "right"))
         m.addAction(ic("🗂"), "Close other tabs", lambda: self._close_others(idx))
         m.addSeparator()
+        self._add_to_split_menu(m, page)
         m.addAction(ic("🔲"), "Split / unsplit all", self.toggle_split)
         m.addAction(ic("🗑"), "Close ALL tabs", self._close_all_tabs)
         gp = bar.mapToGlobal(pos) if pos is not None else QCursor.pos()
         m.exec(gp)
 
+    # Closing several tabs goes by page, not by index: closing a session can
+    # close the Split tab too (its last pane but one went), which moves the
+    # indexes of the tabs after it.
+    def _close_pages(self, pages):
+        for page in pages:
+            index = self.tabs.indexOf(page)
+            if index >= 0:
+                self._close_tab(index)
+
     def _close_others(self, keep_idx):
         keep = self.tabs.widget(keep_idx)
-        for i in range(self.tabs.count() - 1, -1, -1):
-            if self.tabs.widget(i) is not keep:
-                self._close_tab(i)
+        self._close_pages([w for w in reversed(self._all_pages()) if w is not keep])
 
     def _close_side(self, idx, side):
-        rng = range(idx - 1, -1, -1) if side == "left" \
-            else range(self.tabs.count() - 1, idx, -1)
-        for i in rng:
-            self._close_tab(i)
+        pages = self._all_pages()
+        self._close_pages(list(reversed(pages[:idx] if side == "left" else pages[idx + 1:])))
 
     def _close_all_tabs(self):
-        for i in range(self.tabs.count() - 1, -1, -1):
-            self._close_tab(i)
+        self._close_pages(list(reversed(self._all_pages())))
 
     def _build_log_dock(self):
         """SSH Central's own log, at the bottom: hidden until it is wanted (its chip
@@ -1441,6 +1470,8 @@ class MainWindow(QMainWindow):
         self._sessions_panel.fill(open_rows, saved_rows, keep=keep)
         self._filter_sessions(self.quick.text())
         self._refresh_home()        # the start page's footer counts them
+        for split in self._split_tabs():
+            split.refresh()         # what its chooser offers
 
     def _filter_sessions(self, text):
         self._sessions_panel.apply_filter(text)
@@ -1744,131 +1775,81 @@ class MainWindow(QMainWindow):
     def toggle_log(self):
         self._log_dock.setVisible(self._log_dock.isHidden())
 
+    # ---- the split view: a Split tab with pages of several sessions ----
+    def _split_tabs(self):
+        tabs = getattr(self, "tabs", None)
+        if tabs is None:
+            return []
+        return [tabs.widget(i) for i in range(tabs.count())
+                if getattr(tabs.widget(i), "is_split_tab", False)]
+
+    def _split_tab(self):
+        """The Split tab, or None."""
+        found = self._split_tabs()
+        return found[0] if found else None
+
+    def add_to_split(self, session, page="Terminal"):
+        """Put *session*'s page *page* ("Terminal", "SFTP", "Logs", …) into a
+        pane of the Split tab (opened if there is none, with a chooser beside
+        it for the next one) and show it. Returns the Split tab, or None when
+        that page cannot go there now (an SFTP page still connecting)."""
+        from . import split_view
+        if not split_view.ready(session, page):
+            return None
+        split = self._split_tab()
+        if split is None:
+            return self._open_split([(session, page)])
+        if not split.add(session, page):
+            return None
+        split.reveal(session, page)
+        return split
+
+    def _open_split(self, entries):
+        """A Split tab showing *entries* (``(session, page)``, reading order)."""
+        from .split_view import SplitTab
+        split = SplitTab(self)
+        if not split.set_entries(entries):
+            split.deleteLater()
+            return None
+        index = self.tabs.addTab(split, self._page_icon(split), split.title())
+        self.tabs.set_tone(split, "blue")
+        self.tabs.setTabToolTip(index, split.tooltip())
+        self.tabs.setCurrentWidget(split)
+        split.reveal(*entries[0])
+        return split
+
+    def _close_split_tab(self, split, home=None):
+        """Close the Split tab (every page goes back to its tab); *home*: the
+        session to show after, if the Split tab was in front."""
+        index = self.tabs.indexOf(split)
+        was_current = index >= 0 and self.tabs.currentWidget() is split
+        if index >= 0:
+            self._close_tab(index)
+        else:
+            self._dispose(split)
+        if was_current and home is not None and self.tabs.indexOf(home) >= 0:
+            self.tabs.setCurrentWidget(home)
+
     def toggle_split(self):
-        """Tile open sessions in a grid (tabbed multi-session multi-view) <-> tabs.
-        The Start tab is not tiled: it stays a tab, and comes back with the rest."""
-        if not self._tiled:
-            sessions = [self.tabs.widget(i) for i in range(self.tabs.count())
-                        if hasattr(self.tabs.widget(i), "close_session")]
-            if not sessions:
-                QMessageBox.information(self, "Split", "Open one or more sessions first.")
-                return
-            start = self.tabs.indexOf(self._start_tab) if self._start_tab is not None else -1
-            if start >= 0:
-                self._close_tab(start)                  # (File › Start page reopens it)
-            self._tiled_items = []
-            for w in sessions:
-                index = self.tabs.indexOf(w)
-                self._tiled_items.append((w, self.tabs.tabText(index)))
-                self.tabs.removeTab(index)              # widget kept (we hold the ref)
-            self._tiled = True
-            self._build_tiles()
-            self.log_panel.append(f"[OK] Tiled {len(self._tiled_items)} session(s). "
-                                  f"✕ closes a pane; click Split for tabs.")
-        else:
-            self._untile()
-
-    def _build_tiles(self):
-        """(Re)build the split view from self._tiled_items as nested QSplitters so
-        every pane is drag-resizable with visible boundaries. Each pane has a title
-        bar with a ✕ that closes just that session."""
-        import math
-        items = getattr(self, "_tiled_items", [])
-        if not items:                                   # nothing left -> back to tabs
-            self._set_grid(None)
-            self._tiled = False
-            self._sync_content()
+        """Split / unsplit: a Split tab with every open session's terminal side
+        by side; with a Split tab open, it closes and every page goes back to
+        its tab. The Start tab stays a tab."""
+        from . import split_view
+        split = self._split_tab()
+        if split is not None:
+            self._close_split_tab(split)
+            self.log_panel.append("[OK] Back to tabs: every page of the split is in its "
+                                  "own tab again.")
             return
-        n = len(items)
-        cols = max(1, math.ceil(math.sqrt(n)))   # 1→1, 2/3/4→2 (4 = clean 2×2), 5-9→3
-        rows_split = QSplitter(Qt.Vertical)
-        rows_split.setChildrenCollapsible(False)
-        rows_split.setHandleWidth(6)
-        i = 0
-        while i < n:
-            row = QSplitter(Qt.Horizontal)
-            row.setChildrenCollapsible(False)
-            row.setHandleWidth(6)
-            for _c in range(cols):
-                if i >= n:
-                    break
-                w, title = items[i]; i += 1
-                row.addWidget(self._make_tile_cell(w, title))
-            if row.count() > 1:                          # start the columns even
-                row.setSizes([1_000_000] * row.count())
-            rows_split.addWidget(row)
-        if rows_split.count() > 1:                       # start the rows even
-            rows_split.setSizes([1_000_000] * rows_split.count())
-        self._set_grid(rows_split)                       # (the old grid goes)
-        self._refresh_tab_icons()
-        self._update_summary()
-
-    def _set_grid(self, grid):
-        """The split view's grid in the content area (None: no grid). The one
-        it replaces is deleted; its panes have moved to the new one already."""
-        old, self._tiled_widget = self._tiled_widget, grid
-        if grid is not None:
-            self._content.addWidget(grid)
-            self._content.setCurrentWidget(grid)
-        if old is not None and old is not grid:
-            self._content.removeWidget(old)
-            old.setParent(None)
-            old.deleteLater()
-
-    def _make_tile_cell(self, w, title):
-        cell = QWidget()
-        cell.setObjectName("tileCell")
-        cell.setAttribute(Qt.WA_StyledBackground, True)
-        v = QVBoxLayout(cell); v.setContentsMargins(1, 1, 1, 1); v.setSpacing(0)
-        head = QWidget()
-        head.setObjectName("tileHead")
-        head.setAttribute(Qt.WA_StyledBackground, True)
-        bar = QHBoxLayout(head); bar.setContentsMargins(8, 2, 2, 2); bar.setSpacing(6)
-        mark = QToolButton()
-        mark.setObjectName("tileIcon")
-        mark.setIcon(self._page_icon(w, ring="ribbon"))
-        mark.setAutoRaise(True)
-        mark.setFocusPolicy(Qt.NoFocus)
-        cap = QLabel(title)
-        cap.setObjectName("tileTitle")
-        x = QToolButton()
-        x.setObjectName("innerTabClose")
-        x.setIcon(glyphs.close_icon())
-        x.setAutoRaise(True)
-        x.setFixedSize(20, 20)
-        x.setToolTip("Close this session")
-        x.clicked.connect(lambda _=False, ww=w: self._close_tiled(ww))
-        bar.addWidget(mark); bar.addWidget(cap, 1); bar.addWidget(x)
-        v.addWidget(head); v.addWidget(w, 1)
-        w.setVisible(True); w.show()                    # removeTab hid it — re-show
-        return cell
-
-    def _close_tiled(self, w):
-        """Close one pane's session and reflow (or drop back to tabs if last)."""
-        self._tiled_items = [(x, t) for (x, t) in self._tiled_items if x is not w]
-        self._dispose(w)
-        if self._tiled_items:
-            self._build_tiles()
-        else:
-            self._set_grid(None)
-            self._tiled = False
-            self._sync_content()
-            self.log_panel.append("[OK] All split sessions closed — back to tabs.")
-
-    def _untile(self):
-        self._tiled = False                             # (so _sync_content shows tabs)
-        for (w, title) in getattr(self, "_tiled_items", []):
-            self.tabs.addTab(w, self._page_icon(w), title)   # back into the tabs
-            self.tabs.set_tone(w, self._tone_of(w))
-        self._tiled_items = []
-        self._set_grid(None)                            # deletes the grid host
-        self._sync_content()
-        self._refresh_tab_icons()
-        self.log_panel.append("[OK] Back to tabbed view.")
-
-    def _tone_of(self, w):
-        kind = self._page_kind(w)
-        return glyphs.KINDS[kind][1] if kind else "accent"
+        entries = [(w, "Terminal") for w in self._all_sessions()
+                   if split_view.ready(w, "Terminal")]
+        if not entries:
+            QMessageBox.information(self, "Split", "Open one or more sessions first.")
+            return
+        self._open_split(entries)
+        self.log_panel.append(f"[OK] Split: {len(entries)} session(s) side by side. "
+                              f"✕ on a pane, or closing the Split tab, gives it back "
+                              f"to its tab.")
 
     def show_settings(self):
         dlg = SettingsDialog(self)
@@ -1897,8 +1878,15 @@ class MainWindow(QMainWindow):
         whole scrollback (16 KB a line) and its timers."""
         if w is None:
             return
+        if getattr(w, "is_split_tab", False):
+            w.give_back_all()            # every page back to its tab; no session closes
+            w.setParent(None)
+            w.deleteLater()
+            return
         try:
             if hasattr(w, "close_session"):
+                from . import split_view
+                split_view.release_session(w)    # its panes go: the split rearranges
                 w.close_session()
         except Exception as exc:
             self.log_panel.append(f"[WARN] closing a tab: {type(exc).__name__}: {exc}")
@@ -1918,20 +1906,14 @@ class MainWindow(QMainWindow):
         self._dispose(w)
 
     def _close_session_widget(self, w):
-        """Close a session wherever it lives — a tab, or a pane in split view."""
-        if getattr(self, "_tiled", False):
-            self._close_tiled(w)
-        else:
-            index = self.tabs.indexOf(w)
-            if index >= 0:
-                self._close_tab(index)
+        """Close a session (its pages in the Split tab go with it)."""
+        index = self.tabs.indexOf(w)
+        if index >= 0:
+            self._close_tab(index)
 
     def _close_current_tab(self):
-        if getattr(self, "_tiled", False):
-            w = self._current_session_widget()
-            if w is not None:
-                self._close_tiled(w)
-            return
+        """Ctrl+W: the tab in front (the Split tab: the split closes, its
+        sessions stay open in their tabs)."""
         i = self.tabs.currentIndex()
         if i >= 0:
             self._close_tab(i)
@@ -1953,13 +1935,10 @@ class MainWindow(QMainWindow):
                 pass
 
     def _all_sessions(self):
-        """Every live session widget — both the tabbed ones AND any held in the
-        tiled/split view (those are removed from self.tabs, so closeEvent used to
-        miss them and leak their threads/connections)."""
+        """Every live session widget, in the order of their tabs. A session whose
+        pages are in the Split tab keeps its own tab, so it is here too."""
         widgets = [self.tabs.widget(i) for i in range(self.tabs.count())]
-        if getattr(self, "_tiled", False):
-            widgets += [w for (w, _t) in getattr(self, "_tiled_items", [])]
-        # only real sessions (the Start tab has no close_session)
+        # only real sessions (the Start and Split tabs have no close_session)
         return [w for w in widgets if w is not None and hasattr(w, "close_session")]
 
     def stop_background_work(self):
@@ -1978,6 +1957,8 @@ class MainWindow(QMainWindow):
         waiting, and the application keeps running. Safe to call twice."""
         for w in self._all_sessions():
             self._close_session_widget(w)
+        for split in self._split_tabs():     # (one that held no session's page)
+            self._close_split_tab(split)
         self.stop_background_work()
 
     def closeEvent(self, event):

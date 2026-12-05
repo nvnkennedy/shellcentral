@@ -181,7 +181,7 @@ events rather than wait for you; answers and the other events are never dropped.
 | `send_line` | `session`, `text` | `{}` — type a line and press Enter |
 | `screen_text` | `session` | `{"text"}` — what the terminal shows now |
 | `run` | `session`, `command`, optional `timeout` (s, default 60, at most 86400; `0` is no limit) | `{"exit_code", "stdout", "stderr", "duration"}` — runs on the session's SSH connection in a channel of its own (the terminal is not touched); answered when it ends |
-| `activate` | `session` | `{}` — bring the tab forward and give it the keyboard |
+| `activate` | `session` | `{}` — bring the tab forward and give it the keyboard (the Split tab while the page it shows is there) |
 | `close_session` | `session` | `{}` |
 | `focus` | — | `{}` — give SSH Central the keyboard |
 | `set_geometry` | `x`, `y`, `width`, `height` | `{}` — sit at this rectangle of your window (physical pixels, client coordinates) instead of filling it. Needs `--embed` |
@@ -215,7 +215,7 @@ answered with a `ProtocolError`.
 | `session_disconnected` | `session`, `message` | the link dropped; an SSH tab retries by itself for 30 s |
 | `session_failed` | `session`, `message` | it could not connect, or could not be opened at all |
 | `session_closed` | `session` | the tab is gone, by any route |
-| `current_session_changed` | `session` (or `null`) | another tab came to the front: the user switched tabs, or a new one opened (then right after its `session_opened`) |
+| `current_session_changed` | `session` (or `null`) | another tab came to the front: the user switched tabs (to the Split tab: the session working there), or a new one opened (then right after its `session_opened`) |
 | `log` | `text` | every line of SSH Central's log |
 | `theme_changed` | `theme` | |
 | `settings_changed` | `keys` | settings changed: in SSH Central's own Settings dialog or menus, through `apply_settings`, or saved by another SSH Central process (read when SSH Central next reads the file) |
@@ -408,7 +408,7 @@ An unknown theme raises `ValueError` straight away.
 |---|---|---|
 | `session_opened` | `EmbeddedSession` | a tab was opened, from code or by the user |
 | `session_closed` | `EmbeddedSession` | a tab went away, by any route |
-| `current_session_changed` | `EmbeddedSession` or `None` | another tab came to the front: the user switched tabs (`None`: no session tab, e.g. the start page), or a new one opened (then right after its `session_opened`) |
+| `current_session_changed` | `EmbeddedSession` or `None` | another tab came to the front: the user switched tabs (`None`: no session tab, e.g. the start page; the Split tab: the session working there), or a new one opened (then right after its `session_opened`) |
 | `log_message` | `str` | every line written to SSH Central's log, also with the log dock hidden |
 | `theme_changed` | `str` | the theme changed |
 | `settings_changed` | `list` of keys | settings in the schema changed (see [Settings](#settings)) |
@@ -432,8 +432,8 @@ Each returns an [`EmbeddedSession`](#embeddedsession) and shows the new tab.
 
 | | |
 |---|---|
-| `sessions()` | Every open tab, in the order they were opened. |
-| `current_session()` | The tab the user is working in, or `None`. In split view, the pane with the keyboard focus. |
+| `sessions()` | Every open tab, in the order they were opened. A session whose pages are in the Split tab is still that session: it keeps its own tab and stays here, and closing it closes its panes. |
+| `current_session()` | The tab the user is working in, or `None`. On the Split tab, the session whose pane has the keyboard focus (else its first pane's). |
 | `saved_session_names()` | Names of the sessions saved in SSH Central, re-read from disk when the file has changed (so sessions saved meanwhile in the desktop app count too; `open_saved` does the same). Cheap to poll: the Sessions list is rebuilt only on a change, and keeps the user's selection. |
 
 ### Look
@@ -461,7 +461,7 @@ Action names:
 | `local` | Local terminal |
 | `sftp` | Switch the current session to its SFTP page |
 | `logs` | Switch the current session to its Logs page |
-| `split` | Split view on / off |
+| `split` | Split view: a Split tab with every open session's terminal side by side; with one open, it closes and its pages go back to their tabs |
 | `log_dock` | Show / hide the log |
 | `ssh_server` | Set up an OpenSSH server (this PC or a remote one) |
 | `settings` | Settings dialog |
@@ -570,7 +570,7 @@ One open tab. It stays valid after the tab closes (its `state` is then
 | `send(data)` | Type into the terminal: a `str`, or `bytes` such as `b"\x03"` (Ctrl-C). An SSH or serial session only takes input while `state` is `"connected"`, so send from its `connected` signal; before that, while it reconnects, and once closed this raises `RuntimeError` instead of losing the input. `TypeError` for a tab without a terminal. |
 | `send_line(text)` | Type a line and press Enter. |
 | `screen_text()` | What the terminal shows right now, as plain text (no scrollback). |
-| `activate()` | Bring the tab to the front and give it the keyboard. |
+| `activate()` | Bring the tab to the front and give it the keyboard (the Split tab, while the page the session shows is in a pane there). |
 | `close()` | Close the tab and its connection. |
 
 ## Good to know

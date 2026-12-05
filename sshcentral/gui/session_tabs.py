@@ -8,8 +8,8 @@ after the last tab, and on the right Quick connect and the work area button.
 the QTabWidget API the window and the embedding API use (count, widget,
 indexOf, addTab, insertTab, removeTab, currentWidget, currentIndex,
 setCurrentIndex, tabText, tabBar, …, and currentChanged / tabCloseRequested),
-but its tab bar lives in the tab row, apart from the pages: the split view
-swaps the pages for its grid while the row, with New and Quick connect, stays.
+but its tab bar lives in the tab row, apart from the pages, with New and Quick
+connect. (The split view is a tab too: see split_view.py.)
 """
 
 from __future__ import annotations

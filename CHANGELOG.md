@@ -32,6 +32,12 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   POSIX one and its ls takes `--color=auto`; an ls alias the target has already
   is kept. Settings › Defaults › Listings turns it off.
 
+### Changed — GUI
+- **Split view is a tab of its own**: a tab's right-click › Add to split puts any
+  session's page there (one host's Terminal beside another's SFTP); one slim
+  header per pane, the page's buttons as icons. Closing the Split tab gives
+  every page back; closing a session closes its pane.
+
 ### Fixed
 - **Quitting while a worker thread still ran ended the app with Qt's abort**
   (exit code 0xC0000409, a Windows error report) instead of 0: closing the

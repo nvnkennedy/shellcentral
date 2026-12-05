@@ -249,17 +249,19 @@ def test_menu_actions_find_the_session_in_split_view(window):
         page.term = Vt100Terminal(send_fn=lambda data: None, parent=page)
         window.tabs.addTab(page, f"s{i}")
         panes.append(page)
-    home = window._home
-    window._close_tab(window.tabs.indexOf(home))      # Home can't be tiled
     window.toggle_split()
-    assert window._tiled and window.tabs.count() == 0
+    split = window._split_tab()
+    assert window.tabs.currentWidget() is split        # the split: a tab of its own
     assert window._current_session_widget() in panes  # used to be None
     assert window._current_term() is not None
     panes[1].term.setFocus()
     QApplication.processEvents()
+    # Changed (the split is a tab now): Ctrl+W closes the Split tab, whose
+    # sessions stay open in their own tabs, instead of the focused pane's session
     window._close_current_tab()
-    assert len(window._tiled_items) == 1
-    window._untile()
+    assert window._split_tab() is None
+    assert [window.tabs.widget(i) for i in range(window.tabs.count())] == panes
+    assert type(panes[0]).closed == 0
     for page in panes:
         page.term.cleanup()
 

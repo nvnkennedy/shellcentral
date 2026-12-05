@@ -521,10 +521,15 @@ class LoopbackSSH:
         except Exception:
             return
         self.transports.append(transport)
+        # the server's end of every channel: paramiko keeps only a weak reference,
+        # and a channel nobody holds is closed when it is collected (a client slow
+        # to ask for its shell, on a busy machine, found its channel closed)
+        held = []
         while transport.is_active():
             chan = transport.accept(0.5)
             if chan is None:
                 continue
+            held.append(chan)
             dest = self.server.tcpip_dest.pop(chan.get_id(), None)
             if dest is not None:
                 try:
