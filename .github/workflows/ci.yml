@@ -60,8 +60,9 @@ jobs:
 
   gui:
     # The Qt (PySide6) GUI, headless (Qt's offscreen platform; conftest selects it).
+    # The whole suite in one process: 15 min on 1.0.0, more since; 40 leaves room.
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
