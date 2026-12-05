@@ -3635,7 +3635,7 @@ class SSHHandler:
                  else start_timeout)
         # One deadline for the channel, the subsystem request and the version
         # handshake together: past it the connection is closed (what waits on
-        # it wakes up) — the guard GenLab ran as a thread of its own.
+        # it wakes up), with no guard thread of its own.
         lock, state = threading.Lock(), {"started": False, "expired": False}
 
         def expire():

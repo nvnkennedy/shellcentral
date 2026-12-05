@@ -920,7 +920,7 @@ class SerialSessionWidget(QWidget):
                              f"application]\x1b[0m\r\n".encode())
             r = QMessageBox.question(
                 self, "Serial port in use",
-                f"{dev} is held by another application (MobaXterm, PuTTY, another "
+                f"{dev} is held by another application (a terminal program, another "
                 f"SSH Central window, …).\n\nWindows does not let one app take a COM "
                 f"port away from another, so close it in that app first.\n\n"
                 f"Retry now?", QMessageBox.Retry | QMessageBox.Cancel,

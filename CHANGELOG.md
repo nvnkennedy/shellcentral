@@ -1026,7 +1026,7 @@ carries the same fixes as the pip/source install.
   terminal, for both SSH and serial.
 
 ### Changed
-- **Tighter, MobaXterm-style layout — more room for the terminal.** The ribbon is
+- **Tighter layout — more room for the terminal.** The ribbon is
   a single thin row (icon + label side by side, smaller icons) instead of the tall
   stacked one; the Home screen header and action cards are smaller; and each
   session's status line and Quick-command bar are slimmer. The terminal now gets
@@ -1100,7 +1100,7 @@ carries the same fixes as the pip/source install.
 ## 1.2.24 — 2026-06-25
 
 ### Added
-- **MobaXterm-style keyword highlighting in the terminal.** Plain words like
+- **Keyword highlighting in the terminal.** Plain words like
   *error / failed / fatal / denied* (red), *warning / deprecated* (amber) and
   *success / passed / connected / ready* (green) are now tinted in the SSH and
   serial terminals, making problems and results jump out at a glance. It layers
@@ -1151,7 +1151,7 @@ carries the same fixes as the pip/source install.
 
 ### Fixed
 - **The terminal is always dark** (black background) in both themes — a white
-  terminal in light mode looked bad; this matches MobaXterm and most terminals.
+  terminal in light mode looked bad; this matches most terminals.
 - **Log text is readable in light mode** — the level colours (green/amber/red…)
   now use darker hues on the light theme, and recolour live when you switch theme.
 - **Invisible ribbon icons fixed** — monochrome symbols (⚙ ⬆ ⏻ …) follow the theme
@@ -1173,7 +1173,7 @@ carries the same fixes as the pip/source install.
   the splitter from shrinking it.
 
 ### Added
-- **Per-tab welcome banner** on a successful connection (MobaXterm-style): the
+- **Per-tab welcome banner** on a successful connection: the
   session name, `user@host:port`, jump host, detected remote OS and the time — for
   both SSH and serial sessions.
 - **Better tab controls** — the tab right-click menu is richer and labelled (close
@@ -1183,7 +1183,7 @@ carries the same fixes as the pip/source install.
 ## 1.2.18 — 2026-06-25
 
 ### Added
-- **Home / welcome screen** (MobaXterm-style) shown on startup: the logo +
+- **Home / welcome screen** shown on startup: the logo +
   version, quick-action cards (New session, Camera, Set up SSH server, Settings,
   Check updates, Docs), and a double-click-to-connect list of your saved sessions.
   It stays in sync as you add/edit sessions, and you can reopen it any time from
@@ -1204,8 +1204,8 @@ carries the same fixes as the pip/source install.
   clear borders and a per-pane ✕ (4 sessions → 2×2).
 - **Tab bar** — shorter, and full session names show (the bar scrolls instead of
   truncating).
-- **Serial port in use** now shows a clear dialog with **Retry** (another app such
-  as MobaXterm holds the port; Windows won't let it be taken — close it there)
+- **Serial port in use** now shows a clear dialog with **Retry** (another app holds
+  the port; Windows won't let it be taken — close it there)
   instead of one cryptic "busy" line.
 - **Customizable Quick commands** — set comma-separated quick buttons per session
   (e.g. `mount -uw /mnt, reset, ls -l`) when saving/editing it; they appear above
@@ -1227,7 +1227,7 @@ carries the same fixes as the pip/source install.
 ### Changed
 - **Dropdowns look normal** — replaced the cramped little arrow with a proper
   chevron + separator on every combo box.
-- **Crisper terminal font** — defaults to Cascadia Mono (MobaXterm-like), with
+- **Crisper terminal font** — defaults to Cascadia Mono, with
   antialiasing + a Consolas/Courier fallback; existing installs are upgraded once.
 - **Saves go to your user folder, not System32** — the app now runs from your
   Documents/home, so snapshots / "save output" / recordings land somewhere
