@@ -47,6 +47,8 @@ DEFAULTS = {
     "duplicate_session_action": "new",
     # ls colours a listing on targets whose shell does not by itself (busybox)
     "ls_colors": True,
+    # Tab in an SSH terminal (see TAB_COMPLETION_MODES and tab_completion.py)
+    "tab_completion": "auto",
     # where the file browser's local pane opens (remembered from last time)
     "local_browser_dir": "",
     "open_docs_first_run": True,
@@ -61,6 +63,12 @@ DEFAULTS = {
     # SSH/serial session dialog.
     "machines": [],
 }
+
+# "tab_completion": SSH Central's list where the shell's own Tab is poor (BusyBox
+# ash, ksh, dash) and the shell's own on bash and zsh; always the list; always
+# the shell's own
+TAB_COMPLETION_MODES = (("auto", "Automatic"), ("list", "SSH Central's list"),
+                        ("shell", "The shell's own"))
 
 _KR_JUMP = ("sshcentral-sessions", "::jump-default")
 

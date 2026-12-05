@@ -329,6 +329,7 @@ class SshSessionWidget(QWidget):
         self._ls_input_seen = False        # typed or sent since this connection opened
         self._ls_last_output = 0.0
         self._ls_waiting_since = None      # looking for the first prompt since
+        self._tabs = None                  # Tab completion (see tab_completion.py)
         self.term.on_reconnect = self._manual_reconnect   # Ctrl-R when disconnected
         self._connect()
 
@@ -492,6 +493,7 @@ class SshSessionWidget(QWidget):
         # keyboard Ctrl-C should also drop the buffered flood, not just the button
         self.term.on_interrupt = lambda: self.reader.flush() if self.reader else None
         self._on_term_resize(self.term.cols, self.term.rows)
+        self._start_tab_completion(handler)
 
         # focus the working terminal FIRST so an SFTP hiccup can't steal it
         self.logs_tab.set_handler(handler)
@@ -695,6 +697,20 @@ class SshSessionWidget(QWidget):
         self.log.emit(f"[ERROR] {self.session['name']}: {msg}")
         self.failed.emit(f"{self.session.get('name')}: {msg}")
 
+    def _start_tab_completion(self, handler):
+        """SSH Central's Tab list for this shell (a new one on a reconnect);
+        never on a Windows target, whose shells keep their own Tab."""
+        self._stop_tab_completion()
+        if (getattr(handler, "known_os", "") or "") == "windows":
+            return
+        from .tab_completion import TabCompleter
+        self._tabs = TabCompleter(self.term, handler, self._send)
+
+    def _stop_tab_completion(self):
+        tabs, self._tabs = self._tabs, None
+        if tabs is not None:
+            tabs.close()
+
     def _send(self, data: bytes):
         """Queue input for the shell; never blocks. Ctrl-C is an interrupt: what
         is still queued (the rest of a paste) is dropped and it goes first."""
@@ -702,6 +718,8 @@ class SshSessionWidget(QWidget):
         if writer is None:
             return
         self._ls_input_seen = True           # the ls line is not typed now
+        if self._tabs is not None:
+            self._tabs.sent(data)
         if data == b"\x03":
             writer.interrupt(data)
         else:
@@ -792,6 +810,7 @@ class SshSessionWidget(QWidget):
             self.logs_tab.close_tab()
         except Exception:
             pass
+        self._stop_tab_completion()
         self._drop_reader()
         self._drop_writer()
         closer = getattr(self.sftp_page, "close_browser", None)

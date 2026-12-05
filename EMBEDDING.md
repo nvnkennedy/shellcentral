@@ -497,7 +497,7 @@ of the host's own.
 
 The settings of 1.0.1, by section: **Appearance** `theme` (host), `compact_ribbon`
 (host), `term_font`, `term_font_size`, `term_scrollback`, `highlight_keywords`;
-**Defaults** `default_baud`, `confirm_multiline_paste`; **Jump host** `jump_host`,
+**Defaults** `default_baud`, `confirm_multiline_paste`, `tab_completion`; **Jump host** `jump_host`,
 `jump_user`, `jump_domain`, `jump_password` (secret); **Saved machines** `machines`
 (name, host, user, domain); **Startup** `open_docs_first_run`,
 `make_shortcut_first_run` (both host, next start). What the window remembers by

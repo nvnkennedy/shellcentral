@@ -201,6 +201,17 @@ class SettingsDialog(QDialog):
                                    "(busybox, toybox)")
         self.ls_colors.setChecked(bool(self.cfg.get("ls_colors", True)))
         f.addRow("Listings", self.ls_colors)
+        self.tab_mode = QComboBox()
+        for value, label in settings_mod.TAB_COMPLETION_MODES:
+            self.tab_mode.addItem(label, value)
+        self.tab_mode.setCurrentIndex(
+            max(0, self.tab_mode.findData(self.cfg.get("tab_completion", "auto"))))
+        f.addRow("Tab completion (SSH)", self.tab_mode)
+        f.addRow("", _wrap("Automatic: SSH Central's list of folders, files and programs "
+                           "on shells whose own Tab is poor (BusyBox ash, ksh, dash), "
+                           "the shell's own on bash and zsh. For SSH sessions opened "
+                           "from now on; serial, local and Windows terminals keep "
+                           "the shell's own Tab."))
         return w
 
     def _page_jump(self):
@@ -310,6 +321,7 @@ class SettingsDialog(QDialog):
             "save_format": self.save_format.currentData(),
             "duplicate_session_action": self.duplicate.currentData(),
             "ls_colors": self.ls_colors.isChecked(),
+            "tab_completion": self.tab_mode.currentData() or "auto",
         }
         if not self._theme_locked:
             result["theme"] = self.theme.currentText()

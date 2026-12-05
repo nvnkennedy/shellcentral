@@ -240,6 +240,9 @@ class Vt100Terminal(QWidget):
         super().__init__(parent)
         self._send = send_fn
         self.on_interrupt = None        # optional hook called on Ctrl-C (flush)
+        # optional filter(data, feed) for the program's output (not our own
+        # notices): it calls feed(bytes) with what is shown (see tab_completion)
+        self.feed_filter = None
         self.on_reconnect = None        # optional hook for Ctrl-R when disconnected
         self.reconnect_armed = False    # when True, Ctrl-R reconnects (not shell search)
         self.cols, self.rows = cols, rows
@@ -534,7 +537,10 @@ class Vt100Terminal(QWidget):
                 except Exception:        # the reader is gone
                     data = b""
             if data:
-                self._feed(data)
+                if self.feed_filter is not None:
+                    self.feed_filter(data, self._feed)
+                else:
+                    self._feed(data)
                 return len(data) >= self._SLICE
             if not self._queued:
                 return False

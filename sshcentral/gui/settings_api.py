@@ -107,6 +107,15 @@ def _sections():
                     "(busybox, toybox), ls colours it as on a Linux PC: set quietly "
                     "when an SSH session starts, where ls can. Sessions opened from "
                     "now on."),
+             _field("tab_completion", "Tab completion in SSH terminals", "choice",
+                    "Automatic: SSH Central's list of folders, files and programs "
+                    "(a coloured mark for each type) on shells whose own Tab is "
+                    "poor (BusyBox ash, ksh, dash), the shell's own on bash and "
+                    "zsh. The list reads the folder with one ls over the open "
+                    "connection. SSH sessions opened from now on use it; serial, "
+                    "local and Windows terminals keep the shell's own Tab.",
+                    choices=[{"value": value, "label": label}
+                             for value, label in settings_mod.TAB_COMPLETION_MODES]),
          ]},
         {"key": "jump_host", "title": "Jump host",
          "help": "The RDP / Windows machine SSH Central hops through: entered once, "

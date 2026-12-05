@@ -54,6 +54,9 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   into its tooltip and comes back when there is room); only if the icons do not
   fit either do whole groups wrap, never one icon alone on a line.
 
+### Changed — GUI
+- **Tab in an SSH terminal opens a list of what the word can become** on shells whose own Tab is poor (BusyBox ash, ksh, dash): folders and files with a coloured mark of their type (📁 📜 🐍 📦 🪟 🖼 🎬 🎵 🗜 🧾 📕 📄, 🔗 links, 🚀 other programs), and on the first word the commands and the current folder's programs as `./name`; arrows choose, Enter or Tab inserts (quoted), typing narrows, Esc closes. One `ls -AF` over the open connection, kept a few seconds per folder; a target slower than 2 s gets the Tab itself. Bash and zsh keep their own; Settings › Defaults › Tab completion (`tab_completion`: auto, list, shell). Never on Windows targets, serial or local terminals.
+
 ### Fixed
 - **Quitting while a worker thread still ran ended the app with Qt's abort**
   (exit code 0xC0000409, a Windows error report) instead of 0: closing the
