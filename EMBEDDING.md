@@ -419,7 +419,7 @@ Each returns an [`EmbeddedSession`](#embeddedsession) and shows the new tab.
 
 | Method | |
 |---|---|
-| `connect_ssh(host, *, username=None, password=None, port=22, domain=None, key_file=None, name=None, jump_host=None, jump_username=None, jump_password=None, jump_port=22, jump_domain=None, legacy_algorithms=False, ignore_host_key=False, quick_commands=())` | An SSH tab (terminal, SFTP and Logs). Nothing is saved: not the session, not the password. With no password it logs in with `key_file`, the SSH agent or the default keys. The host key is checked as the library does: known hosts are verified and a changed key is refused; `ignore_host_key=True` accepts any key, for lab devices that are reimaged and get a new one. `quick_commands` become the one-click buttons above the terminal. |
+| `connect_ssh(host, *, username=None, password=None, port=22, domain=None, key_file=None, name=None, jump_host=None, jump_username=None, jump_password=None, jump_port=22, jump_domain=None, legacy_algorithms=False, ignore_host_key=False, quick_commands=())` | An SSH tab (Terminal, File transfer and Logs). Nothing is saved: not the session, not the password. With no password it logs in with `key_file`, the SSH agent or the default keys. The host key is checked as the library does: known hosts are verified and a changed key is refused; `ignore_host_key=True` accepts any key, for lab devices that are reimaged and get a new one. `quick_commands` become the one-click buttons above the terminal. |
 | `open_serial(device, *, baudrate=115200, name=None, quick_commands=())` | A serial port on this machine (`"COM5"`, `"/dev/ttyUSB0"`). Returns `None` when that port is already open in another tab and the user chose to leave it there. |
 | `open_serial_over_ssh(device, host, *, username=None, password=None, port=22, domain=None, key_file=None, baudrate=115200, name=None, ignore_host_key=False, quick_commands=())` | A serial port on another machine, over SSH (see "Serial over RDP" in the README). |
 | `open_saved(name)` | A session the user saved in SSH Central, with its stored passwords. `KeyError` if there is none by that name. |
@@ -459,7 +459,7 @@ Action names:
 |---|---|
 | `session` | New session dialog (SSH picked) |
 | `local` | Local terminal |
-| `sftp` | Switch the current session to its SFTP page |
+| `sftp` | Switch the current session to its File transfer page (called SFTP before 1.1.0: page names given as "SFTP" or "SFTP 2" still find it) |
 | `logs` | Switch the current session to its Logs page |
 | `split` | Split view: a Split tab with every open session's terminal side by side; with one open, it closes and its pages go back to their tabs |
 | `log_dock` | Show / hide the log |

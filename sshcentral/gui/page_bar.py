@@ -1,7 +1,7 @@
 """A session's pages, down the left edge of its tab.
 
 Each session tab shows its pages (an SSH session's Terminal, SFTP, Logs and any
-more SFTP pages; a serial or local terminal's Terminal) in this bar
+more File transfer pages; a serial or local terminal's Terminal) in this bar
 instead of a row of tabs across the top: the session's icon and name at the
 head, one button per page, and Split and More at the foot.
 
@@ -119,13 +119,40 @@ def set_row_compact(row, compact: bool) -> None:
     row.style().unpolish(row)
     row.style().polish(row)
 
-# a page's glyph and colour tone, by its name ("SFTP 2" is an SFTP page too)
-PAGE_LOOKS = {"Terminal": ("terminal", "teal"), "SFTP": ("folder", "blue"),
+# A session's file page (local | remote, push and pull). It was called
+# "SFTP" (the protocol): that name, and "SFTP 2" for another one, still find it.
+FILES_PAGE = "File transfer"
+_OLD_FILES_PAGE = "SFTP"
+
+
+def page_name(name: str) -> str:
+    """*name* as the pages are called now: "SFTP" is "File transfer", "SFTP 2"
+    is "File transfer 2"; any other name as it is."""
+    if name == _OLD_FILES_PAGE or (name or "").startswith(_OLD_FILES_PAGE + " "):
+        return FILES_PAGE + name[len(_OLD_FILES_PAGE):]
+    return name
+
+
+# a page's glyph and colour tone, by its name ("File transfer 2" is one too)
+PAGE_LOOKS = {"Terminal": ("terminal", "teal"), FILES_PAGE: ("folder", "blue"),
               "Logs": ("logs", "amber")}
+
+
+def _two_lines(label: str, metrics, width: int) -> str:
+    """*label* as a page button shows it under its icon: on one line, or, when
+    that is wider than *width*, its words on two lines as even as can be."""
+    words = label.split()
+    if len(words) < 2 or metrics.horizontalAdvance(label) <= width:
+        return label
+    cuts = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
+    top, bottom = min(cuts, key=lambda pair: max(metrics.horizontalAdvance(pair[0]),
+                                                metrics.horizontalAdvance(pair[1])))
+    return top + "\n" + bottom
 
 
 def page_look(name: str):
     """(glyph, tone) of the page called *name*."""
+    name = page_name(name)
     for key, look in PAGE_LOOKS.items():
         if name == key or name.startswith(key + " "):
             return look
@@ -380,4 +407,10 @@ class PageBar(QFrame):
         else:
             button.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
             button.setIconSize(QSize(20, 20))
-            button.setFixedSize(STANDARD_WIDTH - 12, 48)
+            # a name wider than the bar ("File transfer") on two lines, not cut
+            button.ensurePolished()
+            metrics = button.fontMetrics()
+            shown = _two_lines(label, metrics, STANDARD_WIDTH - 20)
+            button.setText(shown)
+            button.setFixedSize(STANDARD_WIDTH - 12,
+                                48 + (metrics.lineSpacing() if "\n" in shown else 0))

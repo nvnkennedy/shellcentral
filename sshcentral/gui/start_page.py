@@ -28,7 +28,7 @@ HINTS = (
      "New › New SSH session or New serial session adds one; Save a session (Ctrl+N) keeps "
      "it without connecting."),
     ("terminal", "purple",
-     "Each session opens as a tab with Terminal, SFTP and Logs pages (a serial tab: "
+     "Each session opens as a tab with Terminal, File transfer and Logs pages (a serial tab: "
      "Terminal) — the buttons above the page act on that tab."),
 )
 

@@ -370,8 +370,8 @@ class MainWindow(QMainWindow):
         self._act_ssh_server = a("server", "teal", "Set up SSH server on this PC…",
                                  self.setup_ssh_server, name="ssh_server",
                                  tip="OpenSSH, for remote use of this PC")
-        a("folder", "blue", "SFTP", lambda: self._show_inner("SFTP"), name="sftp",
-          tip="The open session's SFTP page")
+        a("folder", "blue", "File transfer", lambda: self._show_inner("File transfer"),
+          name="sftp", tip="The open session's File transfer page (its files, push and pull)")
         a("logs", "amber", "Logs", lambda: self._show_inner("Logs"), name="logs",
           tip="The open session's Logs page")
         a("split", "blue", "Split / unsplit", self.toggle_split, name="split",
@@ -865,9 +865,12 @@ class MainWindow(QMainWindow):
         check_now(self)
 
     def _show_inner(self, name):
-        """Switch the CURRENT session to its Terminal/SFTP/Logs page: in its tab,
-        or the Split tab's pane while the page is there."""
+        """Switch the CURRENT session to its Terminal/File transfer/Logs page: in
+        its tab, or the Split tab's pane while the page is there ("SFTP", the
+        page's old name, still finds it)."""
         from . import split_view
+        from .page_bar import page_name
+        name = page_name(name)
         w = self._current_session_widget()
         if w is not None and hasattr(w, "inner"):
             for i in range(w.inner.count()):
@@ -1157,7 +1160,7 @@ class MainWindow(QMainWindow):
             menu.addAction(glyphs.icon("save", "teal"), "Save terminal output…",
                            term._save_output)
         if hasattr(page, "add_files_tab"):
-            act = menu.addAction(glyphs.icon("folder-plus", "blue"), "New SFTP page",
+            act = menu.addAction(glyphs.icon("folder-plus", "blue"), "New file transfer page",
                                  lambda: page.add_files_tab())
             act.setEnabled(getattr(page, "handler", None) is not None)
         reconnect = getattr(page, "_manual_reconnect", None)
@@ -1789,10 +1792,12 @@ class MainWindow(QMainWindow):
         return found[0] if found else None
 
     def add_to_split(self, session, page="Terminal"):
-        """Put *session*'s page *page* ("Terminal", "SFTP", "Logs", …) into a
+        """Put *session*'s page *page* ("Terminal", "File transfer", "Logs", …) into a
         pane of the Split tab (opened if there is none, with a chooser beside
         it for the next one) and show it. Returns the Split tab, or None when
-        that page cannot go there now (an SFTP page still connecting)."""
+        that page cannot go there now (a File transfer page still connecting)."""
+        from .page_bar import page_name
+        page = page_name(page)
         from . import split_view
         if not split_view.ready(session, page):
             return None

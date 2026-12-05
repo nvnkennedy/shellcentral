@@ -112,19 +112,19 @@ def test_add_to_split_opens_a_split_tab_of_its_own(two):
     chooser = split._chooser
     assert chooser is not None and chooser.isVisible()
     offered = [b.text() for b in chooser.buttons]
-    assert offered == ["SFTP", "Logs", "Terminal", "SFTP", "Logs"]   # pi's, then router's
+    assert offered == ["File transfer", "Logs", "Terminal", "File transfer", "Logs"]   # pi's, then router's
     router_sftp = chooser.buttons[3]
     router_sftp.click()
-    assert split.entries() == [(pi, "Terminal"), (router, "SFTP")]
+    assert split.entries() == [(pi, "Terminal"), (router, "File transfer")]
     assert split._chooser is None
     root = split._root
     assert isinstance(root, QSplitter) and root.orientation() == Qt.Horizontal
     assert [root.widget(i) for i in range(root.count())] == [
-        split.pane(pi, "Terminal"), split.pane(router, "SFTP")]
+        split.pane(pi, "Terminal"), split.pane(router, "File transfer")]
     # the same widgets, moved: no second shell or connection
     assert split.pane(pi, "Terminal").page is pi.term_page
     assert split.pane(pi, "Terminal").isAncestorOf(pi.term)
-    assert split.pane(router, "SFTP").page is router.sftp_page
+    assert split.pane(router, "File transfer").page is router.sftp_page
     title = window.tabs.tabText(window.tabs.indexOf(split))
     assert title == "Split: pi, router"
 
@@ -153,9 +153,9 @@ def test_split_with_one_session_offers_its_other_pages(ssh_server, window):
     window.toggle_split()
     split = window._split_tab()
     assert split.entries() == [(pi, "Terminal")]
-    assert [b.text() for b in split._chooser.buttons] == ["SFTP", "Logs"]
+    assert [b.text() for b in split._chooser.buttons] == ["File transfer", "Logs"]
     split._chooser.buttons[0].click()                 # its own SFTP beside its Terminal
-    assert split.entries() == [(pi, "Terminal"), (pi, "SFTP")]
+    assert split.entries() == [(pi, "Terminal"), (pi, "File transfer")]
 
 
 def test_an_sftp_page_still_connecting_cannot_go_in_a_split(window):
@@ -165,12 +165,12 @@ def test_an_sftp_page_still_connecting_cannot_go_in_a_split(window):
     page = window.open_session_config(
         {"name": "down", "type": "ssh", "host": "127.0.0.1", "port": port, "user": "u",
          "ignore_hostkey": True}, "good", "")
-    assert not sv.ready(page, "SFTP") and sv.ready(page, "Terminal")
-    assert window.add_to_split(page, "SFTP") is None and window._split_tab() is None
+    assert not sv.ready(page, "File transfer") and sv.ready(page, "Terminal")
+    assert window.add_to_split(page, "File transfer") is None and window._split_tab() is None
     menu = QMenu()
     sub = window._add_to_split_menu(menu, page)
     acts = {a.text(): a for a in sub.actions()}
-    assert not acts["SFTP  (connecting…)"].isEnabled() and acts["Terminal"].isEnabled()
+    assert not acts["File transfer  (connecting…)"].isEnabled() and acts["Terminal"].isEnabled()
     menu.deleteLater()
 
 
@@ -205,18 +205,18 @@ def test_a_tabs_context_menu_has_add_to_split(two, monkeypatch):
     shown = _record_menus(monkeypatch)
     window._tab_menu(None, window.tabs.indexOf(router))
     acts = _texts(_submenu(shown[-1], "Add to split"))
-    assert list(acts) == ["Terminal", "SFTP", "Logs"]
-    acts["SFTP"].trigger()
+    assert list(acts) == ["Terminal", "File transfer", "Logs"]
+    acts["File transfer"].trigger()
     split = window._split_tab()
-    assert split.entries() == [(router, "SFTP")]
+    assert split.entries() == [(router, "File transfer")]
     # once there, it says so and cannot be added twice
     window._tab_menu(None, window.tabs.indexOf(router))
     acts = _texts(_submenu(shown[-1], "Add to split"))
-    assert not acts["SFTP  (in the split)"].isEnabled()
+    assert not acts["File transfer  (in the split)"].isEnabled()
     # the page bar's More has it too
     window._page_more_menu(pi, None)
     _texts(_submenu(shown[-1], "Add to split"))["Terminal"].trigger()
-    assert split.entries() == [(router, "SFTP"), (pi, "Terminal")]
+    assert split.entries() == [(router, "File transfer"), (pi, "Terminal")]
     # the Split tab's own menu offers no Add to split
     window._tab_menu(None, window.tabs.indexOf(split))
     assert _submenu(shown[-1], "Add to split") is None
@@ -231,7 +231,7 @@ def test_the_add_button_in_a_pane_header_adds_a_page(two):
     assert split.add_button.parentWidget() is _header(right)   # the top right pane's
     assert not split.add_button.isHidden()
     texts = _menu_texts(split.add_button)
-    assert texts == ["pi", "SFTP", "Logs", "router", "SFTP", "Logs"]
+    assert texts == ["pi", "File transfer", "Logs", "router", "File transfer", "Logs"]
     menu = split.add_button.menu()
     router_logs = [a for a in menu.actions() if a.text() == "Logs"][1]
     router_logs.trigger()
@@ -247,11 +247,11 @@ def test_the_add_button_in_a_pane_header_adds_a_page(two):
 def test_each_pane_has_one_slim_header_with_its_pages_buttons_as_icons(two, monkeypatch):
     window, pi, router = two
     window.add_to_split(pi, "Terminal")
-    split = window.add_to_split(router, "SFTP")
+    split = window.add_to_split(router, "File transfer")
     QApplication.processEvents()
     term = split.pane(pi, "Terminal")
-    files = split.pane(router, "SFTP")
-    assert term.title.text() == "pi · Terminal" and files.title.text() == "router · SFTP"
+    files = split.pane(router, "File transfer")
+    assert term.title.text() == "pi · Terminal" and files.title.text() == "router · File transfer"
     # the page's own row of buttons is not over the page: its buttons are icons
     # in the header
     assert pi.toolbar.isHidden()
@@ -314,13 +314,13 @@ def test_a_lent_page_leaves_a_placeholder_that_goes_to_the_split_tab(two):
 def test_activating_a_session_shows_its_pane(two):
     window, pi, router = two
     window.add_to_split(pi, "Terminal")
-    split = window.add_to_split(router, "SFTP")
+    split = window.add_to_split(router, "File transfer")
     window.tabs.setCurrentWidget(router)
     window.activate_session_widget(pi)                   # its Terminal is in the split
     assert window.tabs.currentWidget() is split
     window._on_open_row(router)                          # the Sessions panel's row
     assert window.tabs.currentWidget() is router         # its Terminal is at home
-    window._show_inner("SFTP")                           # View › SFTP: in the split
+    window._show_inner("File transfer")                           # View › File transfer: in the split
     assert window.tabs.currentWidget() is split
 
 
@@ -332,7 +332,7 @@ def test_closing_the_split_tab_gives_every_page_back(two):
     pages = {"pi": pi.term_page, "logs": pi.logs_tab, "sftp": router.sftp_page}
     split = window.add_to_split(pi, "Terminal")
     window.add_to_split(pi, "Logs")
-    window.add_to_split(router, "SFTP")
+    window.add_to_split(router, "File transfer")
     window._close_tab(window.tabs.indexOf(split))
     QApplication.processEvents()
     assert window._split_tab() is None and _tab_pages(window) == [pi, router]
@@ -348,7 +348,7 @@ def test_closing_a_session_closes_its_pane_and_the_split_rearranges(two):
     window, pi, router = two
     window.add_to_split(pi, "Terminal")
     window.add_to_split(pi, "Logs")
-    split = window.add_to_split(router, "SFTP")
+    split = window.add_to_split(router, "File transfer")
     window._close_tab(window.tabs.indexOf(router))
     assert router._closed
     assert window._split_tab() is split                  # two panes left: still a split
@@ -367,11 +367,11 @@ def test_closing_an_sftp_page_that_is_in_the_split(two):
     assert wait_until(lambda: router.inner.indexOf(extra) >= 0)
     window.add_to_split(pi, "Terminal")
     window.add_to_split(pi, "Logs")
-    split = window.add_to_split(router, "SFTP 2")
-    assert split.pane(router, "SFTP 2").page is extra
+    split = window.add_to_split(router, "File transfer 2")
+    assert split.pane(router, "File transfer 2").page is extra
     assert router.close_files_tab(extra, ask=False)
-    assert not split.holds(router, "SFTP 2") and len(split.entries()) == 2
-    assert "SFTP 2" not in _page_texts(router)
+    assert not split.holds(router, "File transfer 2") and len(split.entries()) == 2
+    assert "File transfer 2" not in _page_texts(router)
     assert not router.findChildren(sv.LentPage)
 
 
@@ -535,3 +535,15 @@ def test_ctrl_c_keeps_its_red_in_the_header(two):
     ctrl_c = _icons(split.pane(pi, "Terminal"))["Ctrl-C"]
     assert "background" in ctrl_c.styleSheet()
     assert isinstance(ctrl_c, QToolButton)
+
+
+def test_the_file_page_is_called_file_transfer_and_sftp_still_finds_it(two):
+    """The page was called SFTP (the protocol); host programs may still say so."""
+    window, pi, router = two
+    assert "File transfer" in sv.page_names(router) and "SFTP" not in sv.page_names(router)
+    assert window.named_actions["sftp"].text() == "File transfer"
+    split = window.add_to_split(router, "SFTP")          # the old name
+    assert split is not None and split.holds(router, "File transfer")
+    assert split.pane(router, "SFTP") is split.pane(router, "File transfer")
+    window._show_inner("SFTP")
+    window._close_split_tab(split)

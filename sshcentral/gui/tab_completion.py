@@ -819,8 +819,12 @@ class TabCompleter(QObject):
     START_WAIT_S = 15.0       # no quiet prompt by then: no setup
     _done = Signal(object, object)
 
-    def __init__(self, term, handler, send):
+    def __init__(self, term, handler, send, may_set_up=None):
         super().__init__(term)
+        # whether the setup line may go out now (another line typed at the
+        # session's start, the ls colours', goes first): None for always
+        self._may_set_up = may_set_up
+        self._waiting_since = None    # when the setup could first have gone out
         self.term = term
         self.handler = handler
         self._send = send
@@ -900,7 +904,11 @@ class TabCompleter(QObject):
                 self._state = "off"
                 self._timer.stop()
         elif self._state == "wait":
-            if self._typed or now - self._started > self.START_WAIT_S:
+            if self._may_set_up is not None and not self._may_set_up():
+                return                   # the other line first; its time does not count
+            if self._waiting_since is None:
+                self._waiting_since = now
+            if self._typed or now - self._waiting_since > self.START_WAIT_S:
                 self._state = "off"
                 self._timer.stop()
             elif (tracker.last_output and now - tracker.last_output >= self.QUIET_S

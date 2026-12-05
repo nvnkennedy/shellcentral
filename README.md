@@ -384,7 +384,7 @@ That covers:
 
 A symlink stays a symlink, and the file it points at is the one replaced.
 
-**In the GUI.** Every SSH session has a **SFTP** tab: a two-pane browser. Double-
+**In the GUI.** Every SSH session has a **File transfer** page: a two-pane browser. Double-
 click folders to navigate, use the buttons to upload, download, make a
 directory, rename, or delete. Transfers run on their own channel, so a big copy
 never freezes the terminal.
@@ -667,7 +667,7 @@ sshcentral-gui
   pin keeps it beside the page. Right-click for open / edit / duplicate / delete.
   Sessions log in with a password, a key file, or your SSH agent.
 - **Tabbed sessions**: each tab has its pages down its left edge — **Terminal**,
-  **SFTP** and **Logs** for SSH, **Terminal** for a serial or local terminal —
+  **File transfer** and **Logs** for SSH, **Terminal** for a serial or local terminal —
   with **Split** and **More** at the foot; the page's own buttons sit in one row
   above it. A new terminal starts with a three-line intro: SSH Central's name, then
   the session (its kind, name, address, OS or USB adapter, jump host). Nothing
@@ -708,7 +708,7 @@ sshcentral-gui
   real console: Tab completion, the shell's own line editing and history, and
   Ctrl+C.
 - **Split view**: pages of several sessions side by side in a Split tab of their
-  own — two hosts' terminals, or one's Terminal beside another's SFTP. Right-click
+  own — two hosts' terminals, or one's Terminal beside another's File transfer. Right-click
   a tab › Add to split (or Split for every session's terminal); closing the Split
   tab gives each page back to its tab.
 - **Toasts** in the corner for news that needs no click: connected, connection

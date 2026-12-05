@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QBoxLayout, QCombo
                                QWidget)
 
 from . import glyphs
-from .page_bar import page_look
+from .page_bar import page_name, page_look
 
 TITLE = "Split"
 # a page's own row of buttons, over it: hidden while the page is in a pane,
@@ -52,8 +52,8 @@ def _single_page(session):
 
 
 def page_names(session) -> list:
-    """The names of *session*'s pages, in their order ("Terminal", "SFTP",
-    "SFTP 2", "Logs"; a serial or local terminal: "Terminal")."""
+    """The names of *session*'s pages, in their order ("Terminal", "File
+    transfer", "File transfer 2", "Logs"; a serial or local terminal: "Terminal")."""
     inner = getattr(session, "inner", None)
     if isinstance(inner, QTabWidget):
         return [inner.tabText(i) for i in range(inner.count())]
@@ -62,6 +62,7 @@ def page_names(session) -> list:
 
 def page_of(session, name):
     """*session*'s page called *name* (also while it is in a split), or None."""
+    name = page_name(name)
     loan = _loans(session).get(name)
     if loan is not None:
         return loan.page
@@ -77,7 +78,8 @@ def page_of(session, name):
 def ready(session, name) -> bool:
     """Whether page *name* of *session* can go into a split now: it is there,
     the session is open, and the page is not waiting for the connection (an
-    SFTP page says "Connecting…" until its session has connected)."""
+    File transfer page says "Connecting…" until its session has connected)."""
+    name = page_name(name)
     try:
         if getattr(session, "_closed", False):
             return False
@@ -646,7 +648,7 @@ class _Chooser(QFrame):
         column.setContentsMargins(16, 14, 16, 14)
         column.setSpacing(6)
         hint = QLabel("Choose the page to show beside it: any open session's Terminal, "
-                      "SFTP or Logs. (Right-click a session's tab › Add to split does "
+                      "File transfer or Logs. (Right-click a session's tab › Add to split does "
                       "the same.)" if offer else
                       "Nothing else is open to put beside it. Open another session (New "
                       "or the Sessions panel): its pages show here.")
@@ -741,9 +743,11 @@ class SplitTab(QWidget):
         return found
 
     def pane(self, session, name):
+        name = page_name(name)
         return self._panes.get((session, name))
 
     def holds(self, session, name) -> bool:
+        name = page_name(name)
         return (session, name) in self._panes
 
     def available(self):
@@ -782,6 +786,7 @@ class SplitTab(QWidget):
     # ---- showing pages ----
     def add(self, session, name) -> bool:
         """Show *session*'s page *name* in a pane of its own (the last)."""
+        name = page_name(name)
         if self._closing:
             return False
         if self.holds(session, name):
@@ -813,6 +818,7 @@ class SplitTab(QWidget):
     def release_page(self, session, name) -> None:
         """*session*'s page *name* goes back to its tab (its pane's ✕, another
         split takes it, the page closes): the split rearranges, or closes."""
+        name = page_name(name)
         if (session, name) in self._panes:
             self._drop((session, name))
             self._after_drop()
@@ -941,6 +947,7 @@ class SplitTab(QWidget):
     def reveal(self, session=None, name=None) -> None:
         """Bring this tab to the front, the pane of *session*'s *name* given
         the keyboard (its terminal, if it has one)."""
+        name = page_name(name) if name else name
         tabs = self.window_.tabs
         if tabs.indexOf(self) >= 0:
             tabs.setCurrentWidget(self)

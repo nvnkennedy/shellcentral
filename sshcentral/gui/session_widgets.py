@@ -20,7 +20,7 @@ from ..core import SSHHandler
 from ..serial_handler import SerialHandler
 from ..results import OperationResult
 from . import glyphs, intro, qtutil, split_view
-from .page_bar import (PageBar, PageTabs, page_row, quick_button, row_button, row_label,
+from .page_bar import (FILES_PAGE, PageBar, PageTabs, page_row, quick_button, row_button, row_label,
                        row_separator, set_row_compact)
 from .terminal import ReaderThread, Writer
 from .vt100 import Vt100Terminal
@@ -250,7 +250,7 @@ class SshSessionWidget(QWidget):
         self._ct = None
         self._closed = False
 
-        # the pages (Terminal | SFTP | Logs, and more SFTP pages) down the page
+        # the pages (Terminal | File transfer | Logs, and more File transfer pages) down the page
         # bar on the left; the pages' own tab bar is hidden
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(0)
@@ -310,7 +310,7 @@ class SshSessionWidget(QWidget):
         self._files_opened = 1
         self.sftp_page = QWidget()
         QVBoxLayout(self.sftp_page).addWidget(QLabel("Connecting…"))
-        self.inner.addTab(self.sftp_page, "SFTP")
+        self.inner.addTab(self.sftp_page, FILES_PAGE)
 
         # --- Logs tab ---
         self.logs_tab = LogsTab()
@@ -487,13 +487,15 @@ class SshSessionWidget(QWidget):
         if getattr(self.sender(), "ls_colours", False) or getattr(self._ct, "ls_colours",
                                                                   False):
             self._start_ls_line()
+        # (before connected: what a host sends from that signal counts as typed,
+        # and no setup line goes in after it)
+        self._start_tab_completion(handler)
         # only now: a host that sends its first line from this signal (as
         # EMBEDDING.md shows) had it dropped while there was no writer yet
         self.connected.emit(True, f"{'Reconnected' if was_reconnect else 'Connected'} to {host}")
         # keyboard Ctrl-C should also drop the buffered flood, not just the button
         self.term.on_interrupt = lambda: self.reader.flush() if self.reader else None
         self._on_term_resize(self.term.cols, self.term.rows)
-        self._start_tab_completion(handler)
 
         # focus the working terminal FIRST so an SFTP hiccup can't steal it
         self.logs_tab.set_handler(handler)
@@ -520,7 +522,7 @@ class SshSessionWidget(QWidget):
             self.inner.removeTab(idx)
             self._discard_sftp_page()
             self.sftp_page = browser
-            self.inner.insertTab(idx, browser, "SFTP")
+            self.inner.insertTab(idx, browser, FILES_PAGE)
         except Exception as exc:
             self.log.emit(f"[ERROR] SFTP browser unavailable: {exc}")
 
@@ -543,7 +545,7 @@ class SshSessionWidget(QWidget):
         self._files_opened += 1
         at = self.inner.indexOf(self.logs_tab)
         index = self.inner.insertTab(at if at >= 0 else self.inner.count(), browser,
-                                     f"SFTP {self._files_opened}")
+                                     f"{FILES_PAGE} {self._files_opened}")
         close = QToolButton()
         close.setObjectName("innerTabClose")
         close.setIcon(glyphs.close_icon())
@@ -704,7 +706,10 @@ class SshSessionWidget(QWidget):
         if (getattr(handler, "known_os", "") or "") == "windows":
             return
         from .tab_completion import TabCompleter
-        self._tabs = TabCompleter(self.term, handler, self._send)
+        # its setup line after the ls line (sent and done, or not sent)
+        self._tabs = TabCompleter(
+            self.term, handler, self._send,
+            may_set_up=lambda: self._ls_waiting_since is None and self._ls_hold is None)
 
     def _stop_tab_completion(self):
         tabs, self._tabs = self._tabs, None
@@ -750,7 +755,7 @@ class SshSessionWidget(QWidget):
         page = split_view.real_page(self, self.inner.widget(index))
         from PySide6.QtWidgets import QMenu
         menu = QMenu(self)
-        menu.addAction(glyphs.icon("plus", "blue"), "New SFTP page",
+        menu.addAction(glyphs.icon("plus", "blue"), "New file transfer page",
                        lambda: self.add_files_tab()).setEnabled(self.handler is not None)
         if page in self._more_files:
             menu.addAction(glyphs.close_icon(), "Close this file browser",
