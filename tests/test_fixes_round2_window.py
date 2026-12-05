@@ -33,7 +33,7 @@ def pause(ms):
 @pytest.fixture(autouse=True)
 def _restore_settings():
     """Every test leaves the settings (and a host-chosen theme) as it found them."""
-    from turbossh.gui import settings, theme
+    from sshcentral.gui import settings, theme
     before = settings.load()
     password = settings.jump_password()
     yield
@@ -45,8 +45,8 @@ def _restore_settings():
 @pytest.fixture()
 def settings_file():
     """settings.json and the module's state, as they were (tests here play the
-    other TurboSSH process by writing the file behind this one's back)."""
-    from turbossh.gui import settings
+    other SSH Central process by writing the file behind this one's back)."""
+    from sshcentral.gui import settings
     path = settings._FILE
     settings.save({"theme": settings.get("theme")})  # the file exists from here on
     before = open(path, "rb").read()
@@ -66,8 +66,8 @@ def _on_disk(settings):
 
 
 def _another_process_saves(settings, **values):
-    """What a second TurboSSH (the desktop app, a hosted one) does to the file."""
-    from turbossh._jsonstore import atomic_write_json
+    """What a second SSH Central (the desktop app, a hosted one) does to the file."""
+    from sshcentral._jsonstore import atomic_write_json
     data = _on_disk(settings)
     data.update(values)
     atomic_write_json(settings._FILE, data)
@@ -77,7 +77,7 @@ def _another_process_saves(settings, **values):
 def window(qapp):
     """The desktop app's window."""
     pytest.importorskip("pyte")
-    from turbossh.gui.main_window import MainWindow
+    from sshcentral.gui.main_window import MainWindow
 
     class Window(MainWindow):
         def closeEvent(self, event):
@@ -94,7 +94,7 @@ def window(qapp):
 
 
 class _Out(io.RawIOBase):
-    """The host's end of stdout: every JSON line TurboSSH wrote."""
+    """The host's end of stdout: every JSON line SSH Central wrote."""
 
     def __init__(self):
         self.lines = []
@@ -117,13 +117,12 @@ class _Out(io.RawIOBase):
 
 
 @pytest.fixture()
-def bridge(qapp, monkeypatch):
+def bridge(qapp):
     pytest.importorskip("pyte")
-    from turbossh.gui import ffmpeg_tools, qtutil
-    from turbossh.gui.control import ControlBridge
-    from turbossh.gui.embed import TurboSSHWidget
-    monkeypatch.setattr(ffmpeg_tools, "cached_ffmpeg", lambda: None)
-    widget = TurboSSHWidget()
+    from sshcentral.gui import qtutil
+    from sshcentral.gui.control import ControlBridge
+    from sshcentral.gui.embed import SSHCentralWidget
+    widget = SSHCentralWidget()
     out = _Out()
     b = ControlBridge(widget, out)
     counter = iter(range(1, 10_000))
@@ -145,7 +144,7 @@ def bridge(qapp, monkeypatch):
 def ending(monkeypatch):
     """The end of the process, recorded instead of done: (waits, quits)."""
     from PySide6.QtWidgets import QApplication
-    from turbossh.gui import qtutil
+    from sshcentral.gui import qtutil
     waits, quits = [], []
     monkeypatch.setattr(qtutil, "wait_for_teardowns", lambda t=6.0: waits.append(t) or True)
     monkeypatch.setattr(QApplication, "quit", lambda *_a: quits.append(True))
@@ -155,10 +154,10 @@ def ending(monkeypatch):
 
 # ------------------------------------------------------------------ 1: settings of two processes
 def test_set_theme_saves_it_when_another_process_saved_another(settings_file, window):
-    """A hosted TurboSSH showing dark, after the desktop app saved light: its
+    """A hosted SSH Central showing dark, after the desktop app saved light: its
     set_theme("dark") wrote nothing (dark was no change for it) and then took the
     file's light, so the window turned light."""
-    from turbossh.gui import theme
+    from sshcentral.gui import theme
     s = settings_file
     window.set_theme("dark")
     _another_process_saves(s, theme="light")
@@ -167,45 +166,27 @@ def test_set_theme_saves_it_when_another_process_saved_another(settings_file, wi
     assert theme.current_name() == "dark" and s.get("theme") == "dark"
 
 
-def test_a_save_keeps_this_windows_theme_and_camera(settings_file):
-    """Any save took on the other process's theme and Camera choice: changing only
-    the font flipped the window to the other theme, and an unrelated save (the
-    file browser's folder on closing a tab) turned this window's Camera off."""
+def test_a_save_keeps_this_windows_theme(settings_file):
+    """Any save took on the other process's theme: changing only the font
+    flipped the window to the other theme, and so did an unrelated save (the
+    file browser's folder on closing a tab)."""
     s = settings_file
-    s.save({"theme": "dark", "camera_enabled": True})
-    _another_process_saves(s, theme="light", camera_enabled=False,
-                           jump_host="their-jump")
+    s.save({"theme": "dark"})
+    _another_process_saves(s, theme="light", jump_host="their-jump")
     s.save({"term_font_size": 13})                   # the font, in Settings
-    assert s.get("theme") == "dark" and s.get("camera_enabled") is True
+    assert s.get("theme") == "dark"
     s.save({"local_browser_dir": os.path.dirname(s._FILE)})   # a tab closing
-    assert s.get("theme") == "dark" and s.get("camera_enabled") is True
+    assert s.get("theme") == "dark"
     saved = _on_disk(s)                              # theirs stay on disk
-    assert saved["theme"] == "light" and saved["camera_enabled"] is False
+    assert saved["theme"] == "light"
     assert saved["term_font_size"] == 13
     assert s.get("jump_host") == "their-jump"        # shared data is still taken in
-
-
-def test_settings_ok_does_not_close_camera_tabs_another_process_turned_off(
-        settings_file, window, monkeypatch):
-    from PySide6.QtWidgets import QDialog
-    from turbossh.gui.settings_dialog import SettingsDialog
-    s = settings_file
-    window.set_camera_enabled(True)
-    closed = []
-    monkeypatch.setattr(window, "_camera_panels", lambda: ["camera tab"])
-    monkeypatch.setattr(window, "_close_session_widget", closed.append)
-    _another_process_saves(s, camera_enabled=False)
-    s.save({"local_browser_dir": os.path.dirname(s._FILE)})   # an unrelated save
-    assert window.camera_enabled()
-    monkeypatch.setattr(SettingsDialog, "exec", lambda self: QDialog.Accepted)
-    window.show_settings()                           # OK, nothing changed
-    assert closed == [] and window.camera_enabled()
 
 
 def test_the_settings_dialog_shows_what_another_process_saved(settings_file, window):
     """It showed this process's old copy: adding a machine and pressing OK wrote
     that old list over the machine the other process had saved."""
-    from turbossh.gui.settings_dialog import SettingsDialog
+    from sshcentral.gui.settings_dialog import SettingsDialog
     s = settings_file
     rig = {"name": "rig", "host": "10.0.0.9", "user": "", "domain": ""}
     _another_process_saves(s, machines=[rig], jump_host="their-jump")
@@ -226,8 +207,8 @@ def test_the_settings_dialog_shows_what_another_process_saved(settings_file, win
                                          (-3, []), (None, [6.0])])
 def test_shutdown_takes_any_wait_as_0_to_60(bridge, ending, wait, waited):
     """A wait over 60 s was refused, so embed_client's close() waited its timeout
-    and killed the process: exit 1, no session_closed, remote ports and cameras
-    left taken. 2.0 took any wait."""
+    and killed the process: exit 1, no session_closed, remote ports left taken.
+    2.0 took any wait."""
     waits, quits = ending
     rid = bridge.request("shutdown", wait=wait)
     assert bridge.out.reply(rid)["ok"]
@@ -235,8 +216,8 @@ def test_shutdown_takes_any_wait_as_0_to_60(bridge, ending, wait, waited):
     assert waits == waited
 
 
-class _FakeTurboSSH:
-    """Just enough of a TurboSSH process for TurboSSHProcess.close(): it answers
+class _FakeSSHCentral:
+    """Just enough of an SSH Central process for SSHCentralProcess.close(): it answers
     shutdown as told, and ends when told to shut down or when its stdin closes."""
 
     def __init__(self, refuse=False):
@@ -293,9 +274,9 @@ class _FakeTurboSSH:
 
 
 def test_close_takes_a_long_wait_as_the_longest():
-    from turbossh.embed_client import TurboSSHProcess
-    fake = _FakeTurboSSH()
-    gui = TurboSSHProcess(fake)
+    from sshcentral.embed_client import SSHCentralProcess
+    fake = _FakeSSHCentral()
+    gui = SSHCentralProcess(fake)
     assert gui.close(wait=100, timeout=5) == 0
     assert [r["args"] for r in fake.requests if r["cmd"] == "shutdown"] == [{"wait": 60.0}]
     assert not fake.killed
@@ -303,9 +284,9 @@ def test_close_takes_a_long_wait_as_the_longest():
 
 def test_close_ends_it_cleanly_even_when_shutdown_is_refused():
     """The refusal was swallowed and the process killed after the timeout."""
-    from turbossh.embed_client import TurboSSHProcess
-    fake = _FakeTurboSSH(refuse=True)
-    gui = TurboSSHProcess(fake)
+    from sshcentral.embed_client import SSHCentralProcess
+    fake = _FakeSSHCentral(refuse=True)
+    gui = SSHCentralProcess(fake)
     assert gui.close(wait=0, timeout=1) == 0
     assert fake.hung_up and not fake.killed
 
@@ -315,8 +296,8 @@ def test_close_ends_it_cleanly_even_when_shutdown_is_refused():
 def jump(window):
     """Settings' jump host rdp-box / me with password "shared", and saved
     sessions made with ``save(name, password=None, **session)``; all removed."""
-    from turbossh.gui import settings
-    from turbossh.gui.sessions import SessionStore
+    from sshcentral.gui import settings
+    from sshcentral.gui.sessions import SessionStore
     settings.save({"jump_host": "rdp-box", "jump_user": "me"})
     settings.set_jump_password("shared")
     store, made = SessionStore(), []
@@ -337,7 +318,7 @@ def test_a_session_through_another_jump_host_is_not_sent_the_shared_password(win
     """A 2.0.0 session with no jump password of its own (a key / agent login to
     a bastion) was sent the shared one: with a password and no key file, the
     agent and the default keys are not tried, and the login failed."""
-    from turbossh.gui.sessions import jump_password_for
+    from sshcentral.gui.sessions import jump_password_for
     bastion = jump("j-bastion", jhost="bastion", juser="me")
     assert jump_password_for("j-bastion", bastion) == ""
     opened = []
@@ -354,9 +335,9 @@ def test_another_jump_hosts_password_is_its_own_even_when_equal(window, jump):
     """A session through its own jump host whose password happened to equal the
     shared one lost it (counted as a copy), then was sent the next shared
     password: to its own host, locking that account."""
-    from turbossh.gui.session_dialog import SessionDialog
-    from turbossh.gui.sessions import SessionStore, jump_password_for, jump_secret_to_store
-    from turbossh.gui.settings_dialog import SettingsDialog
+    from sshcentral.gui.session_dialog import SessionDialog
+    from sshcentral.gui.sessions import SessionStore, jump_password_for, jump_secret_to_store
+    from sshcentral.gui.settings_dialog import SettingsDialog
     other = jump("j-other", "shared", jhost="bastion", juser="me")
     assert jump_secret_to_store(other, "shared") == "shared"
     dlg = SessionDialog(window, existing=other)
@@ -381,9 +362,9 @@ def test_moving_the_shared_jump_host_keeps_sessions_on_their_own_password(window
     """Sessions made in 2.1 take the jump host and user from Settings but not the
     password: when Settings moved to another jump host, they sent the new host's
     password to the old one."""
-    from turbossh.gui import settings
-    from turbossh.gui.sessions import SessionStore, jump_password_for, jump_secret_to_store
-    from turbossh.gui.settings_dialog import SettingsDialog
+    from sshcentral.gui import settings
+    from sshcentral.gui.sessions import SessionStore, jump_password_for, jump_secret_to_store
+    from sshcentral.gui.settings_dialog import SettingsDialog
     session = {"name": "j-made", "type": "ssh", "host": "t", "use_jump": True,
                "jhost": "rdp-box", "juser": "me"}
     assert jump_secret_to_store(session, "shared") == ""     # follows Settings
@@ -407,8 +388,8 @@ def test_moving_the_shared_jump_host_keeps_sessions_on_their_own_password(window
 
 
 def test_a_changed_shared_password_drops_only_copies_for_that_jump_host(window, jump):
-    from turbossh.gui.sessions import jump_password_for
-    from turbossh.gui.settings_dialog import SettingsDialog
+    from sshcentral.gui.sessions import jump_password_for
+    from sshcentral.gui.settings_dialog import SettingsDialog
     copy = jump("j-copy", "shared", jhost="rdp-box", juser="me")      # a 2.0.0 copy
     differs = jump("j-differs", "kept", jhost="rdp-box", juser="me")  # 2.0.0, its own
     elsewhere = jump("j-elsewhere", "shared", jhost="rdp-box", juser="other-user")
@@ -466,7 +447,7 @@ def test_null_in_set_chrome_leaves_that_part(bridge):
     rid = bridge.request("set_chrome", ribbon=None, sidebar=False)
     assert bridge.out.reply(rid)["ok"]
     win = bridge.widget.main_window
-    assert wait_until(lambda: win._sidebar_dock.isHidden())
+    assert wait_until(lambda: win._tab_row.sessions_button.isHidden())
     assert not win._ribbon.isHidden()                # left as it was: shown
 
 
@@ -477,9 +458,9 @@ def test_a_sessions_file_locked_at_start_up_is_read_once_it_can_be(qapp, monkeyp
     was never made."""
     pytest.importorskip("pyte")
     from PySide6.QtWidgets import QMessageBox
-    from turbossh._jsonstore import ReadProblem
-    from turbossh.gui import sessions, settings
-    from turbossh.gui.main_window import MainWindow
+    from sshcentral._jsonstore import ReadProblem
+    from sshcentral.gui import sessions, settings
+    from sshcentral.gui.main_window import MainWindow
     monkeypatch.setattr(settings, "load_problem", None)      # this file only
     monkeypatch.setattr(settings, "save_problem", None)
     store = sessions.SessionStore()
@@ -501,11 +482,11 @@ def test_a_sessions_file_locked_at_start_up_is_read_once_it_can_be(qapp, monkeyp
         win.show()
         assert wait_until(lambda: warned)
         assert "restore the copy" not in warned[0] and "again" in warned[0]
-        assert win.session_list.count() == 0
+        assert not win._sessions_panel.saved_items()
         pause(100)                                   # still locked: retried, still empty
-        assert win.session_list.count() == 0
+        assert not win._sessions_panel.saved_items()
         locked[0] = False                            # the antivirus lets go
-        assert wait_until(lambda: win.session_list.count() >= 1)
+        assert wait_until(lambda: len(win._sessions_panel.saved_items()) >= 1)
         assert "locked-at-start" in win.store.names()
         assert not win._store_retry.isActive()
     finally:

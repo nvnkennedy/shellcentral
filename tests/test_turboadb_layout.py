@@ -1,7 +1,7 @@
-"""The sessions list and the Files tab as TurboADB has them: a ‹ that hides the
-list and a › on the window's edge that brings it back (however it was hidden),
-and the panes' operations — New file, Open, Edit, Copy, Paste — with the
-clipboard both panes share."""
+"""The window's layout (one tab row, the Sessions panel floating or pinned, the
+page bars, the start page, Compact, the work area, the intro) and the Files
+tab's operations — New file, Open, Edit, Copy, Paste — with the clipboard both
+panes share."""
 
 from __future__ import annotations
 
@@ -55,11 +55,13 @@ def answer(monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
-# The sessions list
+# The window: the tab row, the Sessions panel, the page bars, the start page
 # --------------------------------------------------------------------------- #
 @pytest.fixture()
 def window(qapp):
-    from turbossh.gui.main_window import MainWindow
+    from sshcentral.gui import settings
+    from sshcentral.gui.main_window import MainWindow
+    settings.save({"sessions_pinned": False, "compact_ribbon": False})
 
     class Window(MainWindow):
         def closeEvent(self, event):
@@ -70,156 +72,406 @@ def window(qapp):
     win.show()
     QTest.qWait(30)
     yield win
+    win.toggle_sidebar(False)
     win.hide()
     win.deleteLater()
     QTest.qWait(50)
+    settings.save({"sessions_pinned": False, "compact_ribbon": False})
 
 
-def handle_shown(win):
-    return not win._sidebar_handle_dock.isHidden()
+class _Page(QWidget):
+    """A session page with nothing behind it."""
+    session_kind = "ssh"
+
+    def __init__(self, name="fake"):
+        super().__init__()
+        self.session = {"name": name, "type": "ssh", "host": "10.0.0.7"}
+        self.compact = None
+
+    def close_session(self):
+        pass
+
+    def set_compact(self, compact):
+        self.compact = compact
 
 
-def test_the_sessions_list_cannot_be_closed_or_floated_away(window):
+def _floating(win):
+    return win._sessions_floating and win._sessions_panel.isVisible()
+
+
+def test_the_sessions_panel_starts_closed_and_floats_over_the_page(window):
+    assert not window.sidebar_shown() and window._sidebar_dock.isHidden()
+    assert window._tab_row.sessions_button.isVisible()
+    window._tab_row.sessions_button.click()
+    assert _floating(window) and window.sidebar_shown()
+    assert window._sessions_panel.parentWidget() is window._central
+    assert window._sidebar_dock.isHidden()                 # over the page, not beside it
+    assert window._sidebar_act.isChecked() and window._tab_row.sessions_button.isChecked()
+    QTest.keyClick(window._sessions_panel.session_list, Qt.Key_Escape)
+    assert not window.sidebar_shown() and not window._sidebar_act.isChecked()
+
+
+def test_a_click_outside_closes_the_floating_panel(window):
+    window.toggle_sidebar(True)
+    assert _floating(window)
+    QTest.mouseClick(window._sessions_panel.session_list.viewport(), Qt.LeftButton)
+    assert _floating(window)                                # inside: stays
+    QTest.mouseClick(window._content, Qt.LeftButton, Qt.NoModifier,
+                     QPoint(window._content.width() - 20, window._content.height() - 20))
+    assert not window.sidebar_shown()
+
+
+def test_pinned_the_panel_sits_beside_the_page_and_is_remembered(window):
+    from sshcentral.gui import settings
+    window.toggle_sidebar(True)
+    window._sessions_panel.pin_button.click()               # pin the open panel
+    assert not window._sidebar_dock.isHidden()
+    assert window._sidebar_dock.widget() is window._sessions_panel
+    assert not window._sessions_floating
+    assert not window._tab_row.sessions_button.isVisible()  # pinned open: no icon
+    assert settings.get("sessions_pinned") is True
+    window._sessions_panel.close_button.click()             # « closes it, pin stays
+    assert window._sidebar_dock.isHidden() and window._tab_row.sessions_button.isVisible()
+    window.toggle_sidebar(True)
+    assert not window._sidebar_dock.isHidden()              # opens pinned again
+    window._sessions_panel.pin_button.click()               # unpinned: it floats
+    assert _floating(window) and window._sidebar_dock.isHidden()
+    assert settings.get("sessions_pinned") is False
+
+
+def test_the_sessions_dock_cannot_be_closed_or_floated_away(window):
     from PySide6.QtWidgets import QDockWidget
     dock = window._sidebar_dock
     assert dock.features() == QDockWidget.NoDockWidgetFeatures
-    assert dock.titleBarWidget() is not None          # no ✕ / float buttons
-    assert dock.isVisible() and not handle_shown(window)
-    assert window._sidebar_act.isChecked()
-
-
-def test_the_arrow_hides_the_list_and_the_edge_bar_brings_it_back(window):
-    dock = window._sidebar_dock
-    width = dock.width()
-    window._sidebar_collapse.click()
-    QTest.qWait(30)
-    assert dock.isHidden() and handle_shown(window)
-    assert not window._sidebar_act.isChecked()
-    assert window._sidebar_handle.width() <= 30        # a slim bar, not a panel
-    window._sidebar_handle.arrow.click()
-    QTest.qWait(30)
-    assert dock.isVisible() and not handle_shown(window)
-    assert window._sidebar_act.isChecked()
-    assert abs(dock.width() - width) <= 4, "the list came back at another width"
-    # a click anywhere on the bar does it too
-    window.toggle_sidebar(False)
-    QTest.mouseClick(window._sidebar_handle, Qt.LeftButton, Qt.NoModifier,
-                     QPoint(10, window._sidebar_handle.height() - 10))
-    assert dock.isVisible() and not handle_shown(window)
-
-
-def test_hidden_any_way_the_list_comes_back(window):
-    dock = window._sidebar_dock
-    # the docks' own menu (a right-click on the ribbon) used to hide it for good;
-    # that action is out of the menu now (and in Qt 6 an action that is not
-    # visible cannot be triggered at all), so hide it some other way
-    dock.setVisible(False)
-    assert dock.isHidden() and handle_shown(window)
-    window._sidebar_act.trigger()                      # View → Sessions list
-    assert dock.isVisible() and not handle_shown(window)
-    window._sidebar_act.trigger()
-    assert dock.isHidden() and handle_shown(window)
-    window.toggle_sidebar()                            # flip
-    assert dock.isVisible()
-
-
-def test_the_edge_bar_is_not_in_the_docks_menu(window):
-    menu = window.createPopupMenu()
-    try:
-        shown = [a for a in menu.actions() if a.isVisible() and not a.isSeparator()]
-        assert window._sidebar_handle_dock.toggleViewAction() not in shown
-        assert all(a.text() for a in shown)
-    finally:
-        menu.deleteLater()
+    assert dock.titleBarWidget() is not None              # no ✕ / float buttons
 
 
 def test_the_shortcut_works_in_a_terminal_and_ctrl_b_stays_the_shells(window):
-    from turbossh.gui.vt100 import Vt100Terminal
+    from sshcentral.gui.vt100 import Vt100Terminal
     keys = [k.toString() for k in window._sidebar_act.shortcuts()]
     assert keys == ["Ctrl+Shift+B", "Ctrl+B"]
     claims = Vt100Terminal._claims
     assert claims(QKeyEvent(QEvent.ShortcutOverride, Qt.Key_B, Qt.ControlModifier))
     assert not claims(QKeyEvent(QEvent.ShortcutOverride, Qt.Key_B,
                                 Qt.ControlModifier | Qt.ShiftModifier))
+    window._sidebar_act.trigger()                           # View › Sessions
+    assert window.sidebar_shown()
+    window._sidebar_act.trigger()
+    assert not window.sidebar_shown()
 
 
-def test_split_view_keeps_the_edge_bar(window):
-    from turbossh.gui.vt100 import Vt100Terminal
+def test_open_now_and_saved(window):
+    from sshcentral.gui.sessions_panel import ROLE_COUNT, ROLE_KIND, ROLE_PAGE
+    window.store.save({"name": "count-me", "type": "ssh", "host": "10.0.0.9",
+                       "user": "myuser"})
+    page = _Page("count-me")
+    try:
+        window._host_session_widget(page, "count-me", name="count-me")
+        lst = window.session_list
+        rows = [lst.item(i) for i in range(lst.count())]
+        groups = [r for r in rows if r.data(ROLE_KIND) == "group"]
+        assert [g.text() for g in groups] == ["Open now", "Saved"]
+        assert groups[0].data(ROLE_COUNT) == 1
+        assert groups[1].data(ROLE_COUNT) == len(window.store.sessions)
+        opened = [r for r in rows if r.data(ROLE_KIND) == "open"]
+        assert [r.data(ROLE_PAGE) for r in opened] == [page]
+        saved = [r for r in rows if r.data(ROLE_KIND) == "saved"]
+        assert "count-me" in [r.data(Qt.UserRole) for r in saved]
+        host = [r for r in saved if r.data(Qt.UserRole) == "count-me"][0]
+        assert host.data(Qt.UserRole + 3) == "10.0.0.9"      # grey, on the right
+        window._sessions_panel.apply_filter("count")         # what Quick connect types
+        assert all(r.isHidden() for r in saved if r.data(Qt.UserRole) != "count-me")
+        window._sessions_panel.apply_filter("")
+    finally:
+        window._close_session_widget(page)
+        window.store.delete("count-me")
+        window.refresh_sessions()
+    kinds = [window.session_list.item(i).data(ROLE_KIND)
+             for i in range(window.session_list.count())]
+    assert "open" not in kinds                               # closed: off Open now
 
-    class Page(QWidget):
-        def close_session(self):
-            pass
+
+def test_a_group_folds(window):
+    from sshcentral.gui.sessions_panel import ROLE_KIND
+    window.store.save({"name": "fold-me", "type": "ssh", "host": "10.0.0.9"})
+    try:
+        window.refresh_sessions()
+        panel = window._sessions_panel
+        header = panel._groups["saved"]
+        panel._on_clicked(header)
+        assert all(item.isHidden() for item in panel.saved_items())
+        window.refresh_sessions()                             # stays folded
+        assert all(item.isHidden() for item in panel.saved_items())
+        panel._on_clicked(panel._groups["saved"])
+        assert not any(item.isHidden() for item in panel.saved_items())
+        assert panel._groups["saved"].data(ROLE_KIND) == "group"
+    finally:
+        window.store.delete("fold-me")
+
+
+def test_split_view_keeps_the_tab_row_and_the_panel(window):
+    from sshcentral.gui.vt100 import Vt100Terminal
     pages = []
     for i in range(2):
-        page = Page()
+        page = _Page(f"s{i}")
         page.term = Vt100Terminal(send_fn=lambda data: None, parent=page)
         window.tabs.addTab(page, f"s{i}")
         pages.append(page)
-    window._close_tab(window.tabs.indexOf(window._home))   # Home can't be tiled
-    window.toggle_sidebar(False)
     window.toggle_split()
     try:
-        assert window._tiled and handle_shown(window)
+        assert window._tiled and window._content.currentWidget() is window._tiled_widget
+        assert window._tab_row.isVisible() and window._new_button.isVisible()
         window.toggle_sidebar(True)
-        assert window._sidebar_dock.isVisible() and not handle_shown(window)
+        assert window.sidebar_shown()
         window.toggle_sidebar(False)
+        assert "2 sessions open" in window._summary.text()
     finally:
         window._untile()
-    assert handle_shown(window) and window.centralWidget() is window.tabs
-    window.toggle_sidebar(True)
+    assert window._content.currentWidget() is window.tabs
+    assert [window.tabs.widget(i) for i in range(window.tabs.count())] == pages
     for page in pages:
         page.term.cleanup()
 
 
-def test_the_count_shows_the_saved_sessions(window):
-    window.store.save({"name": "count-me", "type": "ssh", "host": "10.0.0.9",
-                       "user": "myuser"})
-    window.refresh_sessions()
-    assert window._session_count.text() == str(len(window.store.sessions))
-    window.store.delete("count-me")
-    window.refresh_sessions()
-    assert window._session_count.text() == str(len(window.store.sessions))
+def test_the_start_page_shows_while_no_tab_is_open(window):
+    assert window.tabs.count() == 0
+    assert window._content.currentWidget() is window._home
+    assert not window.tabs.tabBar().isVisible()             # New sits by the icon
+    page = _Page()
+    window._host_session_widget(page, "fake", name="fake")
+    assert window._content.currentWidget() is window.tabs
+    assert window.tabs.tabBar().isVisible()
+    window.open_home()                                       # File › Start page: a tab
+    assert window.tabs.currentWidget() is window._start_tab
+    assert window.tabs.tabText(window.tabs.currentIndex()) == "Start"
+    window._close_tab(window.tabs.indexOf(window._start_tab))
+    assert window._start_tab is None
+    window._close_session_widget(page)
+    assert window._content.currentWidget() is window._home
 
 
-def test_the_ribbon_has_no_box_between_its_buttons(window):
-    """The empty stretch between Help and Theme took the window colour (every
-    plain widget's), a box on the ribbon most visible in the light themes."""
-    # drawn on its own over nothing: it must leave the ribbon showing through
-    # (offscreen the buttons can overflow the ribbon and hide the stretch, so
-    # sampling the ribbon itself would depend on the fonts there are)
-    from PySide6.QtCore import QPoint
-    from PySide6.QtGui import QImage, QRegion
-    from PySide6.QtWidgets import QToolBar
-    from turbossh.gui import theme
-    spacer = window.findChild(QWidget, "ribbonSpacer")
-    assert isinstance(spacer.parentWidget(), QToolBar)
-    before = theme.current_name()
+def test_the_start_page_tiles_do_what_they_say(window, monkeypatch):
+    calls = []
+    monkeypatch.setattr(window, "new_session", lambda *a, **k: calls.append("new"))
+    monkeypatch.setattr(window, "open_local_terminal", lambda *a: calls.append("local"))
+    from sshcentral.gui.start_page import StartPage
+    page = StartPage(window, window.store)
     try:
-        window.apply_theme("light")
-        spacer.ensurePolished()
-        image = QImage(40, 20, QImage.Format_ARGB32)
-        image.fill(Qt.transparent)
-        spacer.render(image, QPoint(), QRegion(), QWidget.DrawChildren)
-        assert image.pixelColor(20, 10).alpha() == 0
+        page.tiles["new"].click()
+        page.tiles["local"].click()
+        assert calls == ["new", "local"]
+        assert "SSH Central" in page.footer.text()
     finally:
-        window.apply_theme(before)
+        page.deleteLater()
 
 
-def test_a_host_that_hides_the_list_gets_no_edge_bar(qapp):
-    from turbossh.gui.main_window import MainWindow, WindowOptions
+def test_the_new_menu_has_a_row_for_each_way_in_and_no_camera(window):
+    rows = [a.source for a in window._new_rows]
+    texts = [a.text() for a in rows]
+    assert texts == ["New SSH session…", "New serial session…",
+                     "Save a session (without connecting)…", "Local terminal",
+                     "Set up SSH server on this PC…"]
+    assert rows[2].shortcut().toString() == "Ctrl+N"
+    assert rows[3].shortcut().toString() == "Ctrl+Shift+L"
+    assert window._new_button.menu() is window._new_menu
+    names = set(window.named_actions)
+    assert "camera" not in names
+    assert {"session", "local", "sftp", "logs", "split", "log_dock", "ssh_server",
+            "settings", "help"} <= names
+    menus = [entry.text().replace("&", "") for entry in window.menuBar().actions()]
+    assert menus == ["File", "Edit", "View", "Session", "Themes", "Help"]
+
+
+def test_save_a_session_does_not_connect(window, monkeypatch):
+    from sshcentral.gui import main_window as module
+
+    class Dialog:
+        rb = {}
+
+        def __init__(self, *_a, **_k):
+            pass
+
+        def exec(self):
+            return module.QDialog.Accepted
+
+        def deleteLater(self):
+            pass
+
+        def result_session(self):
+            return {"name": "saved-only", "type": "ssh", "host": "10.0.0.8"}
+
+        def password_value(self):
+            return ""
+
+        def jump_password_value(self):
+            return ""
+    monkeypatch.setattr(module, "SessionDialog", Dialog)
+    opened = []
+    monkeypatch.setattr(window, "open_selected", lambda: opened.append(True))
+    try:
+        window._act_save_session.trigger()
+        assert window.store.exists("saved-only") and opened == []
+        assert window._selected_name() == "saved-only"
+    finally:
+        window.store.delete("saved-only")
+
+
+def test_quick_connect_reads_what_was_typed():
+    from sshcentral.gui.main_window import quick_connect_fields as fields
+    assert fields("myuser@10.0.0.5:2222") == {"prefer_type": "ssh", "prefill_user": "myuser",
+                                              "prefill_host": "10.0.0.5", "prefill_port": 2222}
+    assert fields("target-ecu") == {"prefer_type": "ssh", "prefill_host": "target-ecu"}
+    assert fields("com3") == {"prefer_type": "serial", "prefill_device": "COM3"}
+    assert fields("/dev/ttyUSB0") == {"prefer_type": "serial",
+                                      "prefill_device": "/dev/ttyUSB0"}
+
+
+def test_quick_connect_opens_a_saved_session_by_its_name(window, monkeypatch):
+    window.store.save({"name": "by-name", "type": "ssh", "host": "10.0.0.9"})
+    opened, made = [], []
+    monkeypatch.setattr(window, "open_session_named", lambda name: opened.append(name))
+    monkeypatch.setattr(window, "new_session", lambda *a, **k: made.append(k))
+    try:
+        window.refresh_sessions()
+        window.quick.setText("by-name")
+        window._quick_enter()
+        assert opened == ["by-name"] and made == []
+        window.quick.setText("myuser@10.9.9.9")              # matches nothing saved
+        window._quick_enter()
+        assert made and made[-1]["prefill_host"] == "10.9.9.9"
+    finally:
+        window.store.delete("by-name")
+
+
+def test_compact_layout_reaches_every_page_and_is_remembered(window):
+    from sshcentral.gui import settings
+    from sshcentral.gui.session_tabs import COMPACT_ROW_HEIGHT, ROW_HEIGHT
+    page = _Page()
+    window._host_session_widget(page, "fake", name="fake")
+    assert page.compact is False and window._tab_row.height() == ROW_HEIGHT
+    window._density_act.trigger()                            # View › Layout › Compact
+    try:
+        assert page.compact is True and settings.get("compact_ribbon") is True
+        assert window._tab_row.height() == COMPACT_ROW_HEIGHT
+        assert window._density_act.isChecked() and not window._standard_act.isChecked()
+        late = _Page("late")
+        window._host_session_widget(late, "late", name="late")
+        assert late.compact is True                          # a new tab follows
+        window._close_session_widget(late)
+    finally:
+        window._standard_act.trigger()
+    assert page.compact is False and settings.get("compact_ribbon") is False
+    window._close_session_widget(page)
+
+
+def test_the_work_area_shows_only_the_tabs_and_the_page(window):
+    window.toggle_sidebar(True)
+    window.toggle_work_area(True)
+    try:
+        assert window.menuBar().isHidden() and window.statusBar().isHidden()
+        assert not window.sidebar_shown() and window._tab_row.isVisible()
+        assert window._work_act.isChecked() and window._tab_row.work_button.isChecked()
+    finally:
+        window.toggle_work_area(False)
+    assert not window.menuBar().isHidden() and not window.statusBar().isHidden()
+    assert window.sidebar_shown()                            # what showed, comes back
+    assert not window._work_act.isChecked()
+
+
+def test_the_log_is_hidden_and_its_chip_counts_errors(window):
+    assert window._log_dock.isHidden()
+    assert window._log_chip.text() == "Log"
+    window.log_panel.append("[ERROR] something failed")
+    window.log_panel.append("[OK] something worked")
+    window.log_panel.append("[ERROR] something else failed")
+    assert window._log_chip.text() == "Log · 2 errors"
+    window._log_chip.click()
+    assert not window._log_dock.isHidden() and window._log_chip.text() == "Log"
+    window.log_panel.append("[ERROR] seen as it happens")
+    assert window._log_chip.text() == "Log"                  # shown: nothing to count
+    window._log_chip.click()
+    assert window._log_dock.isHidden()
+
+
+def test_a_tab_shows_its_kind_and_its_state(window):
+    page = _Page("dot")
+    window._host_session_widget(page, "dot", name="dot", tone="green")
+    try:
+        assert window._states.get(page) is None              # no connection of its own
+        window._set_state(page, "busy")
+        assert window._states[page] == "busy"
+        index = window.tabs.indexOf(page)
+        assert not window.tabs.tabIcon(index).isNull()
+        assert window.tabs._tone_at(index) == "green"
+    finally:
+        window._close_session_widget(page)
+    assert page not in window._states
+
+
+def test_a_page_bar_mirrors_its_pages(qapp):
+    from sshcentral.gui.page_bar import PageBar, PageTabs
+    tabs = PageTabs()
+    bar = PageBar(tabs)
+    try:
+        for name in ("Terminal", "SFTP", "Logs"):
+            tabs.addTab(QWidget(), name)
+        assert [b.property("label") for b in bar.buttons()] == ["Terminal", "SFTP", "Logs"]
+        assert bar.buttons()[0].isChecked()
+        bar.buttons()[2].click()
+        assert tabs.currentIndex() == 2 and bar.buttons()[2].isChecked()
+        tabs.insertTab(2, QWidget(), "SFTP 2")
+        assert [b.property("label") for b in bar.buttons()] == ["Terminal", "SFTP", "SFTP 2",
+                                                               "Logs"]
+        tabs.removeTab(2)
+        assert len(bar.buttons()) == 3
+        assert not tabs.tabBar().isVisible()                 # the bar shows the pages
+        bar.set_compact(True)
+        assert bar.width() == 40 and bar.buttons()[0].text() == "Terminal"
+        assert bar.buttons()[0].toolButtonStyle() == Qt.ToolButtonIconOnly
+        bar.set_compact(False)
+        assert bar.width() == 68
+    finally:
+        bar.deleteLater()
+        tabs.deleteLater()
+
+
+def test_the_intro_is_three_lines_and_leaves_chips_out_when_narrow():
+    import re
+    from sshcentral.gui import intro
+    chips = intro.ssh_chips({"name": "target-ecu", "host": "10.0.0.12", "port": 22,
+                             "user": "myuser", "use_jump": True, "jhost": "10.0.0.5"},
+                            "Linux")
+
+    def lines(columns):
+        text = intro.build(chips, columns)
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", text)
+        assert plain.endswith("\r\n") and not plain.endswith("\r\n\r\n")
+        return plain[:-2].split("\r\n")
+
+    wide = lines(140)
+    assert len(wide) == 3 and "SSH Central" in wide[0] and "toolkit" in wide[2]
+    assert all(len(line) == len(wide[0]) for line in wide)   # a closed frame
+    for part in ("SSH session", "target-ecu", "myuser@10.0.0.12:22", "Linux", "via 10.0.0.5"):
+        assert part in wide[1]
+    narrow = lines(60)
+    assert len(narrow) == 3 and all(len(line) <= 60 for line in narrow)
+    assert "SSH session" in narrow[1] and "via 10.0.0.5" not in narrow[1]
+
+
+def test_a_host_that_hides_the_sessions_gets_no_icon(qapp):
+    from sshcentral.gui.main_window import MainWindow, WindowOptions
     holder = QWidget()
     win = MainWindow(holder, WindowOptions(embedded=True, sidebar=False, home=False))
     holder.show()
     try:
-        assert win._sidebar_dock.isHidden() and not handle_shown(win)
+        assert not win.sidebar_shown() and not win._tab_row.sessions_button.isVisible()
+        assert not win._sidebar_act.isEnabled()
+        win.toggle_sidebar(True)                              # nothing: the host's choice
+        assert not win.sidebar_shown()
         win.set_chrome(sidebar=True)
-        assert not win._sidebar_dock.isHidden() and not handle_shown(win)
-        win.toggle_sidebar(False)                    # the user's own choice
-        assert handle_shown(win)
-        win.set_chrome(sidebar=False)                # hidden already: no event
-        assert not handle_shown(win)
-        win.set_chrome(sidebar=True)
-        assert not win._sidebar_dock.isHidden() and not handle_shown(win)
+        assert win._tab_row.sessions_button.isVisible() and win._sidebar_act.isEnabled()
+        win.set_chrome(ribbon=False)
+        assert not win._ribbon.isVisible() and not win._new_button.isVisible()
     finally:
         holder.hide()
         win.deleteLater()
@@ -232,7 +484,7 @@ def test_a_host_that_hides_the_list_gets_no_edge_bar(qapp):
 # --------------------------------------------------------------------------- #
 @pytest.fixture()
 def browser(qapp, ssh, ssh_server, tmp_path):
-    from turbossh.gui.file_browser import FileBrowser
+    from sshcentral.gui.file_browser import FileBrowser
     root = ssh_server.root
     (root / "docs").mkdir()
     (root / "docs" / "inner.txt").write_text("inner")
@@ -273,7 +525,7 @@ def test_both_panes_have_turboadbs_buttons_with_icons(browser):
 
 
 def test_the_button_row_wraps_rather_than_widen_the_pane(qapp):
-    from turbossh.gui.widgets import ops_row
+    from sshcentral.gui.widgets import ops_row
     row, buttons = ops_row([(name, lambda: None, "") for name in OPS[:-1]], lambda: None)
     layout = row.layout()
     wide = sum(b.sizeHint().width() for b in buttons)
@@ -282,7 +534,7 @@ def test_the_button_row_wraps_rather_than_widen_the_pane(qapp):
 
 
 def test_a_standalone_remote_browser_keeps_download_and_upload(qapp, ssh):
-    from turbossh.gui.sftp_browser import SftpBrowser
+    from sshcentral.gui.sftp_browser import SftpBrowser
     pane = SftpBrowser(ssh)
     try:
         assert list(pane.ops_buttons) == ["New folder", "New file", "Edit", "Rename",
@@ -395,7 +647,7 @@ def test_remote_new_file_never_replaces_one(browser):
 
 
 def test_remote_copy_paste_copies_on_the_remote_host(browser, answer):
-    from turbossh.gui import transfer_log as tl
+    from sshcentral.gui import transfer_log as tl
     remote = browser.remote
     select(remote.tree, "alpha.txt")
     browser.copy_remote()
@@ -465,7 +717,7 @@ def test_the_lists_claim_ctrl_c_and_ctrl_v_over_a_hosts_shortcut(browser):
 
 
 def test_open_copies_a_remote_file_and_sends_its_saves_back(browser, monkeypatch, answer):
-    from turbossh.gui import file_open
+    from sshcentral.gui import file_open
     opened = []
     monkeypatch.setattr(file_open, "how_to_open", lambda name: (file_open.OPEN, ""))
     monkeypatch.setattr(file_open, "start", lambda path: opened.append(path) or True)
@@ -519,7 +771,7 @@ def test_open_refuses_programs_and_edits_scripts(browser, monkeypatch):
 
 def test_remote_rows_get_icons_by_kind():
     import stat as st
-    from turbossh.gui.sftp_browser import kind_glyph
+    from sshcentral.gui.sftp_browser import kind_glyph
     assert kind_glyph("docs", True) == ("folder", "amber")
     assert kind_glyph("lib", True, True) == ("link", "teal")
     assert kind_glyph("photo.JPG", False) == ("image", "purple")
@@ -530,7 +782,7 @@ def test_remote_rows_get_icons_by_kind():
 
 
 def test_copies_are_named_as_explorer_names_them():
-    from turbossh.gui.sftp_browser import copy_name
+    from sshcentral.gui.sftp_browser import copy_name
     assert copy_name("notes.txt", set()) == "notes - Copy.txt"
     assert copy_name("notes.txt", {"notes - Copy.txt"}) == "notes - Copy (2).txt"
     assert copy_name("my.dir", set(), is_dir=True) == "my.dir - Copy"
@@ -539,7 +791,7 @@ def test_copies_are_named_as_explorer_names_them():
 
 
 def test_a_copy_has_its_own_labels_in_the_history():
-    from turbossh.gui import transfer_log as tl
+    from sshcentral.gui import transfer_log as tl
     log = tl.TransferLog()
     item_id = log.add("copy", "/srv/a - Copy.txt", "/srv/a.txt")
     log.start(item_id)
@@ -551,7 +803,7 @@ def test_a_copy_has_its_own_labels_in_the_history():
 
 
 def test_programs_are_never_opened_and_scripts_are_edited():
-    from turbossh.gui import file_open
+    from sshcentral.gui import file_open
     assert file_open.how_to_open("setup.exe")[0] == file_open.REFUSE
     assert file_open.how_to_open("flash.apk")[0] == file_open.REFUSE
     assert file_open.how_to_open("start.sh")[0] == file_open.EDIT
@@ -559,11 +811,13 @@ def test_programs_are_never_opened_and_scripts_are_edited():
 
 
 def test_an_application_wide_sheet_keeps_flat_pane_buttons(qapp):
-    from turbossh.gui import theme
+    from sshcentral.gui import theme
     sheet = theme.stylesheet("dark")
     assert 'QPushButton#paneOp[role="ghost"] {' in sheet
     assert "QSplitter#filePanes::handle" in sheet
-    assert "QWidget#sidebarHandle" in sheet
+    for part in ("QWidget#tabRow", "QFrame#pageBar", "QFrame#sessionsPanel",
+                 "QFrame#startCard", "QToolButton#statusChip"):
+        assert part in sheet
     QApplication.processEvents()
 
 
@@ -571,7 +825,7 @@ def test_an_application_wide_sheet_keeps_flat_pane_buttons(qapp):
 # What the review of the above found
 # --------------------------------------------------------------------------- #
 def _opened(browser, monkeypatch):
-    from turbossh.gui import file_open
+    from sshcentral.gui import file_open
     opened = []
     monkeypatch.setattr(file_open, "how_to_open", lambda name: (file_open.OPEN, ""))
     monkeypatch.setattr(file_open, "start", lambda path: opened.append(path) or True)
@@ -604,7 +858,7 @@ def test_a_save_waiting_on_a_dropped_look_up_is_sent_after_a_reconnect(browser, 
 
 
 def test_a_cancelled_save_back_is_reported_and_the_next_one_goes(browser, monkeypatch, tmp_path):
-    from turbossh.gui import sftp_browser as sb
+    from sshcentral.gui import sftp_browser as sb
     copy = _opened(browser, monkeypatch)
     original = sb._TransferThread._download
 
@@ -641,7 +895,7 @@ def test_keeping_the_remote_change_asks_again_at_the_next_save(browser, monkeypa
 
 def test_a_remote_copy_never_writes_its_own_source_in_place(browser, monkeypatch, answer):
     from test_fixes_round2_core import _report_link_counts
-    from turbossh.gui import transfer_log as tl
+    from sshcentral.gui import transfer_log as tl
     root = browser.root
     (root / "data.bin").write_bytes(b"precious")
     try:
@@ -671,7 +925,7 @@ def test_local_edit_through_a_link_edits_the_file(browser):
         os.symlink(str(target), str(link))
     except (OSError, NotImplementedError):
         pytest.skip("cannot make symbolic links here")
-    from turbossh.gui.remote_edit import read_local_text, write_local_text
+    from sshcentral.gui.remote_edit import read_local_text, write_local_text
     loaded = read_local_text(str(link))
     write_local_text(str(link), b"edited", stamp=loaded.stamp, mode=loaded.mode)
     assert os.path.islink(str(link))
@@ -679,7 +933,7 @@ def test_local_edit_through_a_link_edits_the_file(browser):
 
 
 def test_hosted_only_ctrl_shift_b_and_not_while_the_host_hides_the_list(qapp):
-    from turbossh.gui.main_window import MainWindow, WindowOptions
+    from sshcentral.gui.main_window import MainWindow, WindowOptions
     holder = QWidget()
     win = MainWindow(holder, WindowOptions(embedded=True, home=False))
     try:
@@ -702,7 +956,7 @@ def test_remote_new_file_folds_case_where_the_remote_does(browser, monkeypatch):
 
 
 def test_windows_names_with_a_colon_are_refused(browser, monkeypatch):
-    from turbossh.gui import file_browser
+    from sshcentral.gui import file_browser
     monkeypatch.setattr(file_browser, "_WINDOWS", True)
     for name in ("C:x", "note.txt:hidden", "a|b"):
         assert not browser.local.do_new_file(name)
@@ -712,7 +966,7 @@ def test_windows_names_with_a_colon_are_refused(browser, monkeypatch):
 def test_the_white_delete_glyph_shows_on_a_light_button(qapp):
     from PySide6.QtCore import QSize
     from PySide6.QtGui import QColor, QImage, QPainter
-    from turbossh.gui import glyphs
+    from sshcentral.gui import glyphs
     image = QImage(QSize(32, 32), QImage.Format_ARGB32)
     image.fill(QColor("#f0f0f0"))
     painter = QPainter(image)
@@ -724,8 +978,8 @@ def test_the_white_delete_glyph_shows_on_a_light_button(qapp):
 
 
 def test_opened_copies_go_where_the_environment_says(monkeypatch, tmp_path):
-    from turbossh.gui import file_open
-    monkeypatch.setenv("TURBOSSH_OPENED_DIR", str(tmp_path / "copies"))
+    from sshcentral.gui import file_open
+    monkeypatch.setenv("SSHCENTRAL_OPENED_DIR", str(tmp_path / "copies"))
     folder = file_open.new_copy_folder()
     assert os.path.dirname(folder) == str(tmp_path / "copies")
 
@@ -779,7 +1033,7 @@ def test_a_folder_copy_skips_a_file_it_may_not_replace_and_goes_on(browser, monk
 
 
 def test_a_retried_open_still_opens(browser, monkeypatch):
-    from turbossh.gui import file_open
+    from sshcentral.gui import file_open
     opened = []
     monkeypatch.setattr(file_open, "how_to_open", lambda name: (file_open.OPEN, ""))
     monkeypatch.setattr(file_open, "start", lambda path: opened.append(path) or True)
@@ -798,7 +1052,7 @@ def test_a_retried_open_still_opens(browser, monkeypatch):
 
 
 def test_reserved_windows_names_are_refused(browser, monkeypatch):
-    from turbossh.gui import file_browser
+    from sshcentral.gui import file_browser
     monkeypatch.setattr(file_browser, "_WINDOWS", True)
     for name in ("NUL", "con.txt", "COM1", "trailing."):
         assert not browser.local.do_new_file(name), name
@@ -806,8 +1060,8 @@ def test_reserved_windows_names_are_refused(browser, monkeypatch):
 
 
 def test_only_folders_made_for_opened_files_are_tidied(monkeypatch, tmp_path):
-    from turbossh.gui import file_open
-    monkeypatch.setenv("TURBOSSH_OPENED_DIR", str(tmp_path))
+    from sshcentral.gui import file_open
+    monkeypatch.setenv("SSHCENTRAL_OPENED_DIR", str(tmp_path))
     ours = file_open.new_copy_folder()
     theirs = tmp_path / "keep-me"
     theirs.mkdir()
@@ -832,9 +1086,9 @@ def test_remote_rows_get_the_systems_icon_by_type(qapp, ssh, ssh_server, tmp_pat
     """As on TurboADB's device pane: a remote folder gets the system's folder
     icon and a file its type's, looked up by extension on a thread of their own
     (a remote file does not exist here); the ".." row keeps its arrow."""
-    from turbossh.gui import file_icons
-    from turbossh.gui.file_browser import FileBrowser
-    from turbossh.gui.shell_icons import ShellIcons
+    from sshcentral.gui import file_icons
+    from sshcentral.gui.file_browser import FileBrowser
+    from sshcentral.gui.shell_icons import ShellIcons
     colours = {".txt": "#00aa00", "": "#0000aa"}
     asked = []
 
@@ -877,7 +1131,7 @@ def test_remote_rows_get_the_systems_icon_by_type(qapp, ssh, ssh_server, tmp_pat
 
 def test_a_row_waits_with_its_glyph_and_takes_the_icon_when_it_comes(qapp):
     from PySide6.QtGui import QIcon
-    from turbossh.gui import file_icons
+    from sshcentral.gui import file_icons
 
     class Shell:
         changed = None
@@ -921,7 +1175,7 @@ def test_the_parent_rows_say_dir(browser):
 
 def test_this_pcs_owner_column_is_hidden_on_windows(qapp, monkeypatch, tmp_path):
     """Windows keeps no owner a listing can show: the column was always empty."""
-    from turbossh.gui import file_browser
+    from sshcentral.gui import file_browser
     for windows in (True, False):
         monkeypatch.setattr(file_browser, "_WINDOWS", windows)
         pane = file_browser.LocalPane(str(tmp_path))
@@ -945,10 +1199,10 @@ def test_the_files_tab_buttons_are_flat_in_any_look(browser):
     assert len(ghost) >= 14 and all(b.isFlat() for b in ghost)
 
 
-def test_turbosshs_own_windows_use_segoe_ui_not_tahoma(qapp, monkeypatch):
-    """Qt 5 on Windows starts from MS Shell Dlg 2, drawn as Tahoma: TurboSSH
+def test_sshcentrals_own_windows_use_segoe_ui_not_tahoma(qapp, monkeypatch):
+    """Qt 5 on Windows starts from MS Shell Dlg 2, drawn as Tahoma: SSH Central
     uses Segoe UI there, as TurboADB; other systems keep their own font."""
-    from turbossh.gui import theme
+    from sshcentral.gui import theme
     monkeypatch.setattr(theme, "_ON_WINDOWS", True)
     font = theme.ui_font()
     assert (font.family(), font.pointSize()) == ("Segoe UI", 9)
@@ -958,8 +1212,8 @@ def test_turbosshs_own_windows_use_segoe_ui_not_tahoma(qapp, monkeypatch):
 
 def test_a_themed_window_takes_the_ui_font_and_inherit_gives_it_back(qapp, monkeypatch):
     from PySide6.QtGui import QFont
-    from turbossh.gui import theme
-    from turbossh.gui.main_window import INHERIT_THEME, MainWindow, WindowOptions
+    from sshcentral.gui import theme
+    from sshcentral.gui.main_window import INHERIT_THEME, MainWindow, WindowOptions
     monkeypatch.setattr(theme, "ui_font", lambda: QFont("Segoe UI", 9))
     holder = QWidget()
     win = MainWindow(holder, WindowOptions(embedded=True, home=False, theme="dark"))
@@ -977,7 +1231,7 @@ def test_a_themed_window_takes_the_ui_font_and_inherit_gives_it_back(qapp, monke
 
 
 def test_the_text_is_turboadbs_size_and_weight(qapp):
-    from turbossh.gui import theme
+    from sshcentral.gui import theme
     sheet = theme.stylesheet("dark")
     assert "font-size: 9pt" in sheet.split("QWidget {", 1)[1].split("}", 1)[0]
     ghost = sheet.split('QPushButton#paneOp[role="ghost"] {', 1)[1].split("}", 1)[0]
@@ -997,7 +1251,7 @@ def test_the_text_is_turboadbs_size_and_weight(qapp):
 def test_odd_suffixes_are_no_file_type(qapp):
     """A Maildir message, core.1234 or x.001 would each be a type of its own,
     looked up and kept for good: they get the generic file icon."""
-    from turbossh.gui.file_icons import type_of
+    from sshcentral.gui.file_icons import type_of
     assert type_of("notes.TXT") == ".txt" and type_of("a.tar.gz") == ".gz"
     for name in ("1700000000.M1P2.host,S=1234:2,S", "core.1234", "x.001", "README",
                  "dump.verylongext", ".bashrc", "f.\u00e9t\u00e9"):
@@ -1005,7 +1259,7 @@ def test_odd_suffixes_are_no_file_type(qapp):
 
 
 def test_waiting_rows_are_grouped_by_what_they_wait_for(qapp):
-    from turbossh.gui.file_icons import FileIcons
+    from sshcentral.gui.file_icons import FileIcons
     key = FileIcons.wait_key
     assert key("a.txt", False, False) == key("b.TXT", False, False)
     assert key("a.txt", False, False) != key("a.txt", False, True)
@@ -1014,11 +1268,11 @@ def test_waiting_rows_are_grouped_by_what_they_wait_for(qapp):
 
 
 def test_the_owner_column_steps_aside_for_the_names_in_a_narrow_pane(browser):
-    """TurboADB's lists have no Owner column: TurboSSH's remote one steps aside
+    """TurboADB's lists have no Owner column: SSH Central's remote one steps aside
     while the names would be cut short, and is back once there is room. (Done
     once a resize is over: hidden from inside the header's own resize, Qt
     crashed.)"""
-    from turbossh.gui import sftp_browser as sb
+    from sshcentral.gui import sftp_browser as sb
     tree = browser.remote.tree
     head = tree.header()
 

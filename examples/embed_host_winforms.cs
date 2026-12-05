@@ -1,15 +1,15 @@
-// A C# WinForms application with the whole TurboSSH GUI inside one of its panels.
+// A C# WinForms application with the whole SSH Central GUI inside one of its panels.
 //
 // Build with the C# compiler that ships with Windows (no SDK needed):
 //   %WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:winexe
 //       /r:System.Web.Extensions.dll /out:embed_host_winforms.exe embed_host_winforms.cs
 // Run:
-//   embed_host_winforms.exe "C:\path\to\turbossh-gui.exe"
-//   embed_host_winforms.exe python -m turbossh.gui          (needs PyQt5)
+//   embed_host_winforms.exe "C:\path\to\sshcentral-gui.exe"
+//   embed_host_winforms.exe python -m sshcentral.gui          (needs PyQt5)
 //
-// The TurboSSH class is all a .NET host needs: it starts TurboSSH with
+// The SSH Central class is all a .NET host needs: it starts SSH Central with
 // --embed <panel handle> --control stdio and speaks the JSON-lines protocol of
-// EMBEDDING.md. WPF: give TurboSSH the handle of an HwndHost child instead.
+// EMBEDDING.md. WPF: give SSH Central the handle of an HwndHost child instead.
 
 using System;
 using System.Collections.Generic;
@@ -20,8 +20,8 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-/// <summary>A running TurboSSH, living in a window of ours.</summary>
-public sealed class TurboSSH : IDisposable
+/// <summary>A running SSH Central, living in a window of ours.</summary>
+public sealed class SSH Central : IDisposable
 {
     readonly Process proc;
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -30,7 +30,7 @@ public sealed class TurboSSH : IDisposable
     readonly object writeGate = new object();
     int nextId;
 
-    /// <summary>Set when TurboSSH has said "ready".</summary>
+    /// <summary>Set when SSH Central has said "ready".</summary>
     public readonly ManualResetEvent Ready = new ManualResetEvent(false);
 
     /// <summary>Every event (session_opened, session_connected, log, ...). Raised
@@ -43,7 +43,7 @@ public sealed class TurboSSH : IDisposable
         public Dictionary<string, object> Message;
     }
 
-    public TurboSSH(string fileName, string arguments, IntPtr parent)
+    public SSH Central(string fileName, string arguments, IntPtr parent)
     {
         var info = new ProcessStartInfo(fileName,
             (arguments + " --embed " + parent.ToInt64() + " --control stdio").Trim());
@@ -92,7 +92,7 @@ public sealed class TurboSSH : IDisposable
         }
     }
 
-    /// <summary>One request; returns its result. TurboSSH answers at once, so this
+    /// <summary>One request; returns its result. SSH Central answers at once, so this
     /// is fine on the UI thread (WaitOne keeps sent messages flowing there).</summary>
     public object Call(string cmd, Dictionary<string, object> args)
     {
@@ -110,7 +110,7 @@ public sealed class TurboSSH : IDisposable
             proc.StandardInput.BaseStream.Flush();
         }
         if (!reply.Done.WaitOne(30000)) throw new TimeoutException(cmd + ": no answer");
-        if (reply.Message == null) throw new InvalidOperationException("TurboSSH has exited");
+        if (reply.Message == null) throw new InvalidOperationException("SSH Central has exited");
         if (!(bool)reply.Message["ok"])
             throw new InvalidOperationException((string)reply.Message["error"]);
         return reply.Message["result"];
@@ -139,13 +139,13 @@ public sealed class HostForm : Form
     readonly Panel panel = new Panel();
     readonly Label status = new Label();
     readonly string fileName, arguments;
-    public TurboSSH Turbo;
+    public SSH Central Turbo;
 
     public HostForm(string fileName, string arguments)
     {
         this.fileName = fileName;
         this.arguments = arguments;
-        Text = "A WinForms application with TurboSSH inside";
+        Text = "A WinForms application with SSH Central inside";
         Size = new Size(1150, 720);
         var bar = new FlowLayoutPanel();
         bar.Dock = DockStyle.Top;
@@ -160,7 +160,7 @@ public sealed class HostForm : Form
         connect.Text = "Connect";
         connect.Click += delegate
         {
-            Turbo.Call("connect_ssh", TurboSSH.Args("host", host.Text, "username", user.Text));
+            Turbo.Call("connect_ssh", SSHCentral.Args("host", host.Text, "username", user.Text));
         };
         var local = new Button();
         local.Text = "Local terminal";
@@ -169,12 +169,12 @@ public sealed class HostForm : Form
         status.AutoSize = true;
         status.Padding = new Padding(8, 6, 0, 0);
         bar.Controls.AddRange(new Control[] { host, user, connect, local, status });
-        panel.Dock = DockStyle.Fill;                 // TurboSSH fills this panel
+        panel.Dock = DockStyle.Fill;                 // SSH Central fills this panel
         Controls.Add(panel);
         Controls.Add(bar);
         Load += delegate
         {
-            Turbo = new TurboSSH(this.fileName, this.arguments, panel.Handle);
+            Turbo = new SSH Central(this.fileName, this.arguments, panel.Handle);
             Turbo.EventReceived += OnEvent;
         };
         FormClosing += delegate { if (Turbo != null) Turbo.Dispose(); };
@@ -200,7 +200,7 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        string fileName = args.Length > 0 ? args[0] : "turbossh-gui.exe";
+        string fileName = args.Length > 0 ? args[0] : "sshcentral-gui.exe";
         string rest = args.Length > 1 ? string.Join(" ", args, 1, args.Length - 1) : "";
         Application.EnableVisualStyles();
         Application.Run(new HostForm(fileName, rest));

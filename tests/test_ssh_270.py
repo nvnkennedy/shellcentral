@@ -12,8 +12,8 @@ import time
 import paramiko
 import pytest
 
-from turbossh import SSHCancelledError, SSHConfig, SSHHandler
-from turbossh.exceptions import (SSHAuthenticationError, SSHConnectionError,
+from sshcentral import SSHCancelledError, SSHConfig, SSHHandler
+from sshcentral.exceptions import (SSHAuthenticationError, SSHConnectionError,
                                  SSHTimeoutError)
 
 
@@ -126,7 +126,7 @@ def test_a_key_login_says_key(ssh_server, make_config, tmp_path):
 
 
 def test_max_retries_one_is_one_attempt_with_no_wait(make_config, monkeypatch):
-    from turbossh import core
+    from sshcentral import core
     tries = []
 
     def refused(*_a, **_k):
@@ -466,7 +466,7 @@ def test_check_accepts_lines_before_the_greeting(ssh_server, make_config):
      "unreachable"),
 ])
 def test_check_timeout_and_unreachable(make_config, monkeypatch, raised, kind):
-    from turbossh import core
+    from sshcentral import core
 
     def fail(*_a, **_k):
         raise raised
@@ -569,7 +569,7 @@ def test_command_mode_auto_asks_again_after_the_target_was_not_there(make_config
 
 
 def test_a_connect_to_a_silent_address_stops_on_cancel():
-    from turbossh import core
+    from sshcentral import core
     watch = core._CancelWatch(_event_after(0.3))
     start = time.monotonic()
     with watch, pytest.raises(OSError):
@@ -608,7 +608,7 @@ def test_a_bad_cancel_starts_nothing(ssh_server, ssh, call):
 
 
 def test_check_lets_ctrl_c_through(make_config, monkeypatch):
-    from turbossh import core
+    from sshcentral import core
 
     def interrupted(*_a, **_k):
         raise KeyboardInterrupt
@@ -737,7 +737,7 @@ def test_after_a_dropped_link_the_keys_are_tried_again(ssh_server, make_config,
 
 
 def test_check_reads_what_the_jump_host_said():
-    from turbossh import core
+    from sshcentral import core
     refused = "Secsh channel 1 open FAILED: Connection refused: Connect failed"
     timed = "Secsh channel 1 open FAILED: Connection timed out: Connect failed"
     failed = paramiko.ChannelException(2, "Connect failed")
@@ -772,7 +772,7 @@ def test_a_key_paramiko_cannot_read_does_not_stop_the_blank_password(
 
 
 def test_check_through_a_jump_host_says_why(make_config, monkeypatch):
-    from turbossh import core
+    from sshcentral import core
     h = _handler(make_config)
     cases = [
         (paramiko.SSHException("Timeout opening channel."), "timeout"),

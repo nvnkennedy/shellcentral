@@ -13,7 +13,7 @@ import time
 
 import pytest
 
-from turbossh.gui.localshell import LocalShell
+from sshcentral.gui.localshell import LocalShell
 
 
 def wait_until(predicate, timeout=20.0):
@@ -133,7 +133,7 @@ def test_write_ready_polls_the_pty_without_blocking(monkeypatch):
 @pytest.fixture()
 def pty_tab(qapp, monkeypatch):
     pytest.importorskip("pyte")
-    from turbossh.gui import local_terminal, qtutil
+    from sshcentral.gui import local_terminal, qtutil
     made = []
 
     def make(label=None, cwd=None):
@@ -188,7 +188,7 @@ def test_ctrl_c_on_a_full_pty_signals_at_once_and_the_byte_follows(pty_tab):
 # ====================================================================== writer
 def _writer(write_fn, **kwargs):
     pytest.importorskip("PySide6")
-    from turbossh.gui.terminal import Writer
+    from sshcentral.gui.terminal import Writer
     errors = []
     return Writer(write_fn, on_error=errors.append, **kwargs), errors
 
@@ -286,7 +286,7 @@ def test_a_save_result_is_not_wiped_by_the_live_status(qapp, tmp_path, monkeypat
     not: "saved N lines to …" flashed for < 50 ms, and a failed save went
     unreported."""
     from PySide6.QtTest import QTest
-    from turbossh.gui import logs_tab
+    from sshcentral.gui import logs_tab
     monkeypatch.setattr(logs_tab, "_NOTE_SECONDS", 1.0, raising=False)
     tab = logs_tab.LogsTab()
     handler = QueueLogHandler()
@@ -315,7 +315,7 @@ def test_find_looks_in_the_lines_older_than_the_view(qapp):
     """The view holds the latest 50k lines and Find searched only those: an
     error 60k-200k lines back was "not found", though Save wrote it (2.0.0's
     view held them all)."""
-    from turbossh.gui import logs_tab
+    from sshcentral.gui import logs_tab
     tab = logs_tab.LogsTab()
     lines = [f"svc[{i}]: info n={i}" for i in range(120_000)]
     lines[100] = "svc[100]: error E-4711 checksum mismatch"
@@ -353,7 +353,7 @@ def test_find_looks_in_the_lines_older_than_the_view(qapp):
 # ====================================================================== capture
 def _rotated_terminal(monkeypatch, lines=1500):
     """A terminal whose capture has rotated into 3 parts (none dropped yet)."""
-    from turbossh.gui import vt100
+    from sshcentral.gui import vt100
     monkeypatch.setattr(vt100, "_CAPTURE_LIMIT", 64 * 1024)
     term = vt100.Vt100Terminal(send_fn=lambda data: None)
     for i in range(lines):
@@ -370,7 +370,7 @@ def test_a_new_terminal_does_not_sweep_a_live_sessions_parts(qapp, tmp_path, mon
     """Every new terminal deleted capture files a day old — the rotated parts of
     a session still running too (a part is not written once the next starts),
     and Save then left them out without a word."""
-    from turbossh.gui import vt100
+    from sshcentral.gui import vt100
     pytest.importorskip("pyte")
     first = _rotated_terminal(monkeypatch)
     second = None
@@ -400,7 +400,7 @@ def test_a_new_terminal_does_not_sweep_a_live_sessions_parts(qapp, tmp_path, mon
 
 
 def test_a_terminal_keeps_its_capture_parts_fresh(qapp, monkeypatch):
-    """Another TurboSSH process (the embedded GUI next to the desktop one)
+    """Another SSH Central process (the embedded GUI next to the desktop one)
     sweeps by age: a live session keeps its parts' times fresh, quiet or not."""
     pytest.importorskip("pyte")
     term = _rotated_terminal(monkeypatch)

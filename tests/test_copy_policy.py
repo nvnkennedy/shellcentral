@@ -7,7 +7,7 @@ import io
 
 import pytest
 
-from turbossh import _transfer
+from sshcentral import _transfer
 
 
 class _Linked:

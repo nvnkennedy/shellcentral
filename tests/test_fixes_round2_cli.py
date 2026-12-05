@@ -18,13 +18,13 @@ import types
 
 import pytest
 
-from turbossh import cli
+from sshcentral import cli
 
 
 @pytest.fixture()
 def run(capsys, monkeypatch, ssh_server):
     """run(*argv) -> (exit code, stdout, stderr), against the loopback server."""
-    monkeypatch.setenv("TURBOSSH_PASSWORD", "good")
+    monkeypatch.setenv("SSHCENTRAL_PASSWORD", "good")
 
     def _run(*argv, target=True):
         args = [str(a) for a in argv]
@@ -47,7 +47,7 @@ def serial_port(monkeypatch):
     """Install a fake pyserial port class; returns (serial module, handler module,
     the keyword arguments the last port was opened with)."""
     serial = pytest.importorskip("serial")
-    from turbossh import serial_handler
+    from sshcentral import serial_handler
     opened = {}
 
     class Port:
@@ -149,7 +149,7 @@ def test_a_baud_rate_given_as_text_still_writes(serial_port):
 
 # ------------------------------------------------------------------ 3. FTPS options
 def _fake_tls(monkeypatch, made, fail=None):
-    from turbossh import ftp
+    from sshcentral import ftp
 
     class FakeTLS:
         def __init__(self, context=None):
@@ -176,8 +176,8 @@ def _fake_tls(monkeypatch, made, fail=None):
 def test_ftps_options_can_be_set_on_the_config(monkeypatch, tmp_path):
     """verify_tls / ca_file only existed on FTPHandler: code that builds an
     FTPConfig (and passes it around) could not turn the check off or name a CA."""
-    from turbossh import ftp
-    from turbossh.config import FTPConfig
+    from sshcentral import ftp
+    from sshcentral.config import FTPConfig
     made = []
     _fake_tls(monkeypatch, made)
     cfg = FTPConfig(host="ftp.lab", use_tls=True)
@@ -208,8 +208,8 @@ def test_ftps_options_can_be_set_on_the_config(monkeypatch, tmp_path):
 def test_ftps_can_skip_only_the_host_name_check(monkeypatch):
     """A lab server reached by IP with a CA-signed certificate that lists only its
     name: the choice was all (verify_tls=False) or nothing."""
-    from turbossh import ftp
-    from turbossh.config import FTPConfig
+    from sshcentral import ftp
+    from sshcentral.config import FTPConfig
     made = []
     _fake_tls(monkeypatch, made)
     ftp.FTPHandler(FTPConfig(host="10.0.0.7", use_tls=True),
@@ -218,9 +218,9 @@ def test_ftps_can_skip_only_the_host_name_check(monkeypatch):
 
 
 def test_a_missing_or_bad_ca_file_is_named(monkeypatch, tmp_path):
-    from turbossh import ftp
-    from turbossh.config import FTPConfig
-    from turbossh.exceptions import FTPError
+    from sshcentral import ftp
+    from sshcentral.config import FTPConfig
+    from sshcentral.exceptions import FTPError
     _fake_tls(monkeypatch, [])
     cfg = FTPConfig(host="ftp.lab", use_tls=True)
     missing = tmp_path / "lab-ca.pem"
@@ -236,9 +236,9 @@ def test_a_missing_or_bad_ca_file_is_named(monkeypatch, tmp_path):
 
 
 def test_ftps_certificate_hints_say_where_the_options_go(monkeypatch):
-    from turbossh import ftp
-    from turbossh.config import FTPConfig
-    from turbossh.exceptions import FTPError
+    from sshcentral import ftp
+    from sshcentral.config import FTPConfig
+    from sshcentral.exceptions import FTPError
     untrusted = ssl.SSLCertVerificationError(
         1, "certificate verify failed: unable to get local issuer certificate")
     untrusted.verify_code = 20
@@ -270,8 +270,8 @@ class _FakeFTP:
 
 
 def _ftp_handler(chunks):
-    from turbossh import ftp
-    from turbossh.config import FTPConfig
+    from sshcentral import ftp
+    from sshcentral.config import FTPConfig
     handler = ftp.FTPHandler(FTPConfig(host="x"))
     handler._ftp = _FakeFTP(chunks)
     return handler
@@ -281,7 +281,7 @@ def test_a_download_into_a_file_that_refuses_the_swap_is_written_in_place(
         tmp_path, monkeypatch):
     """A log viewer holding the target open (no delete sharing) refuses the
     rename: the finished download was deleted and "Access is denied" shown."""
-    from turbossh import ftp
+    from sshcentral import ftp
     target = tmp_path / "trace.log"
     target.write_bytes(b"old")
 
@@ -294,8 +294,8 @@ def test_a_download_into_a_file_that_refuses_the_swap_is_written_in_place(
 
 
 def test_a_download_that_cannot_be_put_in_place_is_kept(tmp_path, monkeypatch):
-    from turbossh import ftp
-    from turbossh.exceptions import FTPError
+    from sshcentral import ftp
+    from sshcentral.exceptions import FTPError
     target = tmp_path / "trace.log"
     target.write_bytes(b"old")
 
@@ -370,7 +370,7 @@ class _Protocol:
 @pytest.fixture()
 def winrm_fake(monkeypatch):
     pytest.importorskip("winrm")
-    from turbossh import winrm_bootstrap
+    from sshcentral import winrm_bootstrap
 
     def install(reply):
         proto = _Protocol(reply)
@@ -386,7 +386,7 @@ def winrm_fake(monkeypatch):
 def test_the_online_install_gives_a_slow_update_source_time(winrm_fake):
     """Add-WindowsCapability from a slow WSUS took longer than ten minutes and
     succeeded in 2.0.0; the new deadline stopped it."""
-    from turbossh import winrm_bootstrap as w
+    from sshcentral import winrm_bootstrap as w
     default = inspect.signature(w.enable_openssh_via_winrm).parameters[
         "command_timeout"].default
     assert default >= 30 * 60
@@ -426,8 +426,8 @@ def test_the_offline_install_finds_its_zip_under_a_non_ascii_profile(
     """%TEMP% came back in the OEM code page and was read as UTF-8: "Müller"
     became "M\ufffdller", the ZIP went to (or was looked for in) the wrong folder
     and Expand-Archive failed after the whole upload."""
-    from turbossh import winrm_bootstrap as w
-    stage = "C:\\Users\\M\u00fcller\\AppData\\Local\\Temp\\turbossh_ossh"
+    from sshcentral import winrm_bootstrap as w
+    stage = "C:\\Users\\M\u00fcller\\AppData\\Local\\Temp\\sshcentral_ossh"
     copied = []
     monkeypatch.setattr(w, "_smb_copy", lambda *a, **kw: copied.append(a[4]) or True)
     proto = winrm_fake(_remote(stage))
@@ -435,13 +435,13 @@ def test_the_offline_install_finds_its_zip_under_a_non_ascii_profile(
     assert res["ok"]
     assert copied == [stage + "\\openssh.zip"]
     install = next(s for s in proto.scripts.values() if "Expand-Archive" in s)
-    assert "$zip = Join-Path $env:TEMP 'turbossh_ossh\\openssh.zip'" in install
+    assert "$zip = Join-Path $env:TEMP 'sshcentral_ossh\\openssh.zip'" in install
     assert "\ufffd" not in install
 
 
 def test_the_offline_install_uploads_over_winrm_when_the_folder_is_unknown(
         winrm_fake, monkeypatch, bundle):
-    from turbossh import winrm_bootstrap as w
+    from sshcentral import winrm_bootstrap as w
     monkeypatch.setattr(w, "_smb_copy", lambda *a, **kw: pytest.fail("no SMB"))
     proto = winrm_fake(lambda s: (b"garbled \x81\r\n" if "ToBase64String" in s
                                   else _remote("")(s)))
@@ -452,9 +452,9 @@ def test_the_offline_install_uploads_over_winrm_when_the_folder_is_unknown(
 
 def test_the_offline_install_timeout_says_how_to_wait_longer(winrm_fake, monkeypatch,
                                                               bundle):
-    from turbossh import winrm_bootstrap as w
+    from sshcentral import winrm_bootstrap as w
     monkeypatch.setattr(w, "_smb_copy", lambda *a, **kw: True)
-    winrm_fake(_remote("C:\\T\\turbossh_ossh", install_output=None))
+    winrm_fake(_remote("C:\\T\\sshcentral_ossh", install_output=None))
     with pytest.raises(w.WinRMTimeoutError) as caught:
         w.enable_openssh_via_winrm_offline("h", "u", "pw", bundle, transport="basic",
                                            command_timeout=0.3)
@@ -463,7 +463,7 @@ def test_the_offline_install_timeout_says_how_to_wait_longer(winrm_fake, monkeyp
 
 @pytest.fixture()
 def fake_install(monkeypatch):
-    from turbossh import winrm_bootstrap
+    from sshcentral import winrm_bootstrap
     seen = {}
 
     def install(host, user, password, openssh_dir, **kw):
@@ -492,7 +492,7 @@ class _Terminal(io.StringIO):
 
 def test_install_ssh_remote_at_a_terminal_asks_rather_than_use_the_env(
         run, monkeypatch, fake_install):
-    """TURBOSSH_PASSWORD is set for the SSH targets; sent silently to a domain
+    """SSHCENTRAL_PASSWORD is set for the SSH targets; sent silently to a domain
     account over WinRM, a wrong one counts toward locking it. 2.0.0 asked."""
     asked = []
     monkeypatch.setattr(cli, "prompt_password",
@@ -502,14 +502,14 @@ def test_install_ssh_remote_at_a_terminal_asks_rather_than_use_the_env(
                        "--domain", "CORP", target=False)
     assert code == 0 and fake_install["password"] == "typed"
     assert asked == ["Password for CORP\\adm@h: "]
-    assert "TURBOSSH_PASSWORD is set" in err
+    assert "SSHCENTRAL_PASSWORD is set" in err
 
     # no terminal: the environment is what a script has, and it says so
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     code, _, err = run("install-ssh-remote", "--host", "h", "--user", "adm",
                        target=False)
     assert code == 0 and fake_install["password"] == "good" and len(asked) == 1
-    assert "comes from TURBOSSH_PASSWORD" in err
+    assert "comes from SSHCENTRAL_PASSWORD" in err
 
     # asked for on purpose: used, and named
     monkeypatch.setattr(sys, "stdin", _Terminal("piped\n"))
@@ -525,9 +525,9 @@ def test_a_command_line_jump_host_uses_the_sessions_jump_password(monkeypatch):
     but with a jump password: 2.0.0 sent it, the first fix round sent none.
     Without one of its own, the shared password in Settings goes only to the
     jump host and user in Settings, never to another bastion."""
-    from turbossh.gui import settings
-    from turbossh.gui.sessions import SessionStore
-    monkeypatch.delenv("TURBOSSH_JUMP_PASSWORD", raising=False)
+    from sshcentral.gui import settings
+    from sshcentral.gui.sessions import SessionStore
+    monkeypatch.delenv("SSHCENTRAL_JUMP_PASSWORD", raising=False)
     monkeypatch.setattr(settings, "shared_jump", lambda: {
         "host": "bastion", "user": "", "domain": "", "password": "shared-secret"})
     store = SessionStore()
@@ -549,53 +549,10 @@ def test_a_command_line_jump_host_uses_the_sessions_jump_password(monkeypatch):
         assert jump_password("--jump-host", "BASTION") == "shared-secret"
         assert not jump_password("--jump-host", "other-bastion")
         assert not jump_password("--jump-host", "bastion", "--jump-user", "x")
-        monkeypatch.setenv("TURBOSSH_JUMP_PASSWORD", "from-env")
+        monkeypatch.setenv("SSHCENTRAL_JUMP_PASSWORD", "from-env")
         assert jump_password("--jump-host", "bastion") == "from-env"
     finally:
         store.delete("cli-nojump-box")
-
-
-# ------------------------------------------------------------------ 10. camera-grab lines
-def _script_shell(monkeypatch, ssh_server, pshome):
-    """Make the loopback host answer the default-shell probe with *pshome*."""
-    original = ssh_server.server._run
-
-    def scripted(channel, cmd):
-        if cmd != "echo $PSHOME":
-            return original(channel, cmd)
-        time.sleep(0.2)
-        channel.sendall(pshome.encode() + b"\r\n")
-        channel.send_exit_status(0)
-        channel.close()
-    monkeypatch.setattr(ssh_server.server, "_run", scripted)
-
-
-@pytest.mark.parametrize("pshome", [
-    "C:\\Windows\\System32\\WindowsPowerShell\\v1.0",     # PowerShell default shell
-    "$PSHOME",                                           # cmd echoes it back
-])
-def test_camera_grab_lines_run_under_either_default_shell(run, ssh_server, monkeypatch,
-                                                          tmp_path, pshome):
-    """The grab built raw cmd.exe lines: a PowerShell default shell could not
-    parse them, and cmd /c stripped the first and last quote of the ffmpeg line."""
-    _script_shell(monkeypatch, ssh_server, pshome)
-    (ssh_server.root / "ok").mkdir()
-    (ssh_server.root / "ok" / "turbossh_grab.jpg").write_bytes(b"\xff\xd8jpeg\xff\xd9")
-    out_file = tmp_path / "shot.jpg"
-    code, _, err = run("camera-grab", "--camera", 'Cam "A"|%TEMP%', "--out", out_file)
-    assert code == 0, err
-    assert out_file.read_bytes().startswith(b"\xff\xd8")
-    execs = ssh_server.server.execs
-    grab = next(c for c in execs if "-f dshow" in c)
-    probe = next(c for c in execs if "$env:TEMP" in c)
-    remove = next(c for c in execs if "del " in c)
-    if "WindowsPowerShell" in pshome:
-        for line in (grab, probe, remove):
-            assert line.startswith('cmd /s /c --% "'), line
-    else:
-        assert probe == 'powershell -NoProfile -Command "$env:TEMP"'
-    assert 'ver >nul & "ffmpeg" -y' in grab        # cmd keeps the exe's quotes
-    assert 'video="Cam ATEMP"' in grab            # no " % | from the name
 
 
 # ------------------------------------------------------------------ 5. elevate.ps1
@@ -607,7 +564,7 @@ def _single_quoted_strings(path):
     """The single-quoted string values in a .ps1, as Windows PowerShell 5.1 reads
     the file (it takes one without a BOM to be in the ANSI code page)."""
     command = ("$e=$null; $a=[System.Management.Automation.Language.Parser]::"
-               "ParseFile($env:TURBOSSH_TEST_PS1,[ref]$null,[ref]$e); $a.FindAll("
+               "ParseFile($env:SSHCENTRAL_TEST_PS1,[ref]$null,[ref]$e); $a.FindAll("
                "{param($n) $n -is "
                "[System.Management.Automation.Language.StringConstantExpressionAst]"
                " -and $n.StringConstantType -eq 'SingleQuoted'}, $true) | ForEach-"
@@ -616,7 +573,7 @@ def _single_quoted_strings(path):
     proc = subprocess.run([_windows_powershell(), "-NoProfile", "-NonInteractive",
                            "-Command", command], capture_output=True, text=True,
                           errors="replace", timeout=120,
-                          env=dict(os.environ, TURBOSSH_TEST_PS1=path))
+                          env=dict(os.environ, SSHCENTRAL_TEST_PS1=path))
     return [base64.b64decode(line).decode("utf-8")
             for line in proc.stdout.split()]
 

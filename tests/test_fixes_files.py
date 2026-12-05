@@ -1,5 +1,5 @@
 """Regression tests for the 2.1.0 review fixes in the file browser, the remote
-editor, the Transfers panel and the Camera tab. No network, device or download:
+editor and the Transfers panel. No network, device or download:
 the loopback SSH/SFTP server and fakes stand in."""
 
 from __future__ import annotations
@@ -7,14 +7,12 @@ from __future__ import annotations
 import os
 import socket
 import stat
-import subprocess
-import sys
 import threading
 import time
 
 import pytest
 
-from turbossh.gui import transfer_log as tl
+from sshcentral.gui import transfer_log as tl
 
 
 class Clock:
@@ -63,8 +61,8 @@ from PySide6.QtGui import QDragEnterEvent, QDropEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QHeaderView, QMessageBox  # noqa: E402
 
-from turbossh.gui import ffmpeg_tools, qtutil  # noqa: E402
-from turbossh.gui import sftp_browser as sb  # noqa: E402
+from sshcentral.gui import qtutil  # noqa: E402
+from sshcentral.gui import sftp_browser as sb  # noqa: E402
 
 
 def wait_until(predicate, timeout=20.0):
@@ -78,7 +76,7 @@ def wait_until(predicate, timeout=20.0):
 
 def parts(folder):
     """Temporary transfer files left in *folder*."""
-    return [n for n in os.listdir(folder) if n.endswith((sb._PART, ".turbossh-old"))]
+    return [n for n in os.listdir(folder) if n.endswith((sb._PART, ".sshcentral-old"))]
 
 
 def select(widget, *names):
@@ -127,7 +125,7 @@ def open_editor(widget, name):
 
 # ------------------------------------------------------------ 1: the panel
 def test_transfer_table_repaints_only_what_changed(qapp):
-    from turbossh.gui.transfer_panel import TransferPanel
+    from sshcentral.gui.transfer_panel import TransferPanel
     log = tl.TransferLog(limit=50)
     for n in range(60):
         item_id = log.add("download", f"/r/{n}", f"C:/{n}")
@@ -233,13 +231,13 @@ def test_replacing_without_posix_rename_never_loses_the_old_file():
     with pytest.raises(IOError, match="refused"):
         sb.replace_remote(Server(), "/d/.new", "/d/f.txt")
     aside = calls[0][1]
-    assert calls[0][0] == "/d/f.txt" and aside.endswith(".turbossh-old")
+    assert calls[0][0] == "/d/f.txt" and aside.endswith(".sshcentral-old")
     assert calls[-1] == (aside, "/d/f.txt"), "the old file was not put back"
 
 
 # ------------------------------------------------------------ 3: what the editor opens
 def test_the_editor_opens_only_regular_files_and_reads_a_bounded_amount(monkeypatch):
-    from turbossh.gui import remote_edit
+    from sshcentral.gui import remote_edit
 
     class Attr:
         st_mode, st_size, st_mtime = 0o100644, 0, 1
@@ -289,7 +287,7 @@ def test_double_clicking_a_device_does_not_open_the_editor(remote):
 # ------------------------------------------------------------ 4: closing with edits
 def test_closing_the_browser_keeps_a_modified_editor_open_offline(remote, ssh_server,
                                                                  tmp_path):
-    from turbossh.gui.remote_edit import unsaved_editors
+    from sshcentral.gui.remote_edit import unsaved_editors
     changed = open_editor(remote, "alpha.txt")
     untouched = open_editor(remote, "beta.txt")
     changed.edit.setPlainText("my edit\n")
@@ -395,7 +393,7 @@ def test_a_legacy_8_bit_file_is_edited_byte_for_byte(remote, ssh_server):
 
 
 def test_decoding_keeps_damaged_utf8_apart_from_legacy_files():
-    from turbossh.gui.remote_edit import _decode
+    from sshcentral.gui.remote_edit import _decode
     assert _decode("ok €".encode("utf-8")) == ("ok €", "utf-8", "")
     text, encoding, problem = _decode("é".encode("utf-8") + b"\xa0")
     assert encoding == "utf-8" and problem and "\ufffd" in text
@@ -538,7 +536,7 @@ def test_an_upload_asks_about_a_name_that_differs_only_in_case(remote, tmp_path,
 
 # ------------------------------------------------------------ 8: drags between browsers
 def test_a_drop_from_another_browser_or_folder_is_refused(qapp, ssh, ssh_server, tmp_path):
-    from turbossh.gui.file_browser import FileBrowser
+    from sshcentral.gui.file_browser import FileBrowser
     (ssh_server.root / "docs").mkdir()
     (ssh_server.root / "alpha.txt").write_bytes(b"alpha")
     browser = FileBrowser(ssh)
@@ -589,7 +587,7 @@ def test_a_drop_from_another_browser_or_folder_is_refused(qapp, ssh, ssh_server,
 # ------------------------------------------------------------ 10: the recycle bin
 @pytest.mark.skipif(not hasattr(QFile, "moveToTrash"), reason="needs Qt 5.15")
 def test_a_delete_that_cannot_use_the_recycle_bin_asks_first(qapp, tmp_path, monkeypatch):
-    from turbossh.gui.file_browser import LocalPane
+    from sshcentral.gui.file_browser import LocalPane
     keep = tmp_path / "keep.txt"
     keep.write_text("x")
     threads, asked, gone = [], [], []
@@ -615,7 +613,7 @@ def test_a_delete_that_cannot_use_the_recycle_bin_asks_first(qapp, tmp_path, mon
 
 # ------------------------------------------------------------ 11: the saved folder
 def test_the_saved_local_folder_is_checked_off_the_gui_thread(qapp, tmp_path, monkeypatch):
-    from turbossh.gui import file_browser
+    from sshcentral.gui import file_browser
     saved = tmp_path / "saved"
     saved.mkdir()
     checks, real = [], os.path.isdir
@@ -688,8 +686,8 @@ def test_cancel_frees_a_transfer_stuck_on_a_dead_link(remote, tmp_path, monkeypa
 # ------------------------------------------------------------ rebind (reconnect)
 def test_rebind_keeps_the_queue_history_and_unsaved_edits(qapp, ssh, ssh_server, make_config,
                                                         tmp_path, monkeypatch):
-    from turbossh import SSHHandler
-    from turbossh.gui.file_browser import FileBrowser
+    from sshcentral import SSHHandler
+    from sshcentral.gui.file_browser import FileBrowser
     root = ssh_server.root
     (root / "alpha.txt").write_bytes(b"alpha\n")
     data = os.urandom(3 * 1024 * 1024)
@@ -734,314 +732,3 @@ def test_rebind_keeps_the_queue_history_and_unsaved_edits(qapp, ssh, ssh_server,
         browser.deleteLater()
         QTest.qWait(50)
         fresh.disconnect()
-
-
-# ------------------------------------------------------------ the Camera tab
-@pytest.fixture()
-def panel(qapp, monkeypatch):
-    from turbossh.gui import camera_widget
-    monkeypatch.setattr(ffmpeg_tools, "cached_ffmpeg", lambda: sys.executable)
-    monkeypatch.setattr(ffmpeg_tools, "ensure_local_ffmpeg",
-                        lambda log=None, cancel=None: sys.executable)
-    monkeypatch.setattr(ffmpeg_tools, "list_local_cameras", lambda ff: ["Cam A"])
-    widget = camera_widget.CameraPanel()
-    widget.show()
-    assert wait_until(lambda: widget.camera.count() == 1)
-    yield widget
-    widget.close_session()
-    widget.deleteLater()
-    QTest.qWait(50)
-
-
-def test_a_recording_whose_ffmpeg_quits_is_reported_at_once(panel, monkeypatch, tmp_path):
-    from turbossh.gui import camera_widget
-    warned = []
-    monkeypatch.setattr(camera_widget.QMessageBox, "warning",
-                        lambda *a, **k: warned.append(a[2]))
-    monkeypatch.setattr(camera_widget.QFileDialog, "getSaveFileName",
-                        lambda *a, **k: (str(tmp_path / "rec.mp4"), ""))
-    reader = camera_widget._FrameReader(lambda n: b"")
-    reader.start()
-    panel.reader = reader
-    try:
-        panel._toggle_record()       # "ffmpeg" is Python here: it rejects -y at once
-        assert panel._rec_proc is not None
-        assert wait_until(lambda: warned, 15), "still 'Recording…' after ffmpeg quit"
-        assert panel._rec_proc is None and panel.status.text() == "Recording failed"
-        assert panel.rec_btn.text() == "⏺ Record"
-    finally:
-        reader.stop()
-        panel.reader = None
-
-
-def test_a_finishing_recording_is_never_killed_while_it_still_writes(tmp_path):
-    from turbossh.gui.camera_widget import _wait_for_recorder
-    path = tmp_path / "rec.mp4"
-    path.write_bytes(b"")
-    grown = []
-
-    class Proc:
-        calls, killed_at = 0, None
-
-        def wait(self, timeout=None):
-            if self.killed_at is not None:
-                return -9
-            self.calls += 1
-            if self.calls <= 8:                          # still writing its trailer
-                with open(path, "ab") as fh:
-                    fh.write(b"x")
-                grown.append(time.monotonic())
-            time.sleep(0.05)
-            raise subprocess.TimeoutExpired("ffmpeg", timeout)
-
-        def kill(self):
-            self.killed_at = time.monotonic()
-    proc = Proc()
-    _wait_for_recorder(proc, str(path), stall=0.6)
-    assert proc.calls > 8 and proc.killed_at is not None
-    assert proc.killed_at - grown[-1] >= 0.6, "killed while the file was growing"
-
-    class Quick:
-        def __init__(self):
-            self.calls = 0
-
-        def wait(self, timeout=None):
-            self.calls += 1
-            if self.calls < 3:
-                raise subprocess.TimeoutExpired("ffmpeg", timeout)
-            return 0
-
-        def kill(self):
-            pytest.fail("a finished recording was killed")
-    _wait_for_recorder(Quick(), str(path), stall=0.1)
-
-
-def test_recordings_are_fragmented_mp4_without_a_final_rewrite():
-    from turbossh.gui import camera_widget
-    flags = camera_widget._REC_ARGS[camera_widget._REC_ARGS.index("-movflags") + 1]
-    assert "frag_keyframe" in flags and "faststart" not in flags
-
-
-def test_failed_starts_close_their_stderr_files(panel, monkeypatch, tmp_path):
-    from turbossh.gui import camera_widget
-    made, real = [], camera_widget.tempfile.TemporaryFile
-
-    def temp(*a, **k):
-        made.append(real())
-        return made[-1]
-
-    def cannot_run(*a, **k):
-        raise OSError("cannot run")
-    monkeypatch.setattr(camera_widget.tempfile, "TemporaryFile", temp)
-    monkeypatch.setattr(camera_widget.subprocess, "Popen", cannot_run)
-    monkeypatch.setattr(camera_widget.QMessageBox, "warning", lambda *a, **k: None)
-    monkeypatch.setattr(camera_widget.QFileDialog, "getSaveFileName",
-                        lambda *a, **k: (str(tmp_path / "rec.mp4"), ""))
-    panel._start_local("Cam A", 640, 480, 15)
-    assert made[-1].closed and panel._proc_err is None and panel.reader is None
-    panel.reader = camera_widget._FrameReader(lambda n: None)
-    try:
-        panel._toggle_record()
-        assert len(made) == 2 and made[-1].closed and panel._rec_err is None
-    finally:
-        panel.reader = None
-
-
-def test_stop_closes_the_remote_channels_off_the_gui_thread(panel):
-    on_gui = []
-
-    class Channel:
-        def close(self):
-            on_gui.append(threading.current_thread() is threading.main_thread())
-
-    class Handler:
-        def webcam_release(self, **_k):
-            on_gui.append(threading.current_thread() is threading.main_thread())
-
-        def disconnect(self):
-            pass
-    chan = Channel()
-    chan._ffmpeg_exec = Channel()
-    panel._handler, panel._chan = Handler(), chan
-    panel._stop_stream()
-    assert qtutil.wait_for_teardowns(10)
-    assert on_gui == [False, False, False]               # two closes, one release
-    panel._handler = None
-
-
-def test_dropping_a_scan_cancels_its_download(panel, monkeypatch):
-    from turbossh.gui import camera_widget
-    started = threading.Event()
-
-    def slow(log=None, cancel=None):
-        started.set()
-        if cancel.wait(10):
-            raise RuntimeError("The ffmpeg download was cancelled.")
-        return "never cancelled"
-    monkeypatch.setattr(ffmpeg_tools, "ensure_local_ffmpeg", slow)
-    prep = camera_widget._LocalPrep()
-    panel._start_prep(prep, panel._local_ready)
-    assert started.wait(5)
-    panel._drop_prep()                                   # e.g. the source changed
-    assert prep.cancel.is_set()
-    assert wait_until(lambda: not prep.isRunning(), 5)
-
-
-def test_the_remote_ffmpeg_upload_can_be_cancelled(ssh, ssh_server, tmp_path, monkeypatch):
-    local = tmp_path / "ffmpeg.exe"
-    local.write_bytes(os.urandom(200_000))
-    cancel = threading.Event()
-    push = ssh.push
-
-    def cancelled_midway(src, dst, safe=None, callback=None):
-        def progress(done, total):
-            cancel.set()                                 # the tab was closed
-            callback(done, total)
-        return push(src, dst, safe=safe, callback=progress)
-    monkeypatch.setattr(ssh, "push", cancelled_midway)
-    with pytest.raises(RuntimeError, match="cancelled"):
-        ffmpeg_tools.ensure_remote_ffmpeg(ssh, str(local), remote_dir="/cam", cancel=cancel)
-    leftovers = os.listdir(ssh_server.root / "cam") if (ssh_server.root / "cam").exists() else []
-    assert "ffmpeg.exe" not in leftovers and "ffmpeg.exe.part" not in leftovers
-    with pytest.raises(RuntimeError, match="cancelled"):        # before it starts
-        ffmpeg_tools.ensure_remote_ffmpeg(ssh, str(local), remote_dir="/cam", cancel=cancel)
-
-
-def test_force_is_not_the_default_and_says_what_it_stops(panel, monkeypatch):
-    from turbossh.gui import camera_widget
-    asked = []
-
-    def question(_parent, _title, text, _buttons=None, default=None):
-        asked.append((text, default))
-        return camera_widget.QMessageBox.No
-    monkeypatch.setattr(camera_widget.QMessageBox, "question", question)
-    monkeypatch.setattr(camera_widget.QMessageBox, "warning", lambda *a, **k: None)
-    panel._handler = object()
-    panel._last_remote = ("Cam A", 640, 480, 15, False)
-    try:
-        panel._remote_start_fail(panel._stream_gen, "Could not run graph: device in use")
-        text, default = asked[0]
-        assert default == camera_widget.QMessageBox.No
-        assert "EVERY TurboSSH camera stream" in text
-        panel._remote_no_video("Cam A", "no frames", probed=False)
-        text, default = asked[1]
-        assert default == camera_widget.QMessageBox.No
-        assert "EVERY TurboSSH camera stream" in text
-    finally:
-        panel._handler = None
-
-
-def test_the_probe_keeps_the_camera_name_inside_its_quotes(qapp):
-    from turbossh.gui.camera_widget import _RemoteProbe
-    sent = []
-
-    class Channel:
-        def settimeout(self, _t):
-            pass
-
-        def exec_command(self, cmd):
-            sent.append(cmd)
-
-        def recv_stderr_ready(self):
-            return False
-
-        def recv_ready(self):
-            return False
-
-        def exit_status_ready(self):
-            return True
-
-        def close(self):
-            pass
-
-    class Transport:
-        def open_session(self, timeout=None):
-            return Channel()
-
-    class Handler:                          # what SSHHandler offers the probe
-        transport = Transport()
-
-        def _cmd_line(self, line):          # cmd.exe default shell: unchanged
-            return line
-    probe = _RemoteProbe(Handler(), "C:\\t\\ffmpeg.exe", 'Cam "1" %TEMP% $x`y')
-    probe.run()
-    assert 'video="Cam 1 TEMP xy"' in sent[0]
-
-
-def test_ffmpeg_is_never_taken_from_the_current_folder(tmp_path, monkeypatch):
-    here, elsewhere = tmp_path / "here", tmp_path / "bin"
-    here.mkdir()
-    elsewhere.mkdir()
-    exe = here / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
-    exe.write_bytes(b"MZ")
-    os.chmod(str(exe), 0o755)
-    monkeypatch.chdir(str(here))
-    monkeypatch.setenv("PATH", os.pathsep.join(["", ".", "relative", str(elsewhere)]))
-    assert ffmpeg_tools._which("ffmpeg") is None
-    monkeypatch.setenv("PATH", str(here))
-    assert ffmpeg_tools._which("ffmpeg") == str(exe)
-
-
-# ------------------------------------------------------------ follow-ups with the core fixes
-def test_replacing_the_remote_ffmpeg_force_releases_it():
-    """webcam_release() now stops only the streams the calling handler started;
-    replacing the exe on a fresh connection must stop any ffmpeg running it."""
-    from turbossh.gui import ffmpeg_tools
-    calls = []
-
-    class Ssh:
-        def __init__(self):
-            self.renamed = False
-
-        def rename(self, part, dest, safe=False):
-            if not self.renamed:
-                self.renamed = True
-                raise OSError("in use")
-
-        def webcam_release(self, **kwargs):
-            calls.append(kwargs)
-
-        def remove(self, path, safe=False):
-            pass
-
-    ffmpeg_tools._replace_remote(Ssh(), "C:/t/ffmpeg.part", "C:/t/ffmpeg.exe")
-    assert calls and calls[0].get("force") is True
-
-
-def test_camera_probes_use_command_lines_for_the_remote_shell(qapp):
-    """The probe's and the device listing's ffmpeg lines are cmd.exe syntax; they
-    go through the handler's _cmd_line so a PowerShell default shell works too."""
-    from turbossh.gui import camera_widget
-    wrapped, opened = [], []
-
-    class Chan:
-        def settimeout(self, _t):
-            pass
-
-        def exec_command(self, cmd):
-            opened.append(cmd)
-
-        def exit_status_ready(self):
-            return True
-
-        def recv_stderr_ready(self):
-            return False
-
-        def recv_ready(self):
-            return False
-
-        def close(self):
-            pass
-
-    class Handler:
-        transport = type("T", (), {"open_session": staticmethod(lambda timeout=None: Chan())})()
-
-        def _cmd_line(self, line):
-            wrapped.append(line)
-            return "WRAPPED " + line
-
-    probe = camera_widget._RemoteProbe(Handler(), "C:/t/ffmpeg.exe", 'Cam "1"')
-    probe.run()
-    assert wrapped and wrapped[0].startswith('"C:/t/ffmpeg.exe"')
-    assert opened == ["WRAPPED " + wrapped[0]]
-    assert 'video="Cam 1"' in wrapped[0]          # the quote was stripped from the name

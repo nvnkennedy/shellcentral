@@ -10,8 +10,8 @@ import os
 
 import pytest
 
-from turbossh import _jsonstore, update
-from turbossh.results import strip_ansi
+from sshcentral import _jsonstore, update
+from sshcentral.results import strip_ansi
 
 
 # ------------------------------------------------------------------ results
@@ -63,14 +63,14 @@ def test_unreadable_file_is_copied_aside_and_reported(tmp_path):
 # ------------------------------------------------------------------ sessions
 @pytest.fixture()
 def store_file(tmp_path, monkeypatch):
-    from turbossh.gui import sessions
+    from sshcentral.gui import sessions
     path = tmp_path / "sessions.json"
     monkeypatch.setattr(sessions, "_FILE", str(path))
     return path
 
 
 def test_session_store_survives_a_corrupt_file(store_file):
-    from turbossh.gui.sessions import SessionStore
+    from sshcentral.gui.sessions import SessionStore
     store_file.write_text('[{"name": "kept"')
     store = SessionStore()
     assert store.sessions == [] and store.load_problem
@@ -80,7 +80,7 @@ def test_session_store_survives_a_corrupt_file(store_file):
 
 
 def test_session_save_replaces_in_place_and_rename_moves_secrets(store_file):
-    from turbossh.gui.sessions import SessionStore
+    from sshcentral.gui.sessions import SessionStore
     store = SessionStore()
     for name in ("a", "b", "c"):
         store.save({"name": name, "host": name}, f"pw-{name}", f"jump-{name}")
@@ -103,7 +103,7 @@ def test_session_save_replaces_in_place_and_rename_moves_secrets(store_file):
 
 
 def test_two_windows_do_not_overwrite_each_others_sessions(store_file):
-    from turbossh.gui.sessions import SessionStore
+    from sshcentral.gui.sessions import SessionStore
     first, second = SessionStore(), SessionStore()
     first.save({"name": "from-first"})
     second.save({"name": "from-second"})                 # had a stale, empty list
@@ -121,9 +121,9 @@ def test_version_comparison():
 
 def test_owning_python_is_found_from_where_the_exe_lives(tmp_path):
     def exe_under(prefix):
-        folder = prefix / "Lib" / "site-packages" / "turbossh" / "bin"
+        folder = prefix / "Lib" / "site-packages" / "sshcentral" / "bin"
         folder.mkdir(parents=True)
-        exe = folder / "turbossh-gui.exe"
+        exe = folder / "sshcentral-gui.exe"
         exe.write_text("x")
         return str(exe)
 
@@ -139,7 +139,7 @@ def test_owning_python_is_found_from_where_the_exe_lives(tmp_path):
     assert update.owning_python(exe) == str(venv / "Scripts" / "python.exe")
 
     # a downloaded, standalone exe: nothing for pip to upgrade
-    lone = tmp_path / "Downloads" / "turbossh-gui.exe"
+    lone = tmp_path / "Downloads" / "sshcentral-gui.exe"
     lone.parent.mkdir()
     lone.write_text("x")
     assert update.owning_python(str(lone)) is None
@@ -147,17 +147,17 @@ def test_owning_python_is_found_from_where_the_exe_lives(tmp_path):
 
 def test_update_script_waits_pins_verifies_and_quotes():
     script = update.build_update_script(r"C:\Users\O'Brien\py\python.exe", "1.7.0",
-                                        r"C:\app\turbossh-gui.exe", 4242)
+                                        r"C:\app\sshcentral-gui.exe", 4242)
     assert "Wait-Process -Id 4242" in script
-    assert "'turbossh==1.7.0'" in script
-    assert "turbossh.__version__" in script
+    assert "'sshcentral==1.7.0'" in script
+    assert "sshcentral.__version__" in script
     assert r"'C:\Users\O''Brien\py\python.exe'" in script
     assert "Start-Sleep" not in script
 
 
 # ------------------------------------------------------------------ tunnels
 def test_each_remote_forward_gets_its_own_handler():
-    from turbossh.tunnel import RemoteForward
+    from sshcentral.tunnel import RemoteForward
 
     class FakeTransport:
         def __init__(self):
@@ -190,16 +190,16 @@ def test_each_remote_forward_gets_its_own_handler():
 
 
 def test_local_forward_does_not_share_a_busy_port_on_windows():
-    from turbossh.tunnel import _ForwardServer
+    from sshcentral.tunnel import _ForwardServer
     assert _ForwardServer.allow_reuse_address is (os.name != "nt")
 
 
 # ------------------------------------------------------------------ serial
 def test_serial_errors_are_part_of_our_hierarchy(monkeypatch):
-    serial_handler = pytest.importorskip("turbossh.serial_handler")
+    serial_handler = pytest.importorskip("sshcentral.serial_handler")
     if not serial_handler.serial_available():
         pytest.skip("pyserial not installed")
-    from turbossh import SSHError
+    from sshcentral import SSHError
 
     def boom(*args, **kwargs):
         raise serial_handler.serial.SerialException("could not open port 'COM99'")
@@ -210,7 +210,7 @@ def test_serial_errors_are_part_of_our_hierarchy(monkeypatch):
 
 
 def test_serial_read_available_asks_only_for_what_has_arrived():
-    serial_handler = pytest.importorskip("turbossh.serial_handler")
+    serial_handler = pytest.importorskip("sshcentral.serial_handler")
     if not serial_handler.serial_available():
         pytest.skip("pyserial not installed")
 
@@ -235,7 +235,7 @@ def test_serial_read_available_asks_only_for_what_has_arrived():
 
 # ------------------------------------------------------------------ winrm
 def test_shared_winrm_shell_reuses_one_shell():
-    from turbossh.winrm_bootstrap import _SharedShell
+    from sshcentral.winrm_bootstrap import _SharedShell
     calls = []
 
     class Protocol:
@@ -265,7 +265,7 @@ def test_shared_winrm_shell_reuses_one_shell():
 
 
 def test_winrm_scripts_set_one_port_line_and_update_the_firewall_rule():
-    from turbossh import winrm_bootstrap as w
+    from sshcentral import winrm_bootstrap as w
     for script in (w._ENABLE_SCRIPT.format(ssh_port=2222, extra=""),
                    w._INSTALL_FROM_ZIP.format(zip="z", port=2222)):
         assert "@('Port 2222')" in script
@@ -274,8 +274,8 @@ def test_winrm_scripts_set_one_port_line_and_update_the_firewall_rule():
 
 # ------------------------------------------------------------------ logging
 def test_the_library_does_not_own_logging():
-    from turbossh import SSHConfig, SSHHandler
-    package = logging.getLogger("turbossh")
+    from sshcentral import SSHConfig, SSHHandler
+    package = logging.getLogger("sshcentral")
     level_before = package.level
     noisy = SSHHandler(SSHConfig(host="log-test-host"))
     quiet = SSHHandler(SSHConfig(host="log-test-host"), quiet=True)
@@ -291,7 +291,7 @@ def test_the_library_does_not_own_logging():
 
 # ------------------------------------------------------------------ pool
 def test_pool_pull_template_tolerates_other_braces(monkeypatch):
-    from turbossh import SSHConfig, SSHPool
+    from sshcentral import SSHConfig, SSHPool
     pool = SSHPool([SSHConfig(host="h1", password="x")])
     handler = pool.handlers["h1"]
     handler.connect = lambda: None
@@ -304,7 +304,7 @@ def test_pool_pull_template_tolerates_other_braces(monkeypatch):
 
 # ------------------------------------------------------------------ CLI
 def test_cli_version_and_exit_codes(capsys, monkeypatch):
-    from turbossh import __version__, cli
+    from sshcentral import __version__, cli
     with pytest.raises(SystemExit) as stop:
         cli.main(["--version"])
     assert stop.value.code == 0 and __version__ in capsys.readouterr().out
@@ -325,8 +325,8 @@ def test_cli_version_and_exit_codes(capsys, monkeypatch):
 def test_cli_does_not_import_paramiko_until_it_connects():
     import subprocess
     import sys
-    code = ("import sys, turbossh.cli; "
-            "print('turbossh.core' in sys.modules, 'paramiko' in sys.modules)")
+    code = ("import sys, sshcentral.cli; "
+            "print('sshcentral.core' in sys.modules, 'paramiko' in sys.modules)")
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out = subprocess.run([sys.executable, "-c", code], capture_output=True,
                          text=True, cwd=root)
@@ -334,12 +334,12 @@ def test_cli_does_not_import_paramiko_until_it_connects():
 
 
 def test_cli_run_with_password_from_stdin(ssh_server, monkeypatch, capsys):
-    from turbossh import cli
+    from sshcentral import cli
     monkeypatch.setattr("sys.stdin", io.StringIO("good\n"))
     code = cli.main(["run", "--host", "127.0.0.1", "--port", str(ssh_server.port),
                      "--user", "u", "--password-stdin", "exit", "3"])
     assert code == 3                                     # the remote exit code
-    monkeypatch.setenv("TURBOSSH_PASSWORD", "good")
+    monkeypatch.setenv("SSHCENTRAL_PASSWORD", "good")
     code = cli.main(["run", "--host", "127.0.0.1", "--port", str(ssh_server.port),
                      "--user", "u", "--json", "echo"])
     assert code == 0
@@ -347,7 +347,7 @@ def test_cli_run_with_password_from_stdin(ssh_server, monkeypatch, capsys):
 
 
 def test_cli_stored_credentials_are_per_host(monkeypatch):
-    from turbossh import cli
+    from sshcentral import cli
     assert cli._vault_key("root", "10.0.0.5") == "root@10.0.0.5"
     assert cli._vault_key("root", None) == "root"
     assert cli._ps_quote("C:\\Users\\O'Brien") == "'C:\\Users\\O''Brien'"

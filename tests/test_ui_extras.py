@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 # ------------------------------------------------------------------ themes
 def test_every_theme_defines_every_token_and_builds_a_stylesheet(qapp):
-    from turbossh.gui import theme
+    from sshcentral.gui import theme
     tokens = set(theme.THEMES["dark"])
     assert len(theme.THEME_NAMES) >= 8
     for name in theme.THEME_NAMES:
@@ -31,7 +31,7 @@ def test_every_theme_defines_every_token_and_builds_a_stylesheet(qapp):
 
 
 def test_theme_toggle_pairs_dark_with_light():
-    from turbossh.gui import theme
+    from sshcentral.gui import theme
     for name in theme.THEME_NAMES:
         other = theme.counterpart(name)
         assert other in theme.THEMES
@@ -45,7 +45,7 @@ def test_theme_toggle_pairs_dark_with_light():
 # ------------------------------------------------------------------ window
 @pytest.fixture()
 def window(qapp):
-    from turbossh.gui.main_window import MainWindow
+    from sshcentral.gui.main_window import MainWindow
 
     class Window(MainWindow):
         def closeEvent(self, event):
@@ -97,19 +97,19 @@ def test_notify_reaches_the_log_the_status_bar_and_a_toast(window):
 
 
 def test_local_terminal_opens_in_a_tab_and_the_summary_counts_it(window):
-    assert window._summary.text() == ""
+    assert window._summary.text() == "0 sessions open"
     window.open_local_terminal()
     page = window.tabs.currentWidget()
     assert type(page).__name__ == "LocalTerminalWidget"
-    assert "1 open session" in window._summary.text()
+    assert window._summary.text() == "1 session open"
     assert window._current_term() is page.term
     window._close_tab(window.tabs.indexOf(page))
-    assert window._summary.text() == ""
+    assert window._summary.text() == "0 sessions open"
 
 
 # ------------------------------------------------------------------ log viewer
 def test_log_lines_are_coloured_by_level(qapp):
-    from turbossh.gui.logs_tab import LogsTab
+    from sshcentral.gui.logs_tab import LogsTab
     tab = LogsTab()
     tab._accept(["kernel: all fine", "sshd[1]: error: bad key", "WARNING: disk 91%",
                  "DEBUG handshake ok"])
@@ -129,7 +129,7 @@ def test_log_lines_are_coloured_by_level(qapp):
 
 
 def test_find_in_log_walks_matches_and_wraps(qapp):
-    from turbossh.gui.logs_tab import LogsTab
+    from sshcentral.gui.logs_tab import LogsTab
     tab = LogsTab()
     tab._accept(["alpha needle", "beta", "gamma NEEDLE", "delta"])
 
@@ -153,7 +153,7 @@ def test_find_in_log_walks_matches_and_wraps(qapp):
 
 
 def test_toast_goes_away_by_itself(window, monkeypatch):
-    from turbossh.gui import toast
+    from sshcentral.gui import toast
     monkeypatch.setitem(toast.KINDS, "info", ("#fff", "#1f6feb", 0.2))
     window._toasts.show("brief", "info")
     assert len(window._toasts.toasts) == 1

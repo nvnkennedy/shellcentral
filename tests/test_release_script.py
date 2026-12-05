@@ -150,34 +150,34 @@ def test_pypi_is_asked_whether_the_version_is_there():
     asked = []
     release.pypi_has("9.9.9", lambda url, token=None: asked.append(url),
                      index="https://test.pypi.org")
-    assert asked == ["https://test.pypi.org/pypi/turbossh/9.9.9/json"]
+    assert asked == ["https://test.pypi.org/pypi/sshcentral/9.9.9/json"]
 
 
 # ------------------------------------------------------------------ the checkout
 def test_the_checkout_must_be_the_commit_and_nothing_more(monkeypatch):
     """The build packs the folder, not git: a file git does not have, or one it
     ignores inside the package, would be published untested."""
-    status = (" M turbossh/core.py\n?? turbossh/gui/wip.py\n?? notes.txt\n"
-              "!! turbossh/bin/turbossh-gui.exe\n!! turbossh/gui/__pycache__/x.pyc\n"
-              "!! turbossh/lab-notes.md\n!! build/\n!! .pytest_cache/\n")
+    status = (" M sshcentral/core.py\n?? sshcentral/gui/wip.py\n?? notes.txt\n"
+              "!! sshcentral/bin/sshcentral-gui.exe\n!! sshcentral/gui/__pycache__/x.pyc\n"
+              "!! sshcentral/lab-notes.md\n!! build/\n!! .pytest_cache/\n")
     monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True: status)
     text = "\n".join(release.tree_problems())
-    for what in ("M turbossh/core.py", "turbossh/gui/wip.py", "notes.txt",
-                 "turbossh/lab-notes.md"):
+    for what in ("M sshcentral/core.py", "sshcentral/gui/wip.py", "notes.txt",
+                 "sshcentral/lab-notes.md"):
         assert what in text, what
-    for fine in ("turbossh-gui.exe", "__pycache__", "build/", ".pytest_cache"):
+    for fine in ("sshcentral-gui.exe", "__pycache__", "build/", ".pytest_cache"):
         assert fine not in text, fine
     monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True:
-                        "!! turbossh/bin/turbossh-gui.exe\n!! dist/\n")
+                        "!! sshcentral/bin/sshcentral-gui.exe\n!! dist/\n")
     assert release.tree_problems() == []
 
 
 def test_files_git_is_told_not_to_check_count_as_changed(monkeypatch):
-    listing = {"status": "", "ls-files": "H README.md\nS turbossh/x.py\nh turbossh/y.py\n"}
+    listing = {"status": "", "ls-files": "H README.md\nS sshcentral/x.py\nh sshcentral/y.py\n"}
     monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True:
                         listing[args[0]])
     (problem,) = release.tree_problems()
-    assert "turbossh/x.py" in problem and "turbossh/y.py" in problem
+    assert "sshcentral/x.py" in problem and "sshcentral/y.py" in problem
     assert "README.md" not in problem
 
 
@@ -196,7 +196,7 @@ def test_a_checkout_that_changed_during_the_build_is_not_published(monkeypatch):
 
 
 def test_the_exe_must_be_built_after_the_last_change_to_the_package(monkeypatch, tmp_path):
-    exe = tmp_path / "turbossh-gui.exe"
+    exe = tmp_path / "sshcentral-gui.exe"
     monkeypatch.setattr(release, "EXE", exe)
     changed = {"at": 1_000_000}
     monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True:
@@ -262,13 +262,13 @@ def test_a_ready_commit_is_released_once_ci_passed_on_it(repo):
 
 def test_every_reason_not_to_release_is_listed_and_ci_is_not_asked(repo):
     repo.version, repo.branch = "2.1.1", "claude/x"
-    repo.tree = ["Uncommitted changes - ...:\n      M turbossh/core.py"]
+    repo.tree = ["Uncommitted changes - ...:\n      M sshcentral/core.py"]
     repo.pushed, repo.tag, repo.on_pypi = "b" * 40, "c" * 40, True
     repo.exe, repo.changelog = "the exe is old", ""
     with pytest.raises(release.ReleaseError) as err:
         release.preflight("2.1.2", _args())
     text = str(err.value)
-    for what in ("says 2.1.1", "no '## 2.1.2' section", "'claude/x'", "turbossh/core.py",
+    for what in ("says 2.1.1", "no '## 2.1.2' section", "'claude/x'", "sshcentral/core.py",
                  "main on GitHub is bbbbbbb", "Tag v2.1.2 here is on ccccccc",
                  "on https://pypi.org already", "the exe is old"):
         assert what in text, what

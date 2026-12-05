@@ -1,12 +1,12 @@
 """
-Minimal PySide6 demo for turbossh — fill in host/credentials, Connect, Run.
+Minimal PySide6 demo for sshcentral — fill in host/credentials, Connect, Run.
 
-    pip install "turbossh[gui]"          # or: pip install PySide6
+    pip install "sshcentral[gui]"          # or: pip install PySide6-Essentials
     python examples/pyside6_demo.py
 
 Shows the intended GUI pattern for using the library from your own widgets: a
 safe-mode SSHHandler, every blocking call on a worker thread, so the GUI never
-blocks or crashes on an SSH error. To embed the whole TurboSSH GUI instead, see
+blocks or crashes on an SSH error. To embed the whole SSH Central GUI instead, see
 examples/embed_demo.py.
 """
 
@@ -14,14 +14,14 @@ import sys
 from PySide6.QtWidgets import (QApplication, QWidget, QGridLayout, QLabel,
                                QLineEdit, QPushButton, QTextEdit, QSpinBox)
 
-from turbossh import SSHConfig, SSHHandler
-from turbossh.gui.qtutil import close_jobs, run_job
+from sshcentral import SSHConfig, SSHHandler
+from sshcentral.gui.qtutil import close_jobs, run_job
 
 
 class Demo(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("turbossh PySide6 demo")
+        self.setWindowTitle("sshcentral PySide6 demo")
         self.resize(640, 480)
         self.ssh = None
         self.jobs = set()          # worker threads; close_jobs() parks them on exit

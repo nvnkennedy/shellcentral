@@ -19,8 +19,8 @@ from PySide6.QtCore import QFile, QPoint  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QMenu, QMessageBox  # noqa: E402
 
-from turbossh.gui import transfer_log as tl  # noqa: E402
-from turbossh.gui import sftp_browser as sb  # noqa: E402
+from sshcentral.gui import transfer_log as tl  # noqa: E402
+from sshcentral.gui import sftp_browser as sb  # noqa: E402
 
 
 def wait_until(predicate, timeout=20.0):
@@ -64,7 +64,7 @@ def remote(qapp, ssh, ssh_server):
 @pytest.fixture()
 def fresh(make_config):
     """A second connection to the same server: what a reconnect hands over."""
-    from turbossh import SSHHandler
+    from sshcentral import SSHHandler
     handler = SSHHandler(make_config(), quiet=True)
     handler.connect()
     yield handler
@@ -79,7 +79,7 @@ needs_trash = pytest.mark.skipif(not hasattr(QFile, "moveToTrash"), reason="need
 def test_a_failed_recycle_is_not_counted_as_moved_with_the_real_qt(qapp, tmp_path):
     """PyQt5's static QFile.moveToTrash returns (ok, path in the bin), and
     (False, '') is true: every failed move counted as done."""
-    from turbossh.gui.file_browser import _trash
+    from sshcentral.gui.file_browser import _trash
     missing = str(tmp_path / "gone" / "nothing.txt")
     moved, left = _trash([missing])
     assert moved == 0, "a file that was not recycled was counted as moved"
@@ -91,7 +91,7 @@ def test_a_failed_recycle_is_not_counted_as_moved_with_the_real_qt(qapp, tmp_pat
                                            ((True, "C:/$Recycle.Bin/x"), 1), (True, 1)])
 def test_moving_to_the_trash_reads_a_tuple_or_a_bool(qapp, tmp_path, monkeypatch,
                                                       answer, moved):
-    from turbossh.gui.file_browser import _trash
+    from sshcentral.gui.file_browser import _trash
     monkeypatch.setattr(QFile, "moveToTrash", staticmethod(lambda path: answer))
     done, left = _trash([str(tmp_path / "x.txt")])
     assert (done, len(left)) == (moved, 1 - moved)
@@ -100,7 +100,7 @@ def test_moving_to_the_trash_reads_a_tuple_or_a_bool(qapp, tmp_path, monkeypatch
 @needs_trash
 def test_a_locked_file_that_is_not_recycled_asks_before_deleting_it(qapp, tmp_path,
                                                                     monkeypatch):
-    from turbossh.gui.file_browser import LocalPane
+    from sshcentral.gui.file_browser import LocalPane
     locked = tmp_path / "locked.log"
     locked.write_text("in use")
     asked, gone = [], []
@@ -259,6 +259,34 @@ def test_how_long_a_cancelled_transfer_may_stay_quiet(qapp):
     t.deleteLater()
 
 
+def test_the_pace_is_measured_from_the_first_block_not_the_setup(qapp, monkeypatch):
+    """Opening the link and the file took a second or more (a slow VPN, a busy
+    PC): counted as transfer time, the first block made the link look slow,
+    and a cancel then waited a minute on a dead link instead of a second."""
+    clock = [1000.0]
+    real = sb.time
+
+    class Clock:                          # this module's clock only, not the process's
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+        @staticmethod
+        def monotonic():
+            return clock[0]
+    monkeypatch.setattr(sb, "time", Clock())
+    t = sb._TransferThread(None, sb._Job("download", "/r", "C:/l", False, 0))
+    clock[0] += 1.5                       # connecting: nothing has moved yet
+    t._on_file("/r")
+    clock[0] += 1.5                       # opening the remote file
+    t._on_bytes(32768, 1024 * 1024)
+    assert t.pace == 0.0                  # one block: no pace to tell yet
+    assert t.stalled(clock[0] + sb._STALL_AFTER + 0.01)   # so the floor applies
+    clock[0] += 1.0
+    t._on_bytes(32768 + 512 * 1024, 1024 * 1024)    # the next block, a second later
+    assert t.pace == 512 * 1024           # measured between the blocks
+    t.deleteLater()
+
+
 def test_progress_is_what_tells_a_live_transfer_from_a_stuck_one(qapp):
     t = sb._TransferThread(None, sb._Job("download", "/r", "C:/l", False, 0))
     t.heard = 0.0
@@ -280,7 +308,7 @@ def test_progress_is_what_tells_a_live_transfer_from_a_stuck_one(qapp):
 def test_a_file_the_server_gives_no_type_for_opens_in_the_editor(mode):
     """A server that sends no st_mode: 2.0.0 opened the file; the read is
     bounded now, which is what protects against a device."""
-    from turbossh.gui import remote_edit
+    from sshcentral.gui import remote_edit
     asked = []
 
     class Attr:
@@ -316,7 +344,7 @@ def test_an_entry_of_unknown_type_offers_the_editor(remote, monkeypatch):
         # still open the real, modal menu)
         def exec(self, *a):
             menus.append([x.text() for x in self.actions()])
-    from turbossh.gui import sftp_browser
+    from sshcentral.gui import sftp_browser
     monkeypatch.setattr(sftp_browser, "QMenu", _Menu)
     entry = remote._entries["alpha.txt"]
     remote._entries["alpha.txt"] = entry._replace(ftype=0)
@@ -436,7 +464,7 @@ def test_an_editor_save_through_an_unresolved_link_compares_what_it_points_at():
     """The editor loaded the file through the link (stat follows it): its save
     must compare that, not the link's own lstat — or every save on a server
     without realpath says "changed on the remote"."""
-    from turbossh.gui import remote_edit
+    from sshcentral.gui import remote_edit
     server = tree(realpath=False)
     target_attr = type("Attr", (), {"st_mode": stat.S_IFREG | 0o644,
                                      "st_size": 5, "st_mtime": 100})()
@@ -446,7 +474,7 @@ def test_an_editor_save_through_an_unresolved_link_compares_what_it_points_at():
     def put_data(sftp, data, remote, existing=None, mode=None):
         written.append((remote, data))
         return ""
-    import turbossh._transfer as transfer
+    import sshcentral._transfer as transfer
     original = transfer.put_data
     transfer.put_data = put_data
     try:

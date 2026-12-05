@@ -1,5 +1,5 @@
-"""The optional Camera, and TurboSSHWidget: the whole GUI as a child widget of
-somebody else's application. Sessions run against the loopback SSH server."""
+"""SSHCentralWidget: the whole GUI as a child widget of somebody else's
+application. Sessions run against the loopback SSH server."""
 
 from __future__ import annotations
 
@@ -43,28 +43,17 @@ def _clean_settings(qapp):
     """Each test starts from the defaults for what these tests change, and leaves
     every setting as it found it (a changed terminal font size used to change the
     terminal width for the tests that run next)."""
-    from turbossh.gui import settings, theme
+    from sshcentral.gui import settings, theme
     before = settings.load()
-    settings.save({"camera_enabled": False, "theme": "dark"})
+    settings.save({"theme": "dark"})
     yield
     theme.set_active(None)
     settings.save(before)
 
 
-@pytest.fixture(autouse=True)
-def _no_camera_side_effects(monkeypatch):
-    """Opening a Camera tab here must never reach for ffmpeg."""
-    from turbossh.gui import ffmpeg_tools
-
-    def refuse(*_args, **_kwargs):
-        raise AssertionError("a download was started")
-    monkeypatch.setattr(ffmpeg_tools, "cached_ffmpeg", lambda: None)
-    monkeypatch.setattr(ffmpeg_tools, "ensure_local_ffmpeg", refuse)
-
-
 @pytest.fixture()
 def host(qapp):
-    """A host application's window, with a central page TurboSSH goes on."""
+    """A host application's window, with a central page SSH Central goes on."""
     window = QMainWindow()
     window.setWindowTitle("Host")
     page = QWidget()
@@ -80,11 +69,11 @@ def host(qapp):
 
 @pytest.fixture()
 def embed(host):
-    from turbossh.gui import TurboSSHWidget, qtutil
+    from sshcentral.gui import SSHCentralWidget, qtutil
     made = []
 
     def make(**options):
-        widget = TurboSSHWidget(host.centralWidget(), **options)
+        widget = SSHCentralWidget(host.centralWidget(), **options)
         host.centralWidget().layout().addWidget(widget)
         made.append(widget)
         QApplication.processEvents()
@@ -103,7 +92,7 @@ def embed(host):
 @pytest.fixture()
 def window(qapp):
     """The desktop app's window."""
-    from turbossh.gui.main_window import MainWindow
+    from sshcentral.gui.main_window import MainWindow
 
     class Window(MainWindow):
         def closeEvent(self, event):
@@ -118,211 +107,17 @@ def window(qapp):
     QTest.qWait(50)
 
 
-def camera_tabs(win):
-    return [w for w in win._all_sessions() if w.session_kind == "camera"]
-
-
-# ------------------------------------------------------------------ the Camera
-def test_camera_is_off_until_asked_for(window):
-    from turbossh.gui import settings
-    assert settings.DEFAULTS["camera_enabled"] is False
-    assert not window.camera_enabled()
-    assert not window.named_actions["camera"].isVisible()
-    assert not window._camera_menu_act.isVisible()
-    assert window._camera_toggle_act.isVisible()           # how you ask for it
-    assert not window._camera_toggle_act.isChecked()
-    assert "camera" in window.hidden_home_cards()
-    assert camera_tabs(window) == []
-
-
-def test_view_camera_shows_it_opens_a_tab_and_remembers(window):
-    from turbossh.gui import settings
-    window._camera_toggle_act.trigger()
-    assert window.camera_enabled() and window._camera_toggle_act.isChecked()
-    assert window.named_actions["camera"].isVisible() and window._camera_menu_act.isVisible()
-    assert len(camera_tabs(window)) == 1
-    assert "camera" not in window.hidden_home_cards()
-    assert settings.reload()["camera_enabled"] is True     # really on disk
-
-
-def test_turning_the_camera_off_closes_its_tabs_and_hides_it(window):
-    window._camera_toggle_act.trigger()
-    window.open_camera_panel()
-    panels = camera_tabs(window)
-    assert len(panels) == 2
-    window._camera_toggle_act.trigger()
-    assert not window.camera_enabled() and camera_tabs(window) == []
-    assert not window.named_actions["camera"].isVisible()
-    flush_deletes()
-    assert all(not shiboken6.isValid(p) for p in panels)
-
-
-def test_a_camera_tab_can_close_while_the_camera_stays_available(window):
-    window._camera_toggle_act.trigger()
-    window._close_session_widget(camera_tabs(window)[0])
-    assert window.camera_enabled() and window.named_actions["camera"].isVisible()
-
-
-def test_hiding_a_streaming_camera_asks_first(window, monkeypatch):
-    window._camera_toggle_act.trigger()
-    panel = camera_tabs(window)[0]
-    monkeypatch.setattr(panel, "is_streaming", lambda: True)
-    asked = []
-
-    def answer(*args, **_kwargs):
-        asked.append(args[2])
-        return QMessageBox.No
-    monkeypatch.setattr(QMessageBox, "question", answer)
-    window._camera_toggle_act.trigger()
-    assert asked and "streaming" in asked[0]
-    assert window.camera_enabled() and window._camera_toggle_act.isChecked()
-    assert camera_tabs(window) == [panel]
-
-
-def test_turning_the_camera_off_reaches_a_tab_in_split_view(window):
-    window._camera_toggle_act.trigger()
-    window.toggle_split()
-    assert window._tiled and len(camera_tabs(window)) == 1
-    window.set_camera_enabled(False)
-    assert camera_tabs(window) == []
-
-
-def test_settings_dialog_turns_the_camera_on_and_off(window):
-    from turbossh.gui.settings_dialog import SettingsDialog
-    dlg = SettingsDialog(window)
-    assert dlg.camera_on is not None and not dlg.camera_on.isChecked()
-    dlg.camera_on.setChecked(True)
-    assert dlg.result_settings()["camera_enabled"] is True
-    dlg.done(0)
-    dlg.deleteLater()
-
-
-def test_show_settings_applies_the_camera_choice(window, monkeypatch):
-    import turbossh.gui.main_window as module
-    seen = []
-    window.camera_enabled_changed.connect(seen.append)
-
-    class Dialog:
-        Accepted = 1
-
-        def __init__(self, parent):
-            pass
-
-        def exec(self):
-            return 1
-
-        def deleteLater(self):
-            pass
-
-        def result_settings(self):
-            return {"term_font_size": 12, "camera_enabled": True}
-
-    monkeypatch.setattr(module, "SettingsDialog", Dialog)
-    window.show_settings()
-    assert window.camera_enabled() and window.named_actions["camera"].isVisible()
-    assert camera_tabs(window) == []                       # a preference, not a tab
-    assert seen == [True]
-
-
-def test_home_cards_leave_no_hole(window):
+# ------------------------------------------------------------------ the start page
+def test_the_start_page_shows_while_nothing_is_open(window):
     home = window._home
-    positions = {}
-    for key, card in home._cards:
-        index = home._grid.indexOf(card)
-        if index >= 0:
-            row, column, _r, _c = home._grid.getItemPosition(index)
-            positions[key] = row * 3 + column
-    assert "camera" not in positions
-    assert sorted(positions.values()) == list(range(len(positions)))
-    assert dict(home._cards)["camera"].isHidden()
-
-    window.set_camera_enabled(True)
-    assert not dict(home._cards)["camera"].isHidden()
-    assert home._grid.indexOf(dict(home._cards)["camera"]) >= 0
-
-
-def test_opening_the_tab_starts_no_download(qapp):
-    """The ~160 MB ffmpeg is fetched when you ask, not because a tab appeared."""
-    from turbossh.gui.camera_widget import CameraPanel
-    panel = CameraPanel()
-    QTest.qWait(40)
-    assert "Scan cameras" in panel.status.text() and panel._prep is None
-    assert panel.refresh_btn.isEnabled()
-    panel.close_session()
-    panel.deleteLater()
-
-
-def test_a_camera_tab_does_not_force_a_wide_window(qapp):
-    """It needed ~1040 px on one row (more with a long status), which forced the
-    whole window — or a host's page — that wide."""
-    from turbossh.gui.camera_widget import CameraPanel
-    panel = CameraPanel()
-    narrow = panel.minimumSizeHint().width()
-    panel._set_status("A rather long status message that used to set the minimum "
-                      "width of the whole Camera tab, and so of the window", "info")
-    assert panel.minimumSizeHint().width() == narrow
-    top_row = panel.layout().itemAt(0).layout()
-    assert all(top_row.indexOf(w) == -1 for w in (panel.res, panel.fps, panel.view_mode))
-    assert "used to set" in panel.status.toolTip()
-    panel.close_session()
-    panel.deleteLater()
-
-
-def test_a_blank_camera_password_means_keys(qapp, monkeypatch):
-    from turbossh.gui import camera_widget
-    captured = []
-
-    class Prep(camera_widget._RemotePrep):
-        def __init__(self, cfg):
-            captured.append(cfg)
-            super().__init__(cfg)
-
-        def start(self):
-            pass
-
-        def isRunning(self):
-            return False
-
-    monkeypatch.setattr(camera_widget, "_RemotePrep", Prep)
-    panel = camera_widget.CameraPanel()
-    panel.source.setCurrentIndex(1)
-    panel.r_host.setText("cam-host")
-    panel.r_pass.setText("")
-    panel._refresh()
-    assert captured and captured[-1].password is None
-    panel.close_session()
-    panel.deleteLater()
-
-
-def test_remote_scan_closes_its_connection_when_it_fails(qapp, monkeypatch):
-    from turbossh.gui import camera_widget, ffmpeg_tools
-    disconnected = []
-
-    class Handler:
-        def __init__(self, *_a, **_k):
-            pass
-
-        def connect(self):
-            return True
-
-        def disconnect(self):
-            disconnected.append(True)
-
-    def boom(*_a, **_k):
-        raise RuntimeError("upload failed")
-    monkeypatch.setattr(camera_widget, "SSHHandler", Handler)
-    monkeypatch.setattr(ffmpeg_tools, "ensure_local_ffmpeg", lambda *a, **k: "ffmpeg")
-    monkeypatch.setattr(ffmpeg_tools, "ensure_remote_ffmpeg", boom)
-    errors = []
-    prep = camera_widget._RemotePrep(object())
-    prep.fail.connect(errors.append)
-    prep.run()
-    assert disconnected == [True] and "upload failed" in errors[0]
+    assert window.tabs.count() == 0                         # it is not a tab
+    assert window._content.currentWidget() is home
+    assert set(home.tiles) == {"new", "open", "local", "server"}
 
 
 # ------------------------------------------------------------------ good guest
 def test_a_hosted_gui_leaves_the_application_alone(qapp, host, embed):
-    from turbossh.gui import theme
+    from sshcentral.gui import theme
     qapp.setStyleSheet("QPushButton { color: red; }")
     icon = qapp.windowIcon().cacheKey()
     try:
@@ -340,7 +135,7 @@ def test_a_hosted_gui_leaves_the_application_alone(qapp, host, embed):
 
 
 def test_the_desktop_app_still_themes_the_whole_application(qapp, window):
-    from turbossh.gui import theme
+    from sshcentral.gui import theme
     assert not window.embedded and window.isWindow()
     assert qapp.styleSheet() == theme.stylesheet("dark")
     assert window.named_actions["updates"]
@@ -362,7 +157,7 @@ def test_no_exit_and_no_self_update_when_hosted(embed):
     assert "Exit" not in texts and "Check for updates…" not in texts
     assert "updates" not in turbo.action_names()
     assert "updates" in turbo.main_window.hidden_home_cards()
-    assert "Exit" not in [a.text() for a in turbo.main_window._ribbon.actions()]
+    assert "Exit" not in [row.source.text() for row in turbo.main_window._new_rows]
 
 
 def test_shortcuts_only_work_inside_the_widget(embed):
@@ -402,11 +197,14 @@ def test_chrome_is_the_hosts_choice(embed):
     turbo = embed(menu_bar=False, ribbon=False, sidebar=False, log_dock=False,
                   status_bar=False, home=False)
     win = turbo.main_window
-    assert not any(p.isVisible() for p in (win.menuBar(), win._ribbon, win._sidebar_dock,
-                                           win._log_dock, win.statusBar()))
+    sessions = win._tab_row.sessions_button
+    assert not any(p.isVisible() for p in (win.menuBar(), win._ribbon, win._new_button,
+                                           sessions, win._sidebar_dock, win._log_dock,
+                                           win._log_chip, win.statusBar()))
     assert win.tabs.count() == 0
+    assert win._content.currentWidget() is win.tabs        # no start page either
     turbo.set_chrome(sidebar=True)
-    assert win._sidebar_dock.isVisible() and not win._ribbon.isVisible()
+    assert sessions.isVisible() and not win._ribbon.isVisible()
     assert turbo.menus()                                   # still there for the host
 
 
@@ -427,56 +225,29 @@ def test_actions_join_the_hosts_toolbar(host, embed):
 
 
 def test_settings_dialog_defers_to_the_host(embed):
-    from turbossh.gui.settings_dialog import SettingsDialog
-    dlg = SettingsDialog(embed(camera=True, theme="nord").main_window)
+    from sshcentral.gui.settings_dialog import SettingsDialog
+    dlg = SettingsDialog(embed(theme="nord").main_window)
     names = [dlg.nav.item(i).text() for i in range(dlg.nav.count())]
     assert "Startup" not in names
-    assert dlg.camera_on is None and not dlg.theme.isEnabled()
+    assert not dlg.theme.isEnabled()
     assert dlg.theme.currentText() == "nord"
     result = dlg.result_settings()
-    assert not {"theme", "camera_enabled", "open_docs_first_run"} & set(result)
+    assert not {"theme", "open_docs_first_run"} & set(result)
     dlg.done(0)
     dlg.deleteLater()
 
 
 def test_a_file_editor_dialog_keeps_the_theme(embed):
-    from turbossh.gui import qtutil
+    from sshcentral.gui import qtutil
     win = embed().main_window
     inner = QWidget(win)
     assert inner.window() is not win                       # the host's window...
     assert qtutil.owner_window(inner) is win               # ...is not who we want
 
 
-# ------------------------------------------------------------------ the camera, hosted
-def test_host_can_force_the_camera_without_touching_the_users_choice(embed):
-    from turbossh.gui import settings
-    turbo = embed(camera=True)
-    assert turbo.camera_enabled() and not turbo.main_window._camera_toggle_act.isVisible()
-    turbo.set_camera_enabled(False)
-    assert not turbo.camera_enabled()
-    assert settings.get("camera_enabled") is False
-    settings.save({"camera_enabled": True})
-    assert not embed(camera=False).camera_enabled()
-
-
-def test_open_camera_turns_it_on_and_reports(embed):
-    turbo = embed()
-    changes, opened = [], []
-    turbo.camera_enabled_changed.connect(changes.append)
-    turbo.session_opened.connect(opened.append)
-    session = turbo.open_camera()
-    assert session.kind == "camera" and session.state == "open" and opened == [session]
-    assert changes == [True] and turbo.camera_enabled()
-    assert session.terminal is None and session.screen_text() == ""
-    with pytest.raises(TypeError):
-        session.send("x")
-    turbo.set_camera_enabled(False)
-    assert session.state == "closed" and turbo.sessions() == []
-
-
 # ------------------------------------------------------------------ theme
 def test_a_theme_set_by_the_host_is_not_saved(embed):
-    from turbossh.gui import settings, theme
+    from sshcentral.gui import settings, theme
     turbo = embed(theme="nord")
     assert theme.current_name() == "nord" and turbo.current_theme() == "nord"
     assert settings.get("theme") == "dark"
@@ -488,7 +259,7 @@ def test_a_theme_set_by_the_host_is_not_saved(embed):
 
 
 def test_a_host_theme_lasts_while_any_widget_using_it_is_alive(embed):
-    from turbossh.gui import theme
+    from sshcentral.gui import theme
     first = embed(theme="nord")
     embed(theme="nord")
     first.shutdown()
@@ -496,7 +267,7 @@ def test_a_host_theme_lasts_while_any_widget_using_it_is_alive(embed):
 
 
 def test_the_settings_dialog_never_restyles_the_host(qapp, embed, monkeypatch):
-    from turbossh.gui.settings_dialog import SettingsDialog
+    from sshcentral.gui.settings_dialog import SettingsDialog
     win = embed().main_window
     dlg = SettingsDialog(win)
 
@@ -514,12 +285,12 @@ def test_the_settings_dialog_never_restyles_the_host(qapp, embed, monkeypatch):
 
 
 def test_inherit_keeps_the_hosts_styling(embed):
-    from turbossh.gui import settings, theme
+    from sshcentral.gui import settings, theme
     from PySide6.QtCore import Qt
     turbo = embed(theme="inherit")
     assert turbo.main_window.styleSheet() == ""
     # nor a font of its own: the host's comes through (theme.ui_font is for
-    # TurboSSH's own look)
+    # SSH Central's own look)
     assert not turbo.main_window.testAttribute(Qt.WA_SetFont)
     assert turbo.current_theme() == "inherit"
     assert theme.current_name() in ("dark", "light") and settings.get("theme") == "dark"
@@ -568,7 +339,7 @@ HOST_SHEET = ("QWidget { background: #1e1e1e; color: #e0e0e0; }\n"
 
 def visible(image, background, minimum=2.5) -> int:
     """Pixels of *image* that stand out from *background*."""
-    from turbossh.gui.theme import contrast
+    from sshcentral.gui.theme import contrast
     count = 0
     for y in range(image.height()):
         for x in range(image.width()):
@@ -579,7 +350,7 @@ def visible(image, background, minimum=2.5) -> int:
 
 
 def accent_pixels(image, accent="#2a82da") -> int:
-    from turbossh.gui.theme import contrast
+    from sshcentral.gui.theme import contrast
     return sum(1 for y in range(image.height()) for x in range(image.width())
                if contrast(image.pixelColor(x, y).name(), accent) < 1.15)
 
@@ -608,11 +379,11 @@ def _radio():
 
 @pytest.mark.parametrize("stylesheet", [HOST_SHEET, ""], ids=["host-sheet", "no-sheet"])
 def test_radio_rings_and_check_boxes_show_on_a_dark_host(app_look, embed, stylesheet):
-    """The Connect dialog of TurboSSH in a dark Fusion host that keeps its own
+    """The Connect dialog of SSH Central in a dark Fusion host that keeps its own
     look: an unticked radio button has a ring, a ticked one is filled, and so
     are check boxes — with or without a host stylesheet."""
     from PySide6.QtWidgets import QCheckBox, QRadioButton
-    from turbossh.gui.session_dialog import SessionDialog
+    from sshcentral.gui.session_dialog import SessionDialog
     app_look(stylesheet=stylesheet)
     turbo = embed(theme="inherit")
     dlg = SessionDialog(turbo.main_window)
@@ -641,7 +412,7 @@ def test_radio_rings_and_check_boxes_show_on_a_dark_host(app_look, embed, styles
 
 
 def test_a_host_stylesheet_that_draws_indicators_keeps_its_own(app_look, embed):
-    """The host's ::indicator rule still wins: TurboSSH draws only what the
+    """The host's ::indicator rule still wins: SSH Central draws only what the
     host leaves to the style."""
     from PySide6.QtWidgets import QCheckBox
     app_look(stylesheet=HOST_SHEET.replace("#c0c0c0", "#ff00ff"))
@@ -655,9 +426,9 @@ def test_a_host_stylesheet_that_draws_indicators_keeps_its_own(app_look, embed):
     assert magenta >= 20
 
 
-def test_turbossh_keeps_the_palette_and_font_of_the_host_window(app_look, host, embed):
+def test_sshcentral_keeps_the_palette_and_font_of_the_host_window(app_look, host, embed):
     """A host that sets its colours and font on its window, not on the
-    application: TurboSSH's widgets take them (a stylesheet of TurboSSH's on
+    application: SSH Central's widgets take them (a stylesheet of SSH Central's on
     its window would cut them off) and its marks follow a switch to light."""
     from PySide6.QtGui import QColor, QFont, QPalette
     from PySide6.QtWidgets import QCheckBox, QLineEdit, QRadioButton
@@ -699,9 +470,9 @@ def test_a_theme_of_its_own_gives_the_marks_back(app_look, embed):
     box = QCheckBox("x", turbo.main_window)
     box.show()
     QTest.qWait(20)
-    assert box.property("turbossh_indicator")
+    assert box.property("sshcentral_indicator")
     turbo.set_theme("nord")
-    assert not box.property("turbossh_indicator")
+    assert not box.property("sshcentral_indicator")
     assert turbo.main_window.styleSheet()
 
 
@@ -711,7 +482,7 @@ def magenta_pixels(image) -> int:
 
 
 def test_a_host_stylesheet_set_later_still_wins(qapp, app_look, embed):
-    """A host that switches theme by setting its stylesheet after TurboSSH's
+    """A host that switches theme by setting its stylesheet after SSH Central's
     marks were drawn: the host's rule takes over (Qt leaves a widget with a
     style of its own out of a new application stylesheet)."""
     from PySide6.QtWidgets import QCheckBox
@@ -720,18 +491,18 @@ def test_a_host_stylesheet_set_later_still_wins(qapp, app_look, embed):
     box = QCheckBox("x", turbo.main_window)
     box.show()
     QTest.qWait(30)
-    assert box.property("turbossh_indicator")
+    assert box.property("sshcentral_indicator")
     qapp.setStyleSheet(HOST_SHEET.replace("#c0c0c0", "#ff00ff"))
     QTest.qWait(30)
     assert magenta_pixels(indicator_image(box)) >= 20
-    qapp.setStyleSheet("")                              # and back: TurboSSH's ring
+    qapp.setStyleSheet("")                              # and back: SSH Central's ring
     QTest.qWait(30)
     assert magenta_pixels(indicator_image(box)) == 0
     assert visible(indicator_image(box), "#121212") >= 20
 
 
 def test_a_host_style_of_its_own_is_left_alone(qapp, app_look, embed):
-    """A host with its own style (a proxy, a desktop theme): TurboSSH's marks
+    """A host with its own style (a proxy, a desktop theme): SSH Central's marks
     are the host's, as before — only palette-drawn styles get the help."""
     from PySide6.QtWidgets import QCheckBox, QProxyStyle, QStyleFactory
     app_look(stylesheet="")
@@ -743,11 +514,11 @@ def test_a_host_style_of_its_own_is_left_alone(qapp, app_look, embed):
     box = QCheckBox("x", turbo.main_window)
     box.show()
     QTest.qWait(30)
-    assert not box.property("turbossh_indicator")
+    assert not box.property("sshcentral_indicator")
 
 
 def test_the_application_filter_goes_with_the_last_window(embed):
-    from turbossh.gui import indicators
+    from sshcentral.gui import indicators
     turbo = embed(theme="inherit")
     assert indicators._installed
     turbo.set_theme("nord")                             # a look of its own
@@ -761,7 +532,7 @@ def test_the_application_filter_goes_with_the_last_window(embed):
     for _ in range(5):                                  # no pile of filters
         turbo2 = embed(theme="inherit")
         turbo2.set_theme("nord")
-    from turbossh.gui.indicators import _Polisher
+    from sshcentral.gui.indicators import _Polisher
     assert len([c for c in QApplication.instance().children()
                 if isinstance(c, _Polisher)]) == 1
 
@@ -780,7 +551,7 @@ def test_the_style_behind_a_host_stylesheet_decides(qapp, app_look, embed):
     box = QCheckBox("x", turbo.main_window)
     box.show()
     QTest.qWait(20)
-    assert not box.property("turbossh_indicator")
+    assert not box.property("sshcentral_indicator")
     qapp.setStyleSheet("")
     qapp.setStyle(QStyleFactory.create("Windows"))
     qapp.setStyleSheet("QLabel { color: #e0e0e0; }")
@@ -788,7 +559,7 @@ def test_the_style_behind_a_host_stylesheet_decides(qapp, app_look, embed):
     other = QCheckBox("y", turbo.main_window)
     other.show()
     QTest.qWait(20)
-    assert other.property("turbossh_indicator")
+    assert other.property("sshcentral_indicator")
 
 
 @pytest.mark.parametrize("look", ["light-transparent", "dark-tint", "dark-sheet-only",
@@ -833,7 +604,7 @@ def test_an_empty_mark_over_a_see_through_background_is_not_solid(app_look, embe
     QTest.qWait(30)
     image = indicator_image(radio)             # (the button alone: no page under it)
     centre = image.pixelColor(image.width() // 2, image.height() // 2)
-    from turbossh.gui.theme import contrast
+    from sshcentral.gui.theme import contrast
     solid = centre.alpha() >= 128 and contrast(centre.name(), page) >= 1.15
     assert not solid, f"a solid {centre.name()} disc on {page}"
     # and a ring that shows on the page, seen with the page under it
@@ -851,12 +622,12 @@ def test_a_box_polished_before_it_joins_the_window_gets_the_marks(app_look, embe
     box.setParent(turbo.main_window)
     box.show()
     QTest.qWait(20)
-    assert box.property("turbossh_indicator")
+    assert box.property("sshcentral_indicator")
 
 
 def test_the_ring_takes_the_text_colour_when_the_palette_is_flat(qapp):
     from PySide6.QtGui import QColor, QPalette
-    from turbossh.gui.indicators import indicator_colors
+    from sshcentral.gui.indicators import indicator_colors
     flat = dark_palette()
     flat.setColor(QPalette.Text, QColor("#2c2c2c"))      # text barely off the base
     flat.setColor(QPalette.HighlightedText, QColor("#2a82da"))   # and on the accent
@@ -870,7 +641,7 @@ def test_the_ring_takes_the_text_colour_when_the_palette_is_flat(qapp):
 
 
 def test_set_theme_is_the_users_choice_when_the_host_set_none(embed):
-    from turbossh.gui import settings, theme
+    from sshcentral.gui import settings, theme
     turbo = embed()
     seen = []
     turbo.theme_changed.connect(seen.append)
@@ -882,9 +653,9 @@ def test_set_theme_is_the_users_choice_when_the_host_set_none(embed):
 
 
 def test_unknown_theme_is_refused_up_front(qapp):
-    from turbossh.gui import TurboSSHWidget
+    from sshcentral.gui import SSHCentralWidget
     with pytest.raises(ValueError, match="unknown theme"):
-        TurboSSHWidget(theme="nonsense")
+        SSHCentralWidget(theme="nonsense")
 
 
 # ------------------------------------------------------------------ sessions
@@ -928,7 +699,7 @@ def test_ssh_session_from_code_end_to_end(ssh_server, embed):
 
 
 def test_a_connection_from_code_leaves_nothing_on_disk(ssh_server, embed):
-    from turbossh.gui import sessions as sessions_mod
+    from sshcentral.gui import sessions as sessions_mod
     turbo = embed()
     session = _connect(turbo, ssh_server, password="good")
     assert wait_until(lambda: session.state == "connected")
@@ -949,7 +720,7 @@ def test_host_keys_are_checked_unless_the_host_says_otherwise(ssh_server, embed)
 
 
 def test_a_session_saved_elsewhere_after_start_can_be_opened(ssh_server, embed):
-    from turbossh.gui.sessions import SessionStore
+    from sshcentral.gui.sessions import SessionStore
     turbo = embed()
     other = SessionStore()                                 # e.g. the desktop app
     other.save({"name": "later", "type": "ssh", "host": "127.0.0.1",
@@ -1013,7 +784,7 @@ def test_set_focus_lands_in_the_terminal(ssh_server, host, embed):
 
 # ------------------------------------------------------------------ lifetime
 def test_shutdown_closes_everything_and_is_final(ssh_server, embed):
-    from turbossh.gui import qtutil
+    from sshcentral.gui import qtutil
     turbo = embed()
     session = _connect(turbo, ssh_server)
     assert wait_until(lambda: session.state == "connected")
@@ -1026,17 +797,17 @@ def test_shutdown_closes_everything_and_is_final(ssh_server, embed):
     assert turbo.is_shut_down and session.state == "closed" and closed == [session]
     assert turbo.main_window.tabs.indexOf(session.widget) == -1
     assert qtutil.wait_for_teardowns(10) and not handler.is_connected
-    for call in (lambda: turbo.connect_ssh("x"), turbo.open_local_terminal, turbo.open_camera,
+    for call in (lambda: turbo.connect_ssh("x"), turbo.open_local_terminal,
                  lambda: turbo.open_saved("x"), lambda: turbo.set_theme("dark")):
         with pytest.raises(RuntimeError, match="shut down"):
             call()
 
 
 def _hosted(qapp, ssh_server):
-    from turbossh.gui import TurboSSHWidget
+    from sshcentral.gui import SSHCentralWidget
     parent = QWidget()
     QVBoxLayout(parent)
-    turbo = TurboSSHWidget(parent)
+    turbo = SSHCentralWidget(parent)
     parent.layout().addWidget(turbo)
     session = _connect(turbo, ssh_server)
     assert wait_until(lambda: session.state == "connected")
@@ -1044,7 +815,7 @@ def _hosted(qapp, ssh_server):
 
 
 def _closed_cleanly(turbo, session, handler):
-    from turbossh.gui import embed, qtutil
+    from sshcentral.gui import embed, qtutil
     assert turbo.is_shut_down and id(turbo) not in embed._LIVE
     assert session.state == "closed"
     assert wait_until(lambda: qtutil.wait_for_teardowns(0.1) and not handler.is_connected)
@@ -1080,8 +851,8 @@ def test_dropping_the_last_reference_to_a_parent_closes_the_sessions(qapp, ssh_s
 def test_a_parentless_widget_the_host_forgot_is_kept_alive(qapp, ssh_server):
     """Its sessions own running QThreads: collecting it would abort the process."""
     import gc
-    from turbossh.gui import TurboSSHWidget, embed
-    turbo = TurboSSHWidget()
+    from sshcentral.gui import SSHCentralWidget, embed
+    turbo = SSHCentralWidget()
     session = _connect(turbo, ssh_server)
     assert wait_until(lambda: session.state == "connected")
     handler, key = session.handler, id(turbo)
@@ -1094,7 +865,7 @@ def test_a_parentless_widget_the_host_forgot_is_kept_alive(qapp, ssh_server):
 
 
 def test_quitting_the_application_shuts_everything_down(qapp, ssh_server):
-    from turbossh.gui import embed
+    from sshcentral.gui import embed
     parent, turbo, session, handler = _hosted(qapp, ssh_server)
     embed._shutdown_all()                                  # what aboutToQuit runs
     _closed_cleanly(turbo, session, handler)
@@ -1103,15 +874,15 @@ def test_quitting_the_application_shuts_everything_down(qapp, ssh_server):
 
 
 def test_about_to_quit_is_hooked_once(qapp, embed):
-    from turbossh.gui import embed as module
+    from sshcentral.gui import embed as module
     embed()
     embed()
     assert module._hooked_app is qapp
 
 
 def test_close_event_on_a_stand_alone_widget_shuts_it_down(qapp):
-    from turbossh.gui import TurboSSHWidget
-    turbo = TurboSSHWidget()
+    from sshcentral.gui import SSHCentralWidget
+    turbo = SSHCentralWidget()
     turbo.show()
     turbo.close()
     assert turbo.is_shut_down
@@ -1153,19 +924,19 @@ def test_crash_guard_stops_an_uncaught_error_aborting_a_host_with_no_hook(embed,
 # ------------------------------------------------------------------ the rest
 def test_the_package_exports_the_api_without_importing_qt_eagerly():
     import subprocess
-    code = ("import sys, turbossh.gui; assert 'PySide6' not in sys.modules; "
-            "from turbossh.gui import settings; assert 'PySide6' not in sys.modules; "
-            "print(turbossh.gui.TurboSSHWidget.__name__); assert 'PySide6' in sys.modules")
+    code = ("import sys, sshcentral.gui; assert 'PySide6' not in sys.modules; "
+            "from sshcentral.gui import settings; assert 'PySide6' not in sys.modules; "
+            "print(sshcentral.gui.SSHCentralWidget.__name__); assert 'PySide6' in sys.modules")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True,
                          text=True, timeout=60)
     assert out.returncode == 0, out.stderr
-    assert out.stdout.strip() == "TurboSSHWidget"
+    assert out.stdout.strip() == "SSHCentralWidget"
 
 
 def test_unknown_attribute_is_still_an_attribute_error():
-    import turbossh.gui
+    import sshcentral.gui
     with pytest.raises(AttributeError):
-        turbossh.gui.NoSuchThing
+        sshcentral.gui.NoSuchThing
 
 
 def _public_names(cls):
@@ -1180,10 +951,10 @@ def _public_names(cls):
 
 def test_every_public_name_is_in_the_reference():
     """EMBEDDING.md is the contract: it cannot drift from the code."""
-    from turbossh.gui import EmbeddedSession, TurboSSHWidget
+    from sshcentral.gui import EmbeddedSession, SSHCentralWidget
     with open(os.path.join(ROOT, "EMBEDDING.md"), encoding="utf-8") as fh:
         text = fh.read()
-    names = [n for cls in (TurboSSHWidget, EmbeddedSession) for n in _public_names(cls)]
+    names = [n for cls in (SSHCentralWidget, EmbeddedSession) for n in _public_names(cls)]
     assert len(names) > 30
     missing = [n for n in names if f"`{n}" not in text]
     assert not missing, f"not documented in EMBEDDING.md: {missing}"
@@ -1208,7 +979,7 @@ def test_the_embed_example_runs(qapp, ssh_server, monkeypatch):
     window.show()
     try:
         assert window.turbo.main_window.window() is window
-        assert window.menuBar().actions()                  # TurboSSH's menus, in ours
+        assert window.menuBar().actions()                  # SSH Central's menus, in ours
         window.host.setText("127.0.0.1")
         window.user.setText("u")
         window.password.setText("good")
@@ -1242,8 +1013,8 @@ def test_the_library_demo_imports_and_connects(qapp, ssh_server):
     QTest.qWait(30)
 
 
-def test_split_view_menu_actions_skip_the_home_tab(window):
-    from turbossh.gui.vt100 import Vt100Terminal
+def test_split_view_menu_actions_skip_the_start_tab(window):
+    from sshcentral.gui.vt100 import Vt100Terminal
 
     class Page(QWidget):
         def close_session(self):
@@ -1252,8 +1023,9 @@ def test_split_view_menu_actions_skip_the_home_tab(window):
     page = Page()
     page.term = Vt100Terminal(send_fn=lambda data: None, parent=page)
     window.tabs.addTab(page, "s")
+    window.open_home()                                    # a Start tab beside it
     window.toggle_split()
-    assert window._home in [w for (w, _t) in window._tiled_items]
-    assert window._current_session_widget() is page       # was the Home tile
+    assert [w for (w, _t) in window._tiled_items] == [page]   # the Start tab is not tiled
+    assert window._current_session_widget() is page
     window._untile()
     page.term.cleanup()

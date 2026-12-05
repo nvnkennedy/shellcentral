@@ -1,7 +1,6 @@
 """Regression tests for what the review of the second fix pass found: a Ctrl-C
 fallback that left a paste to run as commands, Logs tab counts and Find, capture
-parts left on disk, Cancel on slow links, the camera's release order and jump
-password, a NUL stdin taken for a terminal, the shared jump host saved apart
+parts left on disk, Cancel on slow links, a NUL stdin taken for a terminal, the shared jump host saved apart
 from its password, the sessions.json retry, FTP downloads into folders that
 take no new files, and the embed client's error after close()."""
 
@@ -11,7 +10,6 @@ import io
 import json
 import os
 import sys
-import threading
 import time
 import types
 
@@ -33,7 +31,7 @@ def test_the_fallback_signal_flushes_the_unread_paste_first(monkeypatch):
     """A pty full of a paste: SIGINT went straight to the job, the job died,
     and the shell then read what was left of the paste as commands. The line
     discipline flushes unread input before it signals; so does the fallback."""
-    from turbossh.gui import localshell
+    from sshcentral.gui import localshell
     calls = []
     fake_termios = types.SimpleNamespace(
         ISIG=1, NOFLSH=0x80, VINTR=0, TCIFLUSH=0,
@@ -82,7 +80,7 @@ class _OneShot:
 def test_a_one_shot_commands_backlog_is_counted_after_it_ends(qapp):
     """The count was updated only while the worker ran: 120,000 lines of a
     one-shot command were stored, but the status said "stopped — 40000"."""
-    from turbossh.gui import logs_tab
+    from sshcentral.gui import logs_tab
     tab = logs_tab.LogsTab()
     tab.set_handler(_OneShot(60_000))
     tab._start()
@@ -98,7 +96,7 @@ def test_a_one_shot_commands_backlog_is_counted_after_it_ends(qapp):
 def test_filter_for_it_keeps_a_trailing_space(qapp):
     """re.escape("error ") is "error\\ "; the filter text is stripped, which
     left a lone backslash: "not a valid regex", and every line was shown."""
-    from turbossh.gui import logs_tab
+    from sshcentral.gui import logs_tab
     tab = logs_tab.LogsTab()
     lines = [f"svc: info {i}" for i in range(80_000)]
     lines[10] = "svc: error E-1 at boot"
@@ -120,7 +118,7 @@ def test_filter_for_it_keeps_a_trailing_space(qapp):
 def test_a_find_result_for_an_older_view_is_dropped(qapp, monkeypatch):
     """Clear (or a new filter) while "searching older lines…": the answer still
     came, "found in 1 older line", with Filter for it, on an empty log."""
-    from turbossh.gui import logs_tab
+    from sshcentral.gui import logs_tab
     tab = logs_tab.LogsTab()
     lines = [f"svc: info {i}" for i in range(80_000)]
     lines[10] = "svc: error E-2"
@@ -149,7 +147,7 @@ def test_a_find_result_for_an_older_view_is_dropped(qapp, monkeypatch):
 
 # ---------------------------------------------------------------- capture parts
 def _rotated_terminal(monkeypatch, lines=1500):
-    from turbossh.gui import vt100
+    from sshcentral.gui import vt100
     monkeypatch.setattr(vt100, "_CAPTURE_LIMIT", 64 * 1024)
     term = vt100.Vt100Terminal(send_fn=lambda data: None)
     for i in range(lines):
@@ -163,7 +161,7 @@ def test_what_a_closed_terminal_left_is_swept_by_the_next_one(qapp, monkeypatch)
     sweep skipped every file of this process, so they stayed (up to 256 MB)
     until another process started."""
     pytest.importorskip("pyte")
-    from turbossh.gui import vt100
+    from sshcentral.gui import vt100
     first = _rotated_terminal(monkeypatch)
     parts = list(first._cap_parts)
     held = [open(p, "rb") for p in parts]             # a Save reading them
@@ -198,90 +196,13 @@ def test_a_save_removes_the_parts_dropped_while_it_read_them(qapp, tmp_path, mon
         term.deleteLater()
 
 
-# ---------------------------------------------------------------- camera
-@pytest.fixture()
-def panel(qapp, monkeypatch):
-    from turbossh.gui import camera_widget, ffmpeg_tools
-    monkeypatch.setattr(ffmpeg_tools, "cached_ffmpeg", lambda: sys.executable)
-    monkeypatch.setattr(ffmpeg_tools, "ensure_local_ffmpeg",
-                        lambda log=None, cancel=None: sys.executable)
-    monkeypatch.setattr(ffmpeg_tools, "list_local_cameras", lambda ff: ["Cam A"])
-    widget = camera_widget.CameraPanel()
-    widget.show()
-    assert wait_until(lambda: widget.camera.count() == 1)
-    yield widget
-    widget.close_session()
-    widget.deleteLater()
-    wait_until(lambda: False, 0.05)
-
-
-def test_a_rescan_releases_the_camera_before_it_disconnects(panel, monkeypatch):
-    """The release ran on one teardown and the old connection's disconnect on
-    another: on a slow old link the disconnect won, and the remote ffmpeg kept
-    the camera."""
-    from turbossh.gui import qtutil
-    order = []
-
-    class Handler:
-        def webcam_release(self, **kw):
-            time.sleep(0.2)                           # a slow old link
-            order.append("release")
-
-        def disconnect(self, sticky=False):
-            order.append("disconnect")
-
-    class Chan:
-        def close(self):
-            pass
-    jobs = []
-    monkeypatch.setattr(qtutil, "run_teardown", lambda fn, name="": jobs.append(fn))
-    monkeypatch.setattr(panel, "_start_prep", lambda prep, done: None)
-    panel._handler, panel._chan = Handler(), Chan()
-    panel._refresh()
-    for job in jobs:                                  # however they are scheduled
-        threading.Thread(target=job).start()
-    deadline = time.monotonic() + 5
-    while len(order) < 2 and time.monotonic() < deadline:
-        time.sleep(0.02)
-    assert order == ["release", "disconnect"]
-    assert panel._handler is None
-
-
-def test_the_jump_password_does_not_follow_to_another_machine(panel, monkeypatch):
-    """Picking the jump host filled in its password; picking another saved
-    machine left it there, and Scan sent it to that machine."""
-    from turbossh.gui import camera_widget
-    monkeypatch.setattr(camera_widget.settings_mod, "shared_jump", lambda: {
-        "host": "rdp-box", "user": "me", "domain": "", "password": "jump-secret"})
-    monkeypatch.setattr(panel.r_host, "machine_for", lambda host: None)
-    panel.r_host.setEditText("rdp-box") if hasattr(panel.r_host, "setEditText") \
-        else panel.r_host.setText("rdp-box")
-    panel._machine_picked()
-    assert panel.r_pass.text() == "jump-secret" and panel.r_user.text() == "me"
-    panel.r_host.setEditText("other-box") if hasattr(panel.r_host, "setEditText") \
-        else panel.r_host.setText("other-box")
-    panel._machine_picked()
-    assert panel.r_pass.text() == ""
-    # a password the user typed is theirs: kept
-    panel.r_pass.setText("typed")
-    panel._machine_picked()
-    assert panel.r_pass.text() == "typed"
-    # the jump host with another user: not its account, no password
-    panel.r_pass.clear()
-    panel.r_user.setText("someone-else")
-    panel.r_host.setEditText("rdp-box") if hasattr(panel.r_host, "setEditText") \
-        else panel.r_host.setText("rdp-box")
-    panel._machine_picked()
-    assert panel.r_pass.text() == ""
-
-
 # ---------------------------------------------------------------- CLI: NUL stdin
 def test_a_nul_stdin_is_not_a_terminal_to_prompt_at(monkeypatch):
     """On Windows, isatty() is True for NUL: install-ssh-remote run by a script
-    with stdin=DEVNULL ignored TURBOSSH_PASSWORD and waited at a console
+    with stdin=DEVNULL ignored SSHCENTRAL_PASSWORD and waited at a console
     prompt for ever."""
-    from turbossh import cli
-    monkeypatch.setenv("TURBOSSH_PASSWORD", "from-env")
+    from sshcentral import cli
+    monkeypatch.setenv("SSHCENTRAL_PASSWORD", "from-env")
     monkeypatch.setattr(cli, "prompt_password",
                         lambda *a: pytest.fail("prompted with nobody at the keyboard"))
     args = cli.build_parser().parse_args(
@@ -295,7 +216,7 @@ def test_a_nul_stdin_is_not_a_terminal_to_prompt_at(monkeypatch):
 # ---------------------------------------------------------------- shared jump host
 @pytest.fixture()
 def settings_file():
-    from turbossh.gui import settings
+    from sshcentral.gui import settings
     path = settings._FILE
     settings.save({"theme": settings.get("theme")})
     before = open(path, "rb").read()
@@ -312,7 +233,7 @@ def settings_file():
 
 
 def _another_process_saves(settings, **values):
-    from turbossh._jsonstore import atomic_write_json
+    from sshcentral._jsonstore import atomic_write_json
     with open(settings._FILE, encoding="utf-8") as fh:
         data = json.load(fh)
     data.update(values)
@@ -322,7 +243,7 @@ def _another_process_saves(settings, **values):
 @pytest.fixture()
 def window(qapp):
     pytest.importorskip("pyte")
-    from turbossh.gui.main_window import MainWindow
+    from sshcentral.gui.main_window import MainWindow
 
     class Window(MainWindow):
         def closeEvent(self, event):
@@ -339,7 +260,7 @@ def window(qapp):
 def test_ok_with_the_jump_page_untouched_pairs_nothing_new(settings_file, window):
     """The dialog showed X / its password; another process moved the jump host to
     Y / Y's password; OK in the first one wrote X's password next to Y."""
-    from turbossh.gui.settings_dialog import SettingsDialog
+    from sshcentral.gui.settings_dialog import SettingsDialog
     s = settings_file
     s.save({"jump_host": "x-box", "jump_user": "me"})
     s.set_jump_password("x-secret")
@@ -359,7 +280,7 @@ def test_ok_with_the_jump_page_untouched_pairs_nothing_new(settings_file, window
 def test_a_changed_jump_host_is_written_with_its_password(settings_file, window):
     """Back to a host this process had cached while the file held another: the
     host was not written (no change against the cache), the password was."""
-    from turbossh.gui.settings_dialog import SettingsDialog
+    from sshcentral.gui.settings_dialog import SettingsDialog
     s = settings_file
     s.save({"jump_host": "x-box", "jump_user": "me"})
     s.set_jump_password("x-secret")
@@ -376,7 +297,7 @@ def test_a_changed_jump_host_is_written_with_its_password(settings_file, window)
 
 
 def test_a_jump_host_that_cannot_be_saved_changes_nothing(settings_file, window, monkeypatch):
-    from turbossh.gui.settings_dialog import SettingsDialog
+    from sshcentral.gui.settings_dialog import SettingsDialog
     s = settings_file
     s.save({"jump_host": "x-box", "jump_user": "me"})
     s.set_jump_password("x-secret")
@@ -399,8 +320,8 @@ def test_a_jump_host_that_cannot_be_saved_changes_nothing(settings_file, window,
 
 
 def test_jump_user_names_compare_without_case(window):
-    from turbossh.gui import settings
-    from turbossh.gui.sessions import SessionStore, jump_password_for
+    from sshcentral.gui import settings
+    from sshcentral.gui.sessions import SessionStore, jump_password_for
     settings.save({"jump_host": "rdp-box", "jump_user": "jdoe"})
     settings.set_jump_password("old")
     store = SessionStore()
@@ -426,7 +347,7 @@ def test_the_sessions_file_retry_backs_off(qapp, monkeypatch):
     """Each try can block the GUI thread for half a second; a file that stayed
     unreadable was tried every 1.5 s for the whole run."""
     pytest.importorskip("pyte")
-    from turbossh.gui.main_window import MainWindow
+    from sshcentral.gui.main_window import MainWindow
     win = MainWindow.__new__(MainWindow)
 
     class Timer:
@@ -459,8 +380,8 @@ def test_an_ftp_download_into_a_folder_that_takes_no_new_files(monkeypatch, tmp_
     """The temporary file needs a new file in the folder; a file we may write in
     a folder we may not create files in was written in place by 2.0.0."""
     import builtins
-    from turbossh import ftp
-    from turbossh.config import FTPConfig
+    from sshcentral import ftp
+    from sshcentral.config import FTPConfig
     target = tmp_path / "app.log"
     target.write_bytes(b"old")
     real_open = builtins.open
@@ -485,10 +406,10 @@ def test_an_ftp_download_into_a_folder_that_takes_no_new_files(monkeypatch, tmp_
 
 
 # ---------------------------------------------------------------- embed client
-def test_a_call_after_close_hung_up_raises_turbossh_error():
+def test_a_call_after_close_hung_up_raises_sshcentral_error():
     """After close() closed stdin, a call from another thread raised ValueError
-    ("write to closed file"), not TurboSSHError, and its entry stayed."""
-    from turbossh.embed_client import TurboSSHError, TurboSSHProcess
+    ("write to closed file"), not SSHCentralError, and its entry stayed."""
+    from sshcentral.embed_client import SSHCentralError, SSHCentralProcess
 
     class Closed(io.RawIOBase):
         def write(self, data):
@@ -511,9 +432,9 @@ def test_a_call_after_close_hung_up_raises_turbossh_error():
         def kill(self):
             pass
     proc = Proc()
-    gui = TurboSSHProcess(proc)
+    gui = SSHCentralProcess(proc)
     try:
-        with pytest.raises(TurboSSHError):
+        with pytest.raises(SSHCentralError):
             gui.call("ping", timeout=1)
         assert not gui._pending
     finally:
@@ -526,7 +447,7 @@ def test_an_editor_save_through_an_unresolved_link_keeps_the_link(ssh_server, ss
     target's stamp (right) but then told the writer "a regular file", and the
     link was replaced by a file with the new text; the real file kept the old."""
     pytest.importorskip("PySide6")
-    from turbossh.gui import remote_edit
+    from sshcentral.gui import remote_edit
     root = ssh_server.root
     (root / "real").mkdir()
     (root / "real" / "app.conf").write_bytes(b"old\n")

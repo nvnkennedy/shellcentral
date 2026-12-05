@@ -1,8 +1,18 @@
-# TurboSSH
+# SSH Central
 
-[![PyPI](https://img.shields.io/pypi/v/turbossh.svg)](https://pypi.org/project/turbossh/)
-[![Python](https://img.shields.io/pypi/pyversions/turbossh.svg)](https://pypi.org/project/turbossh/)
+[![PyPI](https://img.shields.io/pypi/v/sshcentral.svg)](https://pypi.org/project/sshcentral/)
+[![Python](https://img.shields.io/pypi/pyversions/sshcentral.svg)](https://pypi.org/project/sshcentral/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+
+> **SSH Central is the successor of TurboSSH.** It carries on from TurboSSH 2.7.0
+> under a new name, as a new project: `pip install sshcentral`. TurboSSH
+> ([github.com/nvnkennedy/turbossh](https://github.com/nvnkennedy/turbossh),
+> `pip install turbossh`) is archived and gets no more updates. Moving over:
+> `import turbossh` becomes `import sshcentral`, the `turbossh…` commands become
+> `sshcentral…`, `TurboSSHWidget` / `TurboSSHProcess` become `SSHCentralWidget` /
+> `SSHCentralProcess`, and `TURBOSSH_…` environment variables become
+> `SSHCENTRAL_…`. SSH Central keeps its own settings and saved sessions (in
+> `~/.sshcentral`), so it starts empty and both can be installed side by side.
 
 SSH, serial, and SFTP for people who work on embedded and automotive boxes all
 day. One toolkit, three ways to drive it: a **Python library** for your test
@@ -16,8 +26,8 @@ COM port on that same box, and pulling logs off the target — without juggling
 three tools to do it.
 
 ```bash
-pip install turbossh          # library + CLI + the GUI launcher
-turbossh-gui                  # launch the GUI
+pip install sshcentral          # library + CLI + the GUI launcher
+sshcentral-gui                  # launch the GUI
 ```
 
 Every feature below shows you all three ways to use it: **in a script**, **in
@@ -30,7 +40,7 @@ the GUI**, and **on the command line**.
 - [Connecting](#connecting) · [Running commands](#running-commands) ·
   [Live logs](#live-logs) · [Files (SFTP / SCP)](#files-sftp--scp)
 - [Serial ports](#serial-ports) · [Serial over RDP](#serial-over-rdp) ·
-  [Scanning remote ports](#scanning-remote-ports) · [Camera](#camera)
+  [Scanning remote ports](#scanning-remote-ports)
 - [Port forwarding](#port-forwarding) ·
   [Installing an SSH server](#installing-an-ssh-server) ·
   [Credentials](#credentials)
@@ -45,15 +55,15 @@ the GUI**, and **on the command line**.
 ## Install
 
 ```bash
-pip install turbossh
+pip install sshcentral
 ```
 
-That gives you the `turbossh` library, the `turbossh` CLI, and `turbossh-gui`.
+That gives you the `sshcentral` library, the `sshcentral` CLI, and `sshcentral-gui`.
 On Windows the GUI runs from a bundled executable, so PySide6 doesn't need to
 install. To run the GUI from source on a platform with PySide6 wheels instead:
 
 ```bash
-pip install "turbossh[gui]"
+pip install "sshcentral[gui]"
 ```
 
 Python 3.8 or newer. Paramiko, scp, pyserial, keyring, pywinrm and pyte come
@@ -67,13 +77,13 @@ object instead (what the GUI uses so a dropped socket logs a line instead of
 crashing the window).
 
 ```python
-from turbossh import SSHHandler, SSHConfig
+from sshcentral import SSHHandler, SSHConfig
 
 with SSHHandler(SSHConfig(host="192.168.1.50", username="root", password="…")) as ssh:
     print(ssh.run("uname -a").text)
 ```
 
-The CLI wraps the same calls behind `turbossh <command> --host … --user …`. The
+The CLI wraps the same calls behind `sshcentral <command> --host … --user …`. The
 GUI wraps them behind tabs and buttons. Nothing is GUI-only.
 
 ---
@@ -87,7 +97,7 @@ that needs deprecated crypto.
 through an RDP/Windows box first.
 
 ```python
-from turbossh import SSHHandler, SSHConfig
+from sshcentral import SSHHandler, SSHConfig
 
 # direct
 cfg = SSHConfig(host="10.0.0.5", username="root", password="…")
@@ -110,7 +120,7 @@ with SSHHandler(cfg) as ssh:
 
 **Head units that log in without a password.** A QNX or RichOS head unit often
 takes SSH's `none` login: no password and no key. Give no password (or
-`password=""`) and no key file, and TurboSSH tries `none` first, then a blank
+`password=""`) and no key file, and SSH Central tries `none` first, then a blank
 password and your keys and agent, all on one connection. When you have keys
 (`~/.ssh/id_*`, or an agent holding some), they go before the blank password: a
 blank password is a "Failed password" line a fail2ban counts, and a strict
@@ -170,14 +180,14 @@ if state["kind"] == "refused":
 [Running commands](#running-commands)).
 
 **In the GUI.**
-1. Click **New session** in the left sidebar (or right-click the sidebar →
-   *New session…*).
-2. Pick **SSH** as the connection type.
+1. Click **New ▾ → New SSH session…** in the tab row (or type `user@host` in
+   **Quick connect**, top right, and press Enter).
+2. **SSH** is picked as the connection type.
 3. Fill in **Host**, **User**, **Password**. Tick **Connect through a jump
    host** if you need one (its fields pre-fill from Settings).
 4. Tick **Enable legacy algorithms** for old ECUs, or leave **Ignore host key**
    on for lab boxes.
-5. Click **OK** — it connects and opens a terminal tab.
+5. Click **OK** — it is saved, connects and opens a terminal tab.
 
 The jump host you use most often goes in **Settings → Jump host** once, and
 every session reuses it.
@@ -185,7 +195,7 @@ every session reuses it.
 **On the command line.** The connection flags are shared by every command:
 
 ```bash
-turbossh run --host 10.0.0.5 --user root --password uname -a
+sshcentral run --host 10.0.0.5 --user root --password uname -a
 #   --domain CORP     for CORP\user logins
 #   --key id_rsa      key-based auth
 #   --use-stored      pull the password from the OS vault (see Credentials)
@@ -278,8 +288,8 @@ interrupt; **Clear** wipes the screen.
 **On the command line.**
 
 ```bash
-turbossh run --host H --user U uname -a
-turbossh run --host H --user U --json systemctl status sshd   # machine-readable
+sshcentral run --host H --user U uname -a
+sshcentral run --host H --user U --json systemctl status sshd   # machine-readable
 ```
 
 The CLI exits with the remote command's exit code, so it drops into shell
@@ -316,8 +326,8 @@ The log runs on a pseudo-terminal with the login PATH, so QNX tools like
 **On the command line.**
 
 ```bash
-turbossh stream --host H --user U slog2info -w
-turbossh stream --host H --user U --match "panic" --save boot.log journalctl -f
+sshcentral stream --host H --user U slog2info -w
+sshcentral stream --host H --user U --match "panic" --save boot.log journalctl -f
 ```
 
 Ctrl-C stops it.
@@ -380,8 +390,8 @@ never freezes the terminal.
 **On the command line.**
 
 ```bash
-turbossh push --host H --user U ./build /opt/app --recursive
-turbossh pull --host H --user U /var/log ./logs --recursive
+sshcentral push --host H --user U ./build /opt/app --recursive
+sshcentral pull --host H --user U /var/log ./logs --recursive
 ```
 
 ---
@@ -393,7 +403,7 @@ A serial port on the machine you're sitting at.
 **In a script.**
 
 ```python
-from turbossh import SerialHandler, list_serial_ports
+from sshcentral import SerialHandler, list_serial_ports
 
 print(list_serial_ports())                        # what's plugged in
 
@@ -430,7 +440,7 @@ never waits behind a read that is waiting for data, and `close()` is safe from
 any thread. `write_bytes` keeps its write timeout.
 
 ```python
-from turbossh import SerialHandler, SerialBusyError, SerialMissingError
+from sshcentral import SerialHandler, SerialBusyError, SerialMissingError
 
 def gap(started, ended):
     print(f"console was gone for {ended - started:.1f} s")
@@ -458,8 +468,8 @@ flow control while the device is busy. Pass `write_timeout=None` to wait there.
 **On the command line.**
 
 ```bash
-turbossh list-serial                              # list local ports
-turbossh serial-monitor --port COM5 --baud 115200 --match "login:"
+sshcentral list-serial                              # list local ports
+sshcentral serial-monitor --port COM5 --baud 115200 --match "login:"
 ```
 
 ---
@@ -467,7 +477,7 @@ turbossh serial-monitor --port COM5 --baud 115200 --match "login:"
 ## Serial over RDP
 
 The automotive bread-and-butter: the debug board is plugged into the Windows
-RDP box, not your laptop. TurboSSH runs the serial bridge *on that box* and pipes
+RDP box, not your laptop. SSH Central runs the serial bridge *on that box* and pipes
 it back over SSH, as a native terminal.
 
 **In a script.** Read the remote port with `serial_stream` (auto-detects COM vs
@@ -499,14 +509,14 @@ For a fully interactive, character-by-character session there's `serial_bridge()
 **On the command line.**
 
 ```bash
-turbossh serial-ssh --host 10.0.0.20 --user "CORP\\myuser" \
+sshcentral serial-ssh --host 10.0.0.20 --user "CORP\\myuser" \
     --device COM4 --baud 115200 --save console.log
 #   --send "reboot"      write a line first
 #   --match "login:"     flag matching lines
-#   --force              first stop a stale TurboSSH reader holding the port
+#   --force              first stop a stale SSH Central reader holding the port
 ```
 
-A port that another program, or a TurboSSH session in the GUI, holds is never
+A port that another program, or an SSH Central session in the GUI, holds is never
 taken from it. The command says it cannot open the port.
 
 ---
@@ -529,72 +539,10 @@ it fills the device dropdown for you.
 **On the command line.**
 
 ```bash
-turbossh scan-ports --host H --user U
+sshcentral scan-ports --host H --user U
 ```
 
 ---
-
-## Camera
-
-Watch any camera — **on your own machine** or **on a remote machine** — live in
-TurboSSH. It's **there when you want it** and invisible otherwise: tick
-**View → Camera** and a Camera tab opens, with a **📷 Camera** button in the
-ribbon (and File menu, and Home tab) from then on. Untick it and the tabs, the
-button and the menu entries are gone again; nothing camera-related runs while it
-is off. The choice is remembered, and **Settings → Camera** has the same switch.
-
-**In the GUI.** The Camera tab puts the view front-and-centre:
-1. Pick a **Source** — *Local (this PC)* (the default, no connecting) or
-   *Remote (RDP / Windows machine)*, where you enter the machine's host/login
-   (pre-filled from Settings → Jump host).
-2. Pick a **Camera**, a **resolution** and **FPS**, then **Start**.
-3. Use **Snapshot**, **Record**, **Pause**; saved files show an *open folder*
-   link. Files save on your laptop.
-
-Local needs nothing but ffmpeg. For a remote source, it connects over that
-saved machine's own SSH connection on its own threads (so it never slows the
-terminal/serial work), runs ffmpeg there, and streams MJPEG back; closing the
-tab releases the remote camera. If the camera is busy — another app or a stuck
-ffmpeg from a previous run is holding it — TurboSSH asks whether to force that
-holder closed and try again (Yes / No), so you don't have to hunt it down.
-
-ffmpeg isn't bundled in the pip wheel (it would blow past PyPI's size limit), so
-it's fetched once from a public GitHub build — when you first click **Scan
-cameras**, never just because the tab opened — cached, and (for a remote source)
-pushed to that machine. For a fully offline
-setup, point **Settings → ffmpeg path** at a local `ffmpeg.exe`.
-
-**In a script** (the remote path):
-
-```python
-for cam in ssh.list_cameras(ffmpeg=r"C:\ffmpeg\ffmpeg.exe"):
-    print(cam)
-chan = ssh.webcam_channel("Integrated Camera", ffmpeg=r"C:\ffmpeg\ffmpeg.exe",
-                          width=640, height=480, fps=15)
-# chan.recv() yields MJPEG (concatenated JPEG frames); chan.close() to stop
-ssh.webcam_release()            # stops this handler's camera streams
-```
-
-`webcam_release()` stops the streams this handler started, so another script or
-the GUI can keep using the same machine's camera. With none of its own, it
-returns exit status 1 and says so. `webcam_release(force=True)`
-stops every TurboSSH camera stream there, for example one a crashed run left
-behind. `webcam_channel(..., force=True)` stops whoever holds that camera first.
-
-**From the CLI.** List cameras and grab a snapshot or a short clip — locally, or
-on a remote machine with `--host`:
-
-```bash
-turbossh camera-list                                   # cameras on this PC
-turbossh camera-list --host RDP --user me --password   # cameras on a remote box
-
-turbossh camera-grab --camera "Integrated Camera" --out shot.jpg
-turbossh camera-grab --host RDP --user me --password \
-    --camera "HD Webcam C615" --out clip.mp4 --seconds 8 --width 1280 --fps 30
-```
-
-If a remote grab reports the camera is in use / produced no frames, add
-`--force` to kill any stale ffmpeg holding it first, then retry.
 
 ## Port forwarding
 
@@ -614,7 +562,7 @@ ssh.forward_remote(9000, "127.0.0.1", 3000)                 # -R
 **On the command line.** Runs until you Ctrl-C:
 
 ```bash
-turbossh forward --host H --user U --local-port 8080 --to-host 10.0.0.9 --to-port 80
+sshcentral forward --host H --user U --local-port 8080 --to-host 10.0.0.9 --to-port 80
 ```
 
 (The GUI doesn't expose forwarding yet — use the library or CLI.)
@@ -625,7 +573,7 @@ turbossh forward --host H --user U --local-port 8080 --to-host 10.0.0.9 --to-por
 
 The catch with the RDP-jump-box workflow is that the box often doesn't have SSH
 yet, and corporate networks block the Windows-Update path that would install it.
-So TurboSSH bundles the OpenSSH binaries (ARM64 / x64 / x86) and installs them
+So SSH Central bundles the OpenSSH binaries (ARM64 / x64 / x86) and installs them
 with zero downloads. It's a **one-time** install — `sshd` is registered as an
 automatic service, so it's back on every reboot and listening at the login
 screen. You don't re-run it.
@@ -633,9 +581,9 @@ screen. You don't re-run it.
 **On the machine itself.**
 
 ```bash
-turbossh-setup                         # self-elevates, installs + starts sshd,
+sshcentral-setup                         # self-elevates, installs + starts sshd,
                                        # opens the firewall, fixes host keys
-turbossh-setup --install-pip --port 22 # also pip-install turbossh; custom port
+sshcentral-setup --install-pip --port 22 # also pip-install sshcentral; custom port
 ```
 
 Or in the GUI: the **SSH server** button → **This PC**. A window shows progress,
@@ -646,7 +594,7 @@ and a local-admin account on it) — pushes the bundled OpenSSH over WinRM and
 installs it there:
 
 ```bash
-turbossh install-ssh-remote --host 10.0.0.20 --user "CORP\\myuser"
+sshcentral install-ssh-remote --host 10.0.0.20 --user "CORP\\myuser"
 ```
 
 Or in the GUI: the **SSH server** button → **A remote machine (WinRM)**.
@@ -654,10 +602,10 @@ Or in the GUI: the **SSH server** button → **A remote machine (WinRM)**.
 **In a script** (the remote, WinRM path):
 
 ```python
-from turbossh import enable_openssh_via_winrm_offline
+from sshcentral import enable_openssh_via_winrm_offline
 enable_openssh_via_winrm_offline(
     "10.0.0.20", "CORP\\myuser", "password",
-    openssh_dir="…/turbossh/openssh", log=print)
+    openssh_dir="…/sshcentral/openssh", log=print)
 ```
 
 ---
@@ -669,7 +617,7 @@ Passwords belong in the OS vault, not in a script.
 **In a script.**
 
 ```python
-from turbossh import CredentialStore, SSHHandler, SSHConfig
+from sshcentral import CredentialStore, SSHHandler, SSHConfig
 
 CredentialStore("my_lab").set("CORP\\myuser", "the-password")   # store once
 pw = CredentialStore("my_lab").get("CORP\\myuser")              # later
@@ -683,7 +631,7 @@ don't bleed into your test output.
 plaintext on disk. Show/hide them with the eye icon in the dialog.
 
 > **Terminal captures.** So *Save all output* can cover a whole session, the GUI
-> tees each terminal to a temporary file under `~/.turbossh/captures/`. These are
+> tees each terminal to a temporary file under `~/.sshcentral/captures/`. These are
 > deleted when the session closes cleanly and any strays older than a day are
 > swept on startup — but a hard crash can leave a session's output on disk until
 > the next launch. Don't type secrets into a terminal on a shared machine, or
@@ -692,8 +640,8 @@ plaintext on disk. Show/hide them with the eye icon in the dialog.
 **On the command line.**
 
 ```bash
-turbossh store-credential --user myuser --domain CORP --host H --service my_lab
-turbossh run --host H --user myuser --domain CORP --use-stored --service my_lab uname -a
+sshcentral store-credential --user myuser --domain CORP --host H --service my_lab
+sshcentral run --host H --user myuser --domain CORP --use-stored --service my_lab uname -a
 ```
 
 ---
@@ -701,14 +649,31 @@ turbossh run --host H --user myuser --domain CORP --use-stored --service my_lab 
 ## The GUI tour
 
 ```bash
-turbossh-gui
+sshcentral-gui
 ```
 
-- **Sidebar** of saved sessions with a quick-connect filter. Right-click for
-  new / open / edit / duplicate / delete. Sessions log in with a password, a key
-  file, or your SSH agent. The **‹** on its header hides it; the **›** on the
-  window's left edge brings it back (also View → Sessions list, Ctrl+Shift+B).
-- **Tabbed sessions**, each with **Terminal**, **SFTP**, and **Logs** tabs.
+- **One tab row** under the menu bar: the **Sessions** icon, the session tabs
+  (each with its kind's icon and a dot: amber while it connects, green, red when
+  it is down), **New ▾** right after them (New SSH session, New serial session,
+  Save a session without connecting — Ctrl+N —, Local terminal, Set up SSH
+  server), **Quick connect** (`user@host[:port]`, a saved session's name or a COM
+  port; Enter connects) and the **work area** button (F11: only the tabs and the
+  page).
+- **Sessions panel** (Ctrl+B, Ctrl+Shift+B in a terminal): the sessions open now
+  and the saved ones, one line each with its host or port in grey. It floats
+  over the page and closes when you pick one, click outside it or press Esc; its
+  pin keeps it beside the page. Right-click for open / edit / duplicate / delete.
+  Sessions log in with a password, a key file, or your SSH agent.
+- **Tabbed sessions**: each tab has its pages down its left edge — **Terminal**,
+  **SFTP** and **Logs** for SSH, **Terminal** for a serial or local terminal —
+  with **Split** and **More** at the foot; the page's own buttons sit in one row
+  above it. A new terminal starts with a three-line intro: SSH Central's name, then
+  the session (its kind, name, address, OS or USB adapter, jump host). Nothing
+  is sent to the target.
+- A **start page** while no session is open: New session, Open session, Local
+  terminal, Set up SSH server (File → Start page brings it back as a tab).
+- **View → Layout**: Standard (page names under their icons) or Compact (icons
+  only, slimmer rows), remembered.
 - **Real terminal** — htop, vim, less render correctly and give the screen back
   when they exit. Select with the mouse, Ctrl+C copies a selection, Ctrl+wheel
   zooms, and every key goes to the shell (the window's own shortcuts are
@@ -728,8 +693,8 @@ turbossh-gui
   clipboard: pasted in the same pane it copies (on the remote host itself for
   remote files), pasted in the other pane it uploads or downloads. **Open** on a
   remote file opens a copy in this PC's app for it, and each save goes back to
-  the remote (programs are never started; scripts open in TurboSSH's editor);
-  **Edit** (F4) opens a text file in TurboSSH's editor, local or remote. The
+  the remote (programs are never started; scripts open in SSH Central's editor);
+  **Edit** (F4) opens a text file in SSH Central's editor, local or remote. The
   **Transfers** panel underneath appears with the first transfer and keeps the
   history with progress, speed, time left, cancel and retry.
 - **Logs** tab — follow `journalctl -f` / `slog2info -w`, filter by regex, lines
@@ -741,12 +706,14 @@ turbossh-gui
 - **Split view** tiles several sessions at once.
 - **Toasts** in the corner for news that needs no click: connected, connection
   lost, transfer finished.
-- **Menu bar** (File / Edit / View / Session / Help) and a ribbon with the same
-  actions plus **SSH server**, **Check updates**, and **Settings**.
+- **Menu bar** (File / Edit / View / Session / Themes / Help); the status bar's
+  chips show the log (red, with a count, when an error came while it was
+  hidden; click to show it), the sessions open and the version.
 - **Check updates** compares with PyPI and, for a pip-installed copy, updates
   in place and reopens.
 - Nine themes (dark, light, midnight, paper, nord, nord-light, solarized-dark,
-  solarized-light, dracula); a desktop and Start-menu shortcut on first run.
+  solarized-light, dracula) in the Themes menu, which also switches light / dark
+  in one click; a desktop and Start-menu shortcut on first run.
 
 ## Embedding the GUI in your own application
 
@@ -755,11 +722,11 @@ whatever that application is written in. It looks and works exactly like the
 desktop app, because it is the desktop app, running as a guest.
 
 **Any toolkit, any language** (C# WinForms / WPF, C++, Electron, Java, Tk,
-wxPython, PySide6 …): start TurboSSH inside one of your windows and talk to it
+wxPython, PySide6 …): start SSH Central inside one of your windows and talk to it
 over JSON lines on its stdin / stdout.
 
 ```text
-turbossh-gui.exe --embed <window handle> --control stdio
+sshcentral-gui.exe --embed <window handle> --control stdio
 ```
 
 It fills that window and follows its size; you send `{"id": 1, "cmd":
@@ -767,9 +734,9 @@ It fills that window and follows its size; you send `{"id": 1, "cmd":
 From Python there is a ready-made client, no Qt needed:
 
 ```python
-from turbossh.embed_client import TurboSSHProcess
+from sshcentral.embed_client import SSHCentralProcess
 
-gui = TurboSSHProcess.launch(parent=frame.winfo_id())     # a Tk frame, a wx panel …
+gui = SSHCentralProcess.launch(parent=frame.winfo_id())     # a Tk frame, a wx panel …
 session = gui.connect_ssh("10.0.0.5", username="root", password="…")
 gui.wait_for("session_connected", session)
 gui.send_line(session, "uname -a")
@@ -781,13 +748,13 @@ and [examples/embed_host_winforms.cs](examples/embed_host_winforms.cs) are compl
 host applications.
 
 **PySide6 applications** can also take the whole GUI as a plain `QWidget`, in
-their own process (a PyQt5 or PyQt6 application embeds the TurboSSH process
+their own process (a PyQt5 or PyQt6 application embeds the SSH Central process
 above instead: two Qt bindings cannot share one process):
 
 ```python
-from turbossh.gui import TurboSSHWidget
+from sshcentral.gui import SSHCentralWidget
 
-turbo = TurboSSHWidget(parent=self, log_dock=False)
+turbo = SSHCentralWidget(parent=self, log_dock=False)
 tabs.addTab(turbo, "SSH")
 
 session = turbo.connect_ssh("10.0.0.5", username="root", password="…")
@@ -798,7 +765,8 @@ It behaves like a native part of the host: its theme stays inside the widget (or
 it takes the host's look with `theme="inherit"`), its shortcuts only work while
 the focus is in it, it never quits the application, and it closes its
 connections by itself when the application quits or the widget is deleted. You
-choose which parts show (menu bar, ribbon, sidebar, log dock, status bar), can
+choose which parts show (menu bar, the tab row's tools, the Sessions panel, the
+log, the status bar), can
 put its commands on your own toolbar and its menus in your own menu bar, and get
 signals for every session that opens, connects, drops or closes.
 
@@ -808,41 +776,41 @@ signals for every session that opens, connects, drops or closes.
 ## CLI reference
 
 The full reference — every command, every option, exit codes — is in
-[CLI.md](https://github.com/nvnkennedy/turbossh/blob/main/CLI.md). In short:
+[CLI.md](https://github.com/nvnkennedy/sshcentral/blob/main/CLI.md). In short:
 
 Connection flags (`--host --user [--domain] [--key] [--password|--password-stdin|--use-stored]`)
 are shared, and `--session NAME` (`-s`) uses a session saved in the GUI instead.
 
 ```bash
-turbossh run     --host H --user U uname -a
-turbossh stream  --host H --user U --match "panic" slog2info -w
-turbossh push    --host H --user U ./build /opt/app --recursive
-turbossh pull    --host H --user U /var/log ./logs --recursive
-turbossh info    --host H --user U --json
+sshcentral run     --host H --user U uname -a
+sshcentral stream  --host H --user U --match "panic" slog2info -w
+sshcentral push    --host H --user U ./build /opt/app --recursive
+sshcentral pull    --host H --user U /var/log ./logs --recursive
+sshcentral info    --host H --user U --json
 
-turbossh serial-ssh  --host H --user U --device COM4 --baud 115200 --save log.txt
-turbossh scan-ports  --host H --user U
-turbossh forward     --host H --user U --local-port 8080 --to-host 10.0.0.9 --to-port 80
+sshcentral serial-ssh  --host H --user U --device COM4 --baud 115200 --save log.txt
+sshcentral scan-ports  --host H --user U
+sshcentral forward     --host H --user U --local-port 8080 --to-host 10.0.0.9 --to-port 80
 
-turbossh list-serial
-turbossh serial-monitor --port COM5 --baud 115200
+sshcentral list-serial
+sshcentral serial-monitor --port COM5 --baud 115200
 
-turbossh sudo    --host H --user U --password mount -o remount,rw /
-turbossh ls      --host H --user U /var/log
-turbossh run     -s my-saved-session uname -a      # a session saved in the GUI
-turbossh sessions                                  # list those sessions
+sshcentral sudo    --host H --user U --password mount -o remount,rw /
+sshcentral ls      --host H --user U /var/log
+sshcentral run     -s my-saved-session uname -a      # a session saved in the GUI
+sshcentral sessions                                  # list those sessions
 
-turbossh install-ssh-remote --host H --user "DOMAIN\\admin"
-turbossh store-credential --user U --host H
-turbossh keygen ~/.ssh/lab && turbossh copy-id --host H --user U --password --public-key ~/.ssh/lab.pub
-turbossh diagnose --host H                         # is the SSH port reachable?
-turbossh check-update
+sshcentral install-ssh-remote --host H --user "DOMAIN\\admin"
+sshcentral store-credential --user U --host H
+sshcentral keygen ~/.ssh/lab && sshcentral copy-id --host H --user U --password --public-key ~/.ssh/lab.pub
+sshcentral diagnose --host H                         # is the SSH port reachable?
+sshcentral check-update
 
-turbossh-gui          # the GUI
-turbossh-gui --embed <window handle> --control stdio   # the GUI inside another app
-turbossh-setup        # install OpenSSH Server on THIS machine (offline)
-turbossh-shortcut     # (re)create the desktop / Start-menu shortcut
-turbossh-docs         # open the documentation
+sshcentral-gui          # the GUI
+sshcentral-gui --embed <window handle> --control stdio   # the GUI inside another app
+sshcentral-setup        # install OpenSSH Server on THIS machine (offline)
+sshcentral-shortcut     # (re)create the desktop / Start-menu shortcut
+sshcentral-docs         # open the documentation
 ```
 
 ## Results & errors
@@ -865,7 +833,7 @@ A hardware-in-the-loop check that reboots a target through the RDP box's serial
 port and waits for it to come back:
 
 ```python
-from turbossh import SSHHandler, SSHConfig
+from sshcentral import SSHHandler, SSHConfig
 
 def test_target_boots_clean(rdp_box, target):
     jump = SSHConfig(host=rdp_box.ip, username=rdp_box.user, password=rdp_box.pw)
@@ -880,9 +848,9 @@ def test_target_boots_clean(rdp_box, target):
 
 ## License
 
-Copyright (C) 2026 TurboSSH contributors
+Copyright (C) 2026 SSH Central contributors
 
-TurboSSH is free software: you can redistribute it and/or modify it under the
+SSH Central is free software: you can redistribute it and/or modify it under the
 terms of the GNU General Public License version 3 (GPL-3.0-only) as published by
 the Free Software Foundation. It is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of

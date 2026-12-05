@@ -9,10 +9,10 @@ import traceback
 
 
 def _fatal(message: str):
-    # write a crash log next to the user's other turbossh state
+    # write a crash log next to the user's other sshcentral state
     try:
-        d = (os.environ.get("TURBOSSH_HOME")
-             or os.path.join(os.path.expanduser("~"), ".turbossh"))
+        d = (os.environ.get("SSHCENTRAL_HOME")
+             or os.path.join(os.path.expanduser("~"), ".sshcentral"))
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "crash.log"), "a", encoding="utf-8") as fh:
             fh.write(message + "\n")
@@ -22,14 +22,14 @@ def _fatal(message: str):
     try:
         import ctypes
         ctypes.windll.user32.MessageBoxW(
-            0, message[:1800], "TurboSSH GUI failed to start", 0x10)
+            0, message[:1800], "SSH Central GUI failed to start", 0x10)
     except Exception:
         sys.stderr.write(message + "\n")
 
 
 def run():
     try:
-        from turbossh.gui.app import main
+        from sshcentral.gui.app import main
         return main()
     except Exception:
         _fatal(traceback.format_exc())

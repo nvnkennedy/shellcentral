@@ -4,8 +4,8 @@ ever on a stalled link, a liveness probe that took live links for dead and a
 changed config for the same target, two transfers to one target clobbering each
 other's temporary file, targets that cannot be renamed over, a full disk that
 truncated the old file, a temporary copy readable by everyone while it uploads,
-releases that report "released" with nothing stopped, the ffmpeg path losing
-its %VAR%, and a cancelled download that went on reading."""
+releases that report "released" with nothing stopped, and a cancelled download
+that went on reading."""
 
 from __future__ import annotations
 
@@ -22,14 +22,12 @@ import paramiko
 import pytest
 
 import sshserver
-from turbossh import SSHConfig, SSHHandler, SSHTransferError
-from turbossh import _transfer, core
-from turbossh.exceptions import SSHConnectionError
-from turbossh.results import CommandResult, OperationResult
+from sshcentral import SSHConfig, SSHHandler, SSHTransferError
+from sshcentral import _transfer, core
+from sshcentral.results import CommandResult
 
 HAVE_PS = os.name == "nt" and bool(shutil.which("powershell"))
 CMD_MAX = 8000          # cmd.exe's limit is 8,191 characters a line
-_PSHOME = b"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\r\n"
 
 
 def decode_ps(cmd: str) -> str:
@@ -111,11 +109,8 @@ def script(ssh_server):
 
 # ===================================================================== H1
 # A port name as long as Windows makes them, and a long one a user may pass
-# with mode="windows"; a long camera name and ffmpeg path.
+# with mode="windows".
 _PORTS = [("COM256", "auto"), ("\\\\.\\GLOBALROOT\\Device\\VCP0_USB_S", "windows")]
-_CAMERA = "USB2.0 HD UVC WebCam (Integrated Camera, Rear) " + "x" * 80
-_FFMPEG = ("C:\\Users\\a.very.long.user.name\\AppData\\Local\\TurboSSH\\"
-           "turbossh_cam\\ffmpeg-7.1-full_build\\bin\\" + "d" * 60 + "\\ffmpeg.exe")
 
 
 def _windows_serial_commands(monkeypatch):
@@ -128,9 +123,6 @@ def _windows_serial_commands(monkeypatch):
         handler.serial_in_use(dev, mode=mode)
         handler.serial_write(dev, "reset\u00e4" * 1000, mode=mode)   # 7,000 bytes
         handler._serial_stop_run(dev, "a" * 12)          # a stream's end
-    sent.append(handler._webcam_kill_cmd(
-        tokens=[f"turbossh_cam_{i:010d}" for i in range(6)], camera=_CAMERA,
-        marker="turbossh_cam" + "m" * 60, report=True))
     return sent
 
 
@@ -158,21 +150,6 @@ def test_a_forced_open_of_com256_is_well_under_the_limit(monkeypatch):
     assert "$P|?{TsOurs $_}" in decode_ps(stop)
     tag = core._ps_b64(core._serial_ps_header("COM256"))
     assert bridge.split("-EncodedCommand ", 1)[1].startswith(tag)
-
-
-@pytest.mark.parametrize("shell", ["cmd", "powershell"])
-def test_camera_commands_fit_a_cmd_exe_line(ssh, ssh_server, script, shell):
-    script(lambda cmd: (_PSHOME, b"", 0) if cmd == "echo $PSHOME" and shell ==
-           "powershell" else (b"", b"", 1))
-    ssh._cam_tokens = {f"turbossh_cam_{i:010d}" for i in range(4)}
-    ssh.list_cameras(ffmpeg=_FFMPEG)
-    with pytest.raises(SSHConnectionError):
-        ssh.webcam_channel(_CAMERA, ffmpeg=_FFMPEG, force=True)
-    ssh.webcam_release(force=True)
-    cmds = ssh_server.server.execs
-    assert any("-metadata comment=" in c for c in cmds)
-    assert all(len(c) < CMD_MAX for c in cmds), \
-        sorted(len(c) for c in cmds)[-3:]
 
 
 @pytest.mark.skipif(not HAVE_PS, reason="needs Windows PowerShell")
@@ -237,7 +214,7 @@ def test_the_short_bridge_script_still_bridges_both_ways(monkeypatch, tmp_path):
     # end of input the bridge ends and drops its own PID file
     assert out.stdout.replace(b"\r", b"") == b"hello abc", out
     assert out.returncode == 0, out
-    assert not (tmp_path / "turbossh_ser_COM9387.pid").exists()
+    assert not (tmp_path / "sshcentral_ser_COM9387.pid").exists()
     for fake, said in (("busy", b"BUSY:COM9387"),
                        ("missing", b"[serial] cannot open COM9387: The port does "
                                    b"not exist.")):
@@ -282,7 +259,7 @@ def test_a_forced_release_never_stops_its_own_ancestors(tmp_path):
 @pytest.mark.skipif(not HAVE_PS, reason="runs the Windows scripts for real")
 def test_a_windows_release_with_nothing_tracked_says_so(monkeypatch, tmp_path):
     # a port name of this test run's own: a forced release of a shared name in
-    # another run on this machine (it stops every TurboSSH reader of the port)
+    # another run on this machine (it stops every SSH Central reader of the port)
     # would stop this run's tracked reader
     port = f"COM8{os.getpid() % 100000}"
     handler = SSHHandler(SSHConfig(host="x"), quiet=True)
@@ -299,7 +276,7 @@ def test_a_windows_release_with_nothing_tracked_says_so(monkeypatch, tmp_path):
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         time.sleep(3)
-        (tmp_path / f"turbossh_ser_{port}.pid").write_text(str(sleeper.pid))
+        (tmp_path / f"sshcentral_ser_{port}.pid").write_text(str(sleeper.pid))
         out = _run_ps(decode_ps(sent[-1]), tmp_path)
         assert out.returncode == 0 and out.stdout.strip() == b"released", out
         sleeper.wait(20)
@@ -348,7 +325,7 @@ def test_a_posix_release_of_a_tracked_bridge_says_released(monkeypatch, tmp_path
     handler, sent = _offline_handler(monkeypatch)
     cat = subprocess.Popen(["cat"], stdin=subprocess.PIPE)
     try:
-        (tmp_path / "turbossh_ser_devttyUSB0.pid").write_text(f"{cat.pid} {cat.pid}\n")
+        (tmp_path / "sshcentral_ser_devttyUSB0.pid").write_text(f"{cat.pid} {cat.pid}\n")
         handler.serial_release("/dev/ttyUSB0")
         out = subprocess.run(["sh", "-c", sent[-1]], capture_output=True, timeout=30)
         assert out.returncode == 0 and out.stdout.strip() == b"released", out
@@ -356,37 +333,6 @@ def test_a_posix_release_of_a_tracked_bridge_says_released(monkeypatch, tmp_path
     finally:
         if cat.poll() is None:
             cat.kill()
-
-
-# ===================================================================== M6
-def test_webcam_release_with_nothing_of_its_own_fails_visibly(ssh, ssh_server):
-    """A clean-up script after a crashed run took "released 0" (exit 0) for a
-    freed camera."""
-    res = ssh.webcam_release()
-    assert isinstance(res, CommandResult)
-    assert res.exit_code == 1 and not res.ok
-    assert "force=True" in res.stderr
-    safe = ssh.webcam_release(safe=True)          # the GUI's call: no exception
-    assert isinstance(safe, OperationResult) and safe.success
-    assert safe.value.exit_code == 1
-
-
-# ===================================================================== L5
-@pytest.mark.parametrize("shell", ["cmd", "powershell"])
-def test_the_ffmpeg_path_keeps_its_environment_variables(ssh, ssh_server, script,
-                                                         shell):
-    """ffmpeg="%ProgramFiles%\\ffmpeg\\bin\\ffmpeg.exe" worked in 2.0: cmd (and
-    PowerShell behind --%) expand it."""
-    script(lambda cmd: (_PSHOME, b"", 0) if cmd == "echo $PSHOME" and shell ==
-           "powershell" else (b"", b"", 1))
-    exe = "%ProgramFiles%\\ffmpeg\\bin\\ffmpeg.exe"
-    ssh.list_cameras(ffmpeg=exe)
-    assert f'"{exe}" -hide_banner -list_devices' in ssh_server.server.execs[-1]
-    with pytest.raises(SSHConnectionError):
-        ssh.webcam_channel("Cam %USERNAME%", ffmpeg=exe + '"|')
-    started = [c for c in ssh_server.server.execs if "video=" in c]
-    assert started and all(f'"{exe}"' in c for c in started)
-    assert all('video="Cam USERNAME"' in c for c in started)   # names: literal
 
 
 # ===================================================================== H2

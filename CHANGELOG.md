@@ -1,22 +1,76 @@
 # Changelog
 
-All notable changes to TurboSSH. Dates are ISO-8601.
+All notable changes to SSH Central. Dates are ISO-8601. SSH Central carries on
+from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section.
 
-## Unreleased
+## 1.0.0 — unreleased
+
+SSH Central is a new tool that carries on from TurboSSH 2.7.0. Everything has
+its new name: the PyPI project (`pip install sshcentral`, `"sshcentral[gui]"`
+for the GUI), the import name (`import sshcentral`), the commands (`sshcentral`,
+`sshcentral-gui`, `sshcentral-setup`, `sshcentral-docs`, `sshcentral-shortcut`),
+the GUI exe (`sshcentral-gui.exe`), what a host program uses (`SSHCentralWidget`,
+`sshcentral.embed_client.SSHCentralProcess`, `SSHCentralError`), the
+environment variables (`SSHCENTRAL_HOME`, `SSHCENTRAL_PASSWORD` and the others
+that started with `TURBOSSH_`) and the website (github.com/nvnkennedy/sshcentral).
+Its data is its own: settings and sessions in `~/.sshcentral`, passwords under
+`sshcentral-sessions` in the system's password vault. So it starts with no saved
+sessions, and TurboSSH's stay where they are; both can be installed side by
+side. The files it keeps on a target while it works carry the new name too (a
+serial bridge's `/tmp/sshcentral_ser_*.pid`, a transfer's `.sshcentral-part`),
+so a port that TurboSSH's bridge holds counts as another program's. A new icon:
+a hub, the terminal prompt in the middle with spokes out to coloured nodes, on a
+dark tile (a light one in the light themes).
 
 ### Changed — GUI
 - **The GUI runs on PySide6 (Qt 6) instead of PyQt5.** `pip install
-  "turbossh[gui]"` now brings PySide6 6.5 or later; the bundled Windows exe ships
+  "sshcentral[gui]"` now brings PySide6 6.5 or later (only its Essentials
+  wheel, `PySide6-Essentials`: QtCore, QtGui and QtWidgets are all the GUI uses,
+  so not the 430 MB of Addons, PDF and WebEngine wheels); the bundled Windows exe ships
   it. Qt 6 scales the whole window with Windows' display scaling. The terminal
   keeps whole-pixel character cells (Qt 6 measures Cascadia Mono 11 pt at 8.78
   px; the difference goes in as letter spacing), and its rows are 18 px instead
   of 20 at 100 %, so the same window shows more of them.
-- **Embedding.** `TurboSSHWidget` (the GUI as a `QWidget` in the host's own
+- **Embedding.** `SSHCentralWidget` (the GUI as a `QWidget` in the host's own
   process) is now for PySide6 applications. A PyQt5 or PyQt6 application cannot
-  load PySide6 in its process: it embeds the TurboSSH process instead
-  (`turbossh.embed_client.TurboSSHProcess`, or `--embed` / `--control stdio`),
+  load PySide6 in its process: it embeds the SSH Central process instead
+  (`sshcentral.embed_client.SSHCentralProcess`, or `--embed` / `--control stdio`),
   which works from any toolkit. `examples/pyqt5_demo.py` is now
   `examples/pyside6_demo.py`.
+- **A new window layout with more room for the pages.** No toolbar row and no
+  row of page tabs: under the menu bar one tab row holds the Sessions icon, the
+  session tabs (each with its kind's icon, a dot for its state and, open, a
+  stripe in its kind's colour), New ▾ right after them (New SSH session, New
+  serial session, Save a session without connecting — Ctrl+N —, Local
+  terminal, Set up SSH server), Quick connect (`user@host[:port]`, a saved
+  session's name or a COM port; Enter connects) and the work area button (F11:
+  only the tabs and the page). Each tab has its pages down its left edge
+  (Terminal, SFTP, Logs; Split and More at the foot), the page's buttons in one
+  row above it. The Sessions panel (Open now / Saved, one line per session with
+  its host or port) floats over the page, or stays beside it when pinned. A
+  start page shows while no session is open (File › Start page). View › Layout:
+  Standard or Compact (icons only, slimmer rows), remembered. A Themes menu. The
+  log starts hidden; its chip in the status bar counts the errors meanwhile and
+  opens it. A new terminal starts with a three-line intro (SSH Central's name and version, then
+  the session's kind, name, address, OS or USB adapter and jump host). At 1366 ×
+  768 the terminal shows 35 rows × 142 columns. Every menu item, shortcut and
+  feature stays; for a host program the parts keep their names (`ribbon`: the tab
+  row's tools, `sidebar`: the Sessions icon and panel, `home`: the start page).
+- **The exe build leaves out what the app never runs.** The one-folder build
+  (`scripts/sshcentral-gui.spec`, the default) now skips pywinrm's own tests and
+  the test tools they import (pytest, numpy where installed), as the single-file
+  build already did; neither build ever takes another Qt binding along.
+
+### Removed
+- **The Camera is gone.** The Camera tab and View → Camera; the `camera-list`
+  and `camera-grab` commands; `SSHHandler.list_cameras`, `webcam_channel` and
+  `webcam_release`; in the embedding API `open_camera`, `camera_enabled`,
+  `set_camera_enabled`, the `camera_enabled_changed` signal and the `camera=`
+  option (`--camera` on the command line); the control commands `open_camera`,
+  `camera_enabled` and `set_camera_enabled` and the `camera_enabled_changed`
+  event; and the Settings page Camera with its `camera_enabled`, `ffmpeg_path`
+  and `ffmpeg_sha256` keys. A settings.json that still has those keys loads as
+  before; they are ignored.
 
 ### Fixed — GUI
 - **Save all output keeps each line as the terminal showed it.** A shell that
@@ -24,8 +78,20 @@ All notable changes to TurboSSH. Dates are ISO-8601.
   Tab, then moves back and writes over it; the saved log kept the Tab (blank
   space) and the overwritten text. Backspaces, carriage returns, Tabs and the
   cursor moves and erases within a line are now applied as the screen applies
-  them (`turbossh.results.terminal_text`). Lines without such edits are saved
+  them (`sshcentral.results.terminal_text`). Lines without such edits are saved
   as before, so a Tab in a program's output stays a Tab.
+- **A cancelled transfer on a dead link stops within seconds again when
+  connecting was slow.** The link's pace (how long a cancel waits for data still
+  in flight) was measured from the moment the transfer was set up, so connecting
+  and opening the file counted as transfer time: with a second or more of that
+  (a slow VPN, a busy PC) one block made the link look slow, and Cancel waited
+  about a minute on a link that had died. The pace now starts at the first block
+  of data.
+
+## TurboSSH's history
+
+The entries below are TurboSSH's (SSH Central's earlier name), as they were
+published.
 
 ## 2.7.0 — 2026-11-26
 

@@ -1,11 +1,11 @@
 """
-The whole TurboSSH GUI inside a Tkinter application — no Qt in this program.
+The whole SSH Central GUI inside a Tkinter application — no Qt in this program.
 
-    pip install "turbossh[gui]"        # or just turbossh, on Windows (bundled exe)
+    pip install "sshcentral[gui]"        # or just sshcentral, on Windows (bundled exe)
     python examples/embed_host_tk.py
 
-TurboSSH runs as a process of its own and lives in the frame below the toolbar
-(``TurboSSHProcess.launch(parent=frame.winfo_id())``). The same few lines work
+SSH Central runs as a process of its own and lives in the frame below the toolbar
+(``SSHCentralProcess.launch(parent=frame.winfo_id())``). The same few lines work
 for wxPython (``panel.GetHandle()``), PySide6 / PyQt6 (``int(widget.winId())``)
 or any other toolkit that can give you a native window handle. EMBEDDING.md has
 the protocol for hosts in other languages.
@@ -13,7 +13,7 @@ the protocol for hosts in other languages.
 
 import tkinter as tk
 
-from turbossh.embed_client import TurboSSHError, TurboSSHProcess
+from sshcentral.embed_client import SSHCentralError, SSHCentralProcess
 
 
 class HostApp:
@@ -36,21 +36,21 @@ class HostApp:
         tk.Button(bar, text="Connect", command=self.connect).pack(side="left")
         tk.Button(bar, text="Local terminal",
                   command=lambda: self.gui.open_local_terminal()).pack(side="left", padx=4)
-        self.status = tk.Label(bar, text="starting TurboSSH…", fg="#555")
+        self.status = tk.Label(bar, text="starting SSH Central…", fg="#555")
         self.status.pack(side="right")
 
         # Tk takes the Windows keyboard focus only when its window is activated;
-        # after TurboSSH had the keyboard, a click on a Tk widget must ask for it
+        # after SSH Central had the keyboard, a click on a Tk widget must ask for it
         # back (Win32, WinForms, WPF and Qt controls do this by themselves).
         root.bind_all("<Button-1>", lambda e: e.widget.focus_force(), add="+")
 
-        self.frame = tk.Frame(root, bg="#202020")      # TurboSSH fills this frame
+        self.frame = tk.Frame(root, bg="#202020")      # SSH Central fills this frame
         self.frame.pack(fill="both", expand=True)
         root.update()                                  # the frame needs its handle now
 
-        self.gui = TurboSSHProcess.launch(parent=self.frame.winfo_id(),
+        self.gui = SSHCentralProcess.launch(parent=self.frame.winfo_id(),
                                           hide=["log_dock"])
-        self.status.config(text=f"TurboSSH {self.gui.version} ready")
+        self.status.config(text=f"SSH Central {self.gui.version} ready")
         root.protocol("WM_DELETE_WINDOW", self.quit)
         self.pump()
 
@@ -71,7 +71,7 @@ class HostApp:
             session = self.gui.connect_ssh(self.host.get().strip(),
                                            username=self.user.get().strip() or None,
                                            password=self.password.get() or None)
-        except TurboSSHError as exc:
+        except SSHCentralError as exc:
             self.status.config(text=str(exc))
             return
         self.status.config(text=f"connecting {session}…")

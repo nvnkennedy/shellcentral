@@ -17,7 +17,7 @@ import pytest
 
 pyte = pytest.importorskip("pyte")
 
-from turbossh.gui.termscreen import Row, TermScreen, rows_text  # noqa: E402
+from sshcentral.gui.termscreen import Row, TermScreen, rows_text  # noqa: E402
 
 
 def _qt():
@@ -150,7 +150,7 @@ def test_snapshot_is_detached_and_rows_text_matches_the_screen():
 # ====================================================================== writer
 def _writer(write_fn, **kwargs):
     _qt()
-    from turbossh.gui.terminal import Writer
+    from sshcentral.gui.terminal import Writer
     errors = []
     return Writer(write_fn, on_error=errors.append, **kwargs), errors
 
@@ -299,7 +299,7 @@ def test_channel_reader_drains_what_arrived_before_eof():
     """read_fn reported EOF as soon as eof_received was set: the last output
     (logout / reboot messages, the bridge's BUSY line) vanished."""
     _qt()
-    from turbossh.gui.session_widgets import _channel_reader
+    from sshcentral.gui.session_widgets import _channel_reader
     chan = FakeChannel()
     chan.settimeout(0.01)
     chan.inbox.extend([b"logout\r\n", b"Connection to box closed.\r\n"])
@@ -318,7 +318,7 @@ def test_a_paste_survives_a_small_window_on_a_slow_link():
     whose window stayed shut over 0.1 s raised socket.timeout, and the rest of
     the paste was silently dropped."""
     _qt()
-    from turbossh.gui.session_widgets import _channel_writer
+    from sshcentral.gui.session_widgets import _channel_writer
     chan = FakeChannel(window=3000)
     chan.settimeout(0.1)
     with pytest.raises(socket.timeout):                  # the old way
@@ -387,8 +387,8 @@ class RebindPage:
 def ssh_tab(qapp, monkeypatch):
     """An SshSessionWidget that does not connect by itself; ``connect()`` hands
     it a fake handler + shell as the connect thread would."""
-    from turbossh.gui import qtutil
-    from turbossh.gui.session_widgets import SshSessionWidget
+    from sshcentral.gui import qtutil
+    from sshcentral.gui.session_widgets import SshSessionWidget
     connects = []
     monkeypatch.setattr(SshSessionWidget, "_connect", lambda self: connects.append(1))
     widget = SshSessionWidget({"name": "fake", "host": "box", "user": "u"}, "", "")
@@ -453,7 +453,7 @@ def test_a_reconnect_rebinds_the_sftp_page_instead_of_rebuilding_it(ssh_tab):
 def test_new_tab_adds_a_closable_file_browser_that_follows_reconnects(ssh_tab, monkeypatch,
                                                                     tmp_path):
     from PySide6.QtWidgets import QMessageBox, QTabBar
-    from turbossh.gui.file_browser import FileBrowser
+    from sshcentral.gui.file_browser import FileBrowser
     rebound, closed, asked = [], [], []
     monkeypatch.setattr(FileBrowser, "rebind", lambda self, h: rebound.append((self, h)))
     assert ssh_tab.add_files_tab("/", str(tmp_path)) is None     # not connected yet
@@ -494,7 +494,7 @@ def test_new_tab_adds_a_closable_file_browser_that_follows_reconnects(ssh_tab, m
 def test_a_session_closed_while_closing_a_file_tab_asks_is_no_error(ssh_tab, monkeypatch,
                                                                    tmp_path):
     from PySide6.QtWidgets import QMessageBox
-    from turbossh.gui.file_browser import FileBrowser
+    from sshcentral.gui.file_browser import FileBrowser
     ssh_tab.connect_fake()
     extra = ssh_tab.add_files_tab("/", str(tmp_path))
     monkeypatch.setattr(FileBrowser, "transferring", property(lambda self: True))
@@ -543,8 +543,8 @@ def test_a_link_that_dies_reconnects_and_backs_off_when_it_dies_at_once(ssh_tab)
 
 def test_last_output_and_clean_exit_end_to_end(qapp, ssh_server):
     """Against the loopback server: a shell that prints a last line and exits."""
-    from turbossh.gui import qtutil
-    from turbossh.gui.session_widgets import SshSessionWidget
+    from sshcentral.gui import qtutil
+    from sshcentral.gui.session_widgets import SshSessionWidget
 
     def shell(channel):
         def run():
@@ -575,12 +575,12 @@ def test_a_dropped_link_reconnects_end_to_end(qapp, ssh_server):
     """Against the loopback server: the connection dies under the shell (VPN drop,
     reboot). paramiko then reports an exit status (-1) on the closed channel,
     which 2.1.0's first cut took for a deliberate exit, so nothing reconnected."""
-    from turbossh.gui import qtutil
-    from turbossh.gui.session_widgets import SshSessionWidget
+    from sshcentral.gui import qtutil
+    from sshcentral.gui.session_widgets import SshSessionWidget
     widget = SshSessionWidget({"name": "loop", "host": "127.0.0.1", "port": ssh_server.port,
                                "user": "u", "ignore_hostkey": True}, "good", "")
     try:
-        assert wait_until(lambda: widget.status.text().startswith("Connected"))
+        assert wait_until(lambda: "connected" in widget.status.text())
         ssh_server.transports[0].close()                  # the link goes away
         assert wait_until(lambda: "reconnected" in "\n".join(widget.term.screen.display))
         assert "remote shell ended" not in "\n".join(widget.term.screen.display)
@@ -615,8 +615,8 @@ class FakeSerial:
 
 def test_serial_input_goes_through_the_writer(qapp, monkeypatch):
     from PySide6.QtCore import QThread
-    from turbossh.gui import qtutil
-    from turbossh.gui import session_widgets as sw
+    from sshcentral.gui import qtutil
+    from sshcentral.gui import session_widgets as sw
 
     class NoOpen(QThread):
         ok = sw._SerialConnectThread.ok
@@ -710,7 +710,7 @@ def test_local_terminal_paste_never_blocks_and_ctrl_c_still_works(qapp, monkeypa
     """Every typed / pasted byte was written to the shell on the GUI thread: a
     paste bigger than the pipe while the shell was busy froze the window (for
     good with `ping -t`, where Ctrl-C could not even be pressed)."""
-    from turbossh.gui import local_terminal, qtutil
+    from sshcentral.gui import local_terminal, qtutil
     FakeLocalShell.instances.clear()
     monkeypatch.setattr(local_terminal, "LocalShell",
                         lambda label=None, cwd=None: FakeLocalShell(label, cwd, uses_pty=pty))
@@ -738,8 +738,8 @@ def test_local_terminal_paste_never_blocks_and_ctrl_c_still_works(qapp, monkeypa
 
 @pytest.mark.skipif(os.name != "nt", reason="the stdin pipe of a Windows shell")
 def test_real_shell_busy_with_a_command_does_not_freeze_a_paste(qapp, tmp_path, console_ctrl_c):
-    from turbossh.gui import qtutil
-    from turbossh.gui.local_terminal import LocalTerminalWidget
+    from sshcentral.gui import qtutil
+    from sshcentral.gui.local_terminal import LocalTerminalWidget
 
     def screen():
         s = widget.term.screen
@@ -774,7 +774,7 @@ def test_real_shell_busy_with_a_command_does_not_freeze_a_paste(qapp, tmp_path, 
 
 
 def test_local_shell_signal_interrupt_is_off_without_a_pty():
-    from turbossh.gui.localshell import LocalShell
+    from sshcentral.gui.localshell import LocalShell
     shell = LocalShell()
     assert shell.signal_interrupt() is False             # not started / pipes
 
@@ -799,7 +799,7 @@ def test_a_one_shot_log_command_parks_its_thread(qapp, monkeypatch):
     """run() emits `stopped` as its last step, and the slot dropped the only
     reference to the still-running QThread: Qt aborted the whole app after
     every one-shot preset (journalctl, slog2info, dmesg)."""
-    from turbossh.gui import logs_tab, qtutil
+    from sshcentral.gui import logs_tab, qtutil
     made = []
 
     class SlowToEnd(logs_tab._LogThread):
@@ -825,7 +825,7 @@ def test_a_one_shot_log_command_parks_its_thread(qapp, monkeypatch):
 
 
 def test_worker_overflow_is_counted_and_shown(qapp):
-    from turbossh.gui import logs_tab
+    from sshcentral.gui import logs_tab
     thread = logs_tab._LogThread(FakeLogHandler([f"line {i}" for i in range(50)]),
                                  "x", threading.Event(), cap=10)
     thread.run()                                         # inline: no thread needed
@@ -844,7 +844,7 @@ def test_worker_overflow_is_counted_and_shown(qapp):
 
 
 def test_logs_view_is_capped_and_refiltering_never_freezes(qapp):
-    from turbossh.gui import logs_tab
+    from sshcentral.gui import logs_tab
     tab = logs_tab.LogsTab()
     tab.resize(900, 500)
     tab.show()
@@ -875,7 +875,7 @@ def test_logs_view_is_capped_and_refiltering_never_freezes(qapp):
 
 
 def test_stop_and_close_with_a_full_backlog_do_not_render_it_at_once(qapp):
-    from turbossh.gui import logs_tab, qtutil
+    from sshcentral.gui import logs_tab, qtutil
     lines = [f"backlog {i}" for i in range(logs_tab._KEEP_LINES)]
     for closing in (False, True):
         tab = logs_tab.LogsTab()
@@ -901,7 +901,7 @@ def test_stop_and_close_with_a_full_backlog_do_not_render_it_at_once(qapp):
 
 
 def test_logs_save_writes_every_stored_match(qapp, tmp_path):
-    from turbossh.gui import logs_tab
+    from sshcentral.gui import logs_tab
     tab = logs_tab.LogsTab()
     tab._accept([f"{'error' if i % 2 else 'ok'} {i}" for i in range(120_000)])
     tab.filter.setText("error")
@@ -920,7 +920,7 @@ def test_logs_save_writes_every_stored_match(qapp, tmp_path):
 def test_capture_keeps_the_latest_output_and_save_includes_it(qapp, tmp_path, monkeypatch):
     """The capture stopped at 256 MB and Save then saved only that: everything
     after it — including what was on screen — was missing."""
-    from turbossh.gui import vt100
+    from sshcentral.gui import vt100
     monkeypatch.setattr(vt100, "_CAPTURE_LIMIT", 64 * 1024)
     term = vt100.Vt100Terminal(send_fn=lambda data: None)
     try:
@@ -949,7 +949,7 @@ def test_capture_keeps_the_latest_output_and_save_includes_it(qapp, tmp_path, mo
 
 def test_save_builds_the_fallback_text_on_the_worker_and_only_if_needed(qapp, tmp_path,
                                                                        monkeypatch):
-    from turbossh.gui import vt100
+    from sshcentral.gui import vt100
     term = vt100.Vt100Terminal(send_fn=lambda data: None)
     built = []
     real = vt100.rows_text
@@ -989,7 +989,7 @@ def test_terminals_share_one_budget_per_tick(qapp):
     """Each terminal had its own 12 ms budget, checked between 16 KB slices
     (55-130 ms per tick with short lines): several flooding tabs in split view
     took the whole GUI thread."""
-    from turbossh.gui import vt100
+    from sshcentral.gui import vt100
     terms, floods = [], []
     for _ in range(4):
         term = vt100.Vt100Terminal(send_fn=lambda data: None)
@@ -1023,7 +1023,7 @@ def test_terminals_share_one_budget_per_tick(qapp):
 
 
 def test_paint_reads_scrollback_rows(qapp):
-    from turbossh.gui import vt100
+    from sshcentral.gui import vt100
     term = vt100.Vt100Terminal(send_fn=lambda data: None)
     term.resize(600, 300)
     try:

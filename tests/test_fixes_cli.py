@@ -20,16 +20,16 @@ import types
 
 import pytest
 
-from turbossh import cli
+from sshcentral import cli
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SETUP_PS1 = os.path.join(ROOT, "turbossh", "setup_openssh_server.ps1")
+SETUP_PS1 = os.path.join(ROOT, "sshcentral", "setup_openssh_server.ps1")
 
 
 @pytest.fixture()
 def run(capsys, monkeypatch, ssh_server):
     """run(*argv) -> (exit code, stdout, stderr), against the loopback server."""
-    monkeypatch.setenv("TURBOSSH_PASSWORD", "good")
+    monkeypatch.setenv("SSHCENTRAL_PASSWORD", "good")
 
     def _run(*argv, target=True):
         args = [str(a) for a in argv]
@@ -48,7 +48,7 @@ def run(capsys, monkeypatch, ssh_server):
 
 # ------------------------------------------------------------------ 1. output encoding
 def test_run_output_survives_a_narrow_pipe_encoding(ssh_server, monkeypatch):
-    """`turbossh run ... > out.txt` on Windows writes cp1252: a "●" used to end
+    """`sshcentral run ... > out.txt` on Windows writes cp1252: a "●" used to end
     in "ERROR: UnicodeEncodeError" with the output lost."""
     original = ssh_server.server._run
 
@@ -61,11 +61,11 @@ def test_run_output_survives_a_narrow_pipe_encoding(ssh_server, monkeypatch):
         channel.close()
     monkeypatch.setattr(ssh_server.server, "_run", scripted)
 
-    env = dict(os.environ, PYTHONIOENCODING="cp1252", TURBOSSH_PASSWORD="good",
+    env = dict(os.environ, PYTHONIOENCODING="cp1252", SSHCENTRAL_PASSWORD="good",
                PYTHONPATH=ROOT)
     env.pop("PYTHONUTF8", None)
     proc = subprocess.run(
-        [sys.executable, "-m", "turbossh", "run", "--host", "127.0.0.1", "--port",
+        [sys.executable, "-m", "sshcentral", "run", "--host", "127.0.0.1", "--port",
          str(ssh_server.port), "--user", "u", "--host-key-policy", "ignore",
          "systemctl status sshd"],
         cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -95,15 +95,6 @@ def test_tolerant_output_keeps_the_encoding_and_a_chosen_error_handler(monkeypat
 def test_library_and_tool_errors_end_in_an_error_line(run, monkeypatch):
     paramiko = pytest.importorskip("paramiko")
 
-    # camera-list with a local ffmpeg that hangs past its timeout
-    monkeypatch.setattr(cli, "_resolve_ffmpeg", lambda explicit=None: "ffmpeg")
-
-    def hung(cmd, **kw):
-        raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
-    monkeypatch.setattr(cli.subprocess, "run", hung)
-    code, _, err = run("camera-list", target=False)
-    assert code == 1 and err.startswith("ERROR: TimeoutExpired") and "Traceback" not in err
-
     # a raw paramiko error escaping the connection
     def banner(args):
         raise paramiko.SSHException("Error reading SSH protocol banner")
@@ -130,7 +121,7 @@ def test_library_and_tool_errors_end_in_an_error_line(run, monkeypatch):
 # ------------------------------------------------------------------ 7. install-ssh-remote
 @pytest.fixture()
 def fake_install(monkeypatch):
-    from turbossh import winrm_bootstrap
+    from sshcentral import winrm_bootstrap
     seen = {}
 
     def install(host, user, password, openssh_dir, **kw):
@@ -146,14 +137,14 @@ def fake_install(monkeypatch):
 
 def test_install_ssh_remote_takes_the_password_like_every_command(
         run, monkeypatch, fake_install, _memory_keyring):
-    monkeypatch.delenv("TURBOSSH_PASSWORD")
+    monkeypatch.delenv("SSHCENTRAL_PASSWORD")
     monkeypatch.setattr(sys, "stdin", io.StringIO("stdinpw\n"))
     code, out, _ = run("install-ssh-remote", "--host", "10.9.9.9", "--user", "adm",
                        "--password-stdin", target=False)
     assert code == 0 and fake_install["password"] == "stdinpw"
 
     if _memory_keyring is not None:
-        _memory_keyring.store[("turbossh", "CORP\\adm@10.9.9.9")] = "vaultpw"
+        _memory_keyring.store[("sshcentral", "CORP\\adm@10.9.9.9")] = "vaultpw"
         code, _, _ = run("install-ssh-remote", "--host", "10.9.9.9", "--user", "adm",
                          "--domain", "CORP", "--use-stored", target=False)
         assert code == 0 and fake_install["password"] == "vaultpw"
@@ -162,7 +153,7 @@ def test_install_ssh_remote_takes_the_password_like_every_command(
 def test_install_ssh_remote_without_a_password_or_terminal_stops(
         run, monkeypatch, fake_install):
     """A scripted run used to wait for a keypress on the console for ever."""
-    monkeypatch.delenv("TURBOSSH_PASSWORD")
+    monkeypatch.delenv("SSHCENTRAL_PASSWORD")
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))          # not a terminal
     code, _, err = run("install-ssh-remote", "--host", "10.9.9.9", "--user", "adm",
                        target=False)
@@ -215,7 +206,7 @@ class _FakeProtocol:
 @pytest.fixture()
 def winrm_fake(monkeypatch):
     pytest.importorskip("winrm")
-    from turbossh import winrm_bootstrap
+    from sshcentral import winrm_bootstrap
 
     def install(reply):
         proto = _FakeProtocol(reply)
@@ -231,7 +222,7 @@ def winrm_fake(monkeypatch):
 def test_a_remote_command_that_never_ends_is_stopped(winrm_fake):
     """pywinrm retries its operation timeout for ever: Add-WindowsCapability with
     Windows Update blocked used to hang the caller (and core's connect lock)."""
-    from turbossh import winrm_bootstrap as w
+    from sshcentral import winrm_bootstrap as w
     proto = winrm_fake(lambda script: None)
     start = time.monotonic()
     with pytest.raises(w.WinRMTimeoutError) as caught:
@@ -243,7 +234,7 @@ def test_a_remote_command_that_never_ends_is_stopped(winrm_fake):
     assert proto.calls == ["open", "run", "cleanup", "close"]     # stopped, shell closed
 
 
-_STAGE_DIR = "C:\\Users\\O'Brien\\AppData\\Local\\Temp\\turbossh_ossh"
+_STAGE_DIR = "C:\\Users\\O'Brien\\AppData\\Local\\Temp\\sshcentral_ossh"
 
 
 def _offline_reply(install_output, stage=_STAGE_DIR):
@@ -266,7 +257,7 @@ def test_offline_install_keeps_the_remote_temp_path_out_of_the_script(
         winrm_fake, monkeypatch, tmp_path):
     """An account like O'Brien broke the install script after the whole upload:
     the ZIP's path is now built on the remote side, so it never is in the script."""
-    from turbossh import winrm_bootstrap as w
+    from sshcentral import winrm_bootstrap as w
     (tmp_path / "OpenSSH-Win64.zip").write_bytes(b"PK\x05\x06" + b"\0" * 18)
     copied = []
     monkeypatch.setattr(w, "_smb_copy", lambda *a, **kw: copied.append(a[4]) or True)
@@ -276,7 +267,7 @@ def test_offline_install_keeps_the_remote_temp_path_out_of_the_script(
     assert res["ok"] and res["status"] == "Running"
     assert copied == [_STAGE_DIR + "\\openssh.zip"]
     install = next(s for s in proto.scripts.values() if "Expand-Archive" in s)
-    assert "$zip = Join-Path $env:TEMP 'turbossh_ossh\\openssh.zip'" in install
+    assert "$zip = Join-Path $env:TEMP 'sshcentral_ossh\\openssh.zip'" in install
     assert "O'Brien" not in install
     if _powershell():
         script = tmp_path / "install.ps1"
@@ -285,7 +276,7 @@ def test_offline_install_keeps_the_remote_temp_path_out_of_the_script(
 
 
 def test_offline_install_and_upload_steps_have_deadlines(winrm_fake, monkeypatch, tmp_path):
-    from turbossh import winrm_bootstrap as w
+    from sshcentral import winrm_bootstrap as w
     (tmp_path / "OpenSSH-Win64.zip").write_bytes(b"PK\x05\x06" + b"\0" * 18)
     monkeypatch.setattr(w, "_smb_copy", lambda *a, **kw: True)
     winrm_fake(_offline_reply(None))                    # the install never ends
@@ -306,7 +297,7 @@ def test_offline_install_and_upload_steps_have_deadlines(winrm_fake, monkeypatch
 # ------------------------------------------------------------------ 3. serial writes
 def test_a_stalled_serial_write_times_out_and_says_how_much_went(monkeypatch):
     serial = pytest.importorskip("serial")
-    from turbossh import serial_handler
+    from sshcentral import serial_handler
     opened = {}
 
     class Port:
@@ -346,7 +337,7 @@ def test_a_stalled_serial_write_times_out_and_says_how_much_went(monkeypatch):
 
 # ------------------------------------------------------------------ 4. FTPS verification
 def _fake_tls(monkeypatch, made, fail=None):
-    from turbossh import ftp
+    from sshcentral import ftp
 
     class FakeTLS:
         def __init__(self, context=None):
@@ -371,8 +362,8 @@ def _fake_tls(monkeypatch, made, fail=None):
 
 
 def test_ftps_verifies_the_server_certificate_by_default(monkeypatch):
-    from turbossh import ftp
-    from turbossh.config import FTPConfig
+    from sshcentral import ftp
+    from sshcentral.config import FTPConfig
     made = []
     _fake_tls(monkeypatch, made)
     cfg = FTPConfig(host="ftp.lab", use_tls=True)
@@ -391,9 +382,9 @@ def test_ftps_verifies_the_server_certificate_by_default(monkeypatch):
 
 
 def test_ftps_certificate_failure_says_what_to_do(monkeypatch):
-    from turbossh import ftp
-    from turbossh.config import FTPConfig
-    from turbossh.exceptions import FTPError
+    from sshcentral import ftp
+    from sshcentral.config import FTPConfig
+    from sshcentral.exceptions import FTPError
     _fake_tls(monkeypatch, [], fail=ssl.SSLCertVerificationError(
         1, "certificate verify failed: self-signed certificate"))
     with pytest.raises(FTPError, match="ca_file=.*verify_tls=False"):
@@ -413,9 +404,9 @@ class _FakeFTP:
 
 
 def test_an_interrupted_ftp_download_keeps_the_existing_file(tmp_path):
-    from turbossh import ftp
-    from turbossh.config import FTPConfig
-    from turbossh.exceptions import FTPError
+    from sshcentral import ftp
+    from sshcentral.config import FTPConfig
+    from sshcentral.exceptions import FTPError
     target = tmp_path / "flash.bin"
     target.write_bytes(b"good copy")
     handler = ftp.FTPHandler(FTPConfig(host="x"))
@@ -502,7 +493,7 @@ def test_closing_a_local_forward_ends_its_open_connections(ssh):
 
 def test_a_refused_forward_is_logged_and_opening_has_a_timeout(caplog):
     paramiko = pytest.importorskip("paramiko")
-    from turbossh.tunnel import LocalForward
+    from sshcentral.tunnel import LocalForward
     asked = {}
 
     class Transport:
@@ -510,7 +501,7 @@ def test_a_refused_forward_is_logged_and_opening_has_a_timeout(caplog):
             asked["timeout"] = timeout
             raise paramiko.ChannelException(2, "Connect failed")
 
-    with caplog.at_level(logging.WARNING, logger="turbossh"):
+    with caplog.at_level(logging.WARNING, logger="sshcentral"):
         with LocalForward(Transport(), "10.1.2.3", 80) as fwd:
             with socket.create_connection(("127.0.0.1", fwd.local_port), timeout=5) as c:
                 c.settimeout(5)
@@ -524,7 +515,7 @@ def test_a_refused_forward_is_logged_and_opening_has_a_timeout(caplog):
 
 # ------------------------------------------------------------------ 13. JSON store
 def test_a_briefly_locked_settings_file_is_read_after_a_retry(tmp_path, monkeypatch):
-    from turbossh import _jsonstore
+    from sshcentral import _jsonstore
     target = tmp_path / "settings.json"
     target.write_text('{"theme": "dark"}', encoding="utf-8")
     real_open, denied = open, []
@@ -542,7 +533,7 @@ def test_a_briefly_locked_settings_file_is_read_after_a_retry(tmp_path, monkeypa
 def test_a_locked_settings_file_is_not_treated_as_corrupt(tmp_path, monkeypatch):
     """A sharing violation used to set the file aside as corrupt: settings fell
     back to defaults and the next save replaced the user's file."""
-    from turbossh import _jsonstore
+    from sshcentral import _jsonstore
     target = tmp_path / "settings.json"
     target.write_text('{"theme": "dark"}', encoding="utf-8")
 
@@ -587,7 +578,7 @@ def test_setup_script_keeps_path_expandable_and_guards_the_result_file():
     assert "ReparsePoint" in text.split("function Test-AdminOnlyFolder")[1]
     assert "Set-Content -Path (Join-Path $resultDir" not in text
     # the GUI still polls the same file
-    assert cli.sshd_result_file().endswith(os.path.join("turbossh", "sshd-setup-result.txt"))
+    assert cli.sshd_result_file().endswith(os.path.join("sshcentral", "sshd-setup-result.txt"))
 
 
 @pytest.mark.skipif(not _powershell(), reason="needs PowerShell to parse the script")
@@ -599,8 +590,8 @@ def test_setup_script_parses():
 def test_a_second_ssh_server_setup_keeps_a_stage_still_in_use(tmp_path):
     """Each launch swept every earlier stage, including one an elevated setup
     started a minute ago was still running from."""
-    old = tmp_path / "turbossh-sshd-setup-old"
-    recent = tmp_path / "turbossh-sshd-setup-recent"
+    old = tmp_path / "sshcentral-sshd-setup-old"
+    recent = tmp_path / "sshcentral-sshd-setup-recent"
     other = tmp_path / "unrelated"
     for folder in (old, recent, other):
         folder.mkdir()
@@ -616,9 +607,9 @@ def test_a_saved_jump_session_falls_back_to_the_shared_jump_password(monkeypatch
     """Sessions through the jump host in Settings keep no copy of its password,
     so the CLI must fall back to the shared one for them; a session through any
     other jump host is never sent it."""
-    from turbossh.gui import settings
-    from turbossh.gui.sessions import SessionStore
-    monkeypatch.delenv("TURBOSSH_JUMP_PASSWORD", raising=False)
+    from sshcentral.gui import settings
+    from sshcentral.gui.sessions import SessionStore
+    monkeypatch.delenv("SSHCENTRAL_JUMP_PASSWORD", raising=False)
     monkeypatch.setattr(settings, "shared_jump", lambda: {
         "host": "10.0.0.20", "user": "j", "domain": "", "password": "shared-secret"})
     store = SessionStore()
@@ -641,7 +632,7 @@ def test_a_saved_jump_session_falls_back_to_the_shared_jump_password(monkeypatch
 def test_powershell_quoting_doubles_every_quote_powershell_honours():
     """PowerShell ends a single-quoted string at U+2018..U+201B as well as at ',
     so doubling only ' let a curly apostrophe (pasted from Word) break out."""
-    from turbossh import update
+    from sshcentral import update
     for quote in (cli._ps_quote, update._ps_quote):
         for ch in "'\u2018\u2019\u201a\u201b":
             assert quote(f"a{ch}b") == f"'a{ch}{ch}b'"
@@ -649,7 +640,7 @@ def test_powershell_quoting_doubles_every_quote_powershell_honours():
 
 
 def test_winrm_timeout_error_is_exported():
-    import turbossh
-    from turbossh.winrm_bootstrap import WinRMError, WinRMTimeoutError
-    assert turbossh.WinRMTimeoutError is WinRMTimeoutError
+    import sshcentral
+    from sshcentral.winrm_bootstrap import WinRMError, WinRMTimeoutError
+    assert sshcentral.WinRMTimeoutError is WinRMTimeoutError
     assert issubclass(WinRMTimeoutError, WinRMError)

@@ -44,7 +44,7 @@ jobs:
           pip install -e ".[test]"
           pip install ruff
       - name: Lint (ruff)
-        run: ruff check turbossh tests scripts
+        run: ruff check sshcentral tests scripts
       - name: Tests
         run: python -m pytest -q -rs
       - name: Legacy offline script
@@ -99,7 +99,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e . mypy
       # Informational: the package ships py.typed, but hints aren't fully enforced yet.
-      - run: mypy turbossh || true
+      - run: mypy sshcentral || true
 
   build:
     runs-on: ubuntu-latest

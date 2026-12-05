@@ -1,5 +1,5 @@
-"""Shared fixtures. Everything here runs before any ``turbossh`` import, so the
-suite can never read or write the developer's real ``~/.turbossh`` and never
+"""Shared fixtures. Everything here runs before any ``sshcentral`` import, so the
+suite can never read or write the developer's real ``~/.sshcentral`` and never
 needs a display, a device, or the network."""
 
 from __future__ import annotations
@@ -9,15 +9,15 @@ import os
 import sys
 import tempfile
 
-_TEST_HOME = tempfile.mkdtemp(prefix="turbossh-tests-")
-os.environ["TURBOSSH_HOME"] = os.path.join(_TEST_HOME, ".turbossh")
+_TEST_HOME = tempfile.mkdtemp(prefix="sshcentral-tests-")
+os.environ["SSHCENTRAL_HOME"] = os.path.join(_TEST_HOME, ".sshcentral")
 # copies of remote files the Files tab opens (and tidies): never the user's
-os.environ["TURBOSSH_OPENED_DIR"] = os.path.join(_TEST_HOME, "opened")
+os.environ["SSHCENTRAL_OPENED_DIR"] = os.path.join(_TEST_HOME, "opened")
 os.environ["HOME"] = _TEST_HOME
 os.environ["USERPROFILE"] = _TEST_HOME
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-# test the working tree, not whatever turbossh is installed in site-packages
+# test the working tree, not whatever sshcentral is installed in site-packages
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -31,7 +31,7 @@ def console_ctrl_c():
     """Windows: Ctrl+C typed into a pseudo console reaches the programs in it.
     Some runners start the test process in a new process group, which makes it
     ignore Ctrl+C — and everything it starts inherits that, a shell's programs
-    in a pseudo console too. (TurboSSH's windowed exe clears the setting itself:
+    in a pseudo console too. (SSH Central's windowed exe clears the setting itself:
     it has no console. This process has one, so the test does it.)"""
     if os.name == "nt":
         import ctypes
@@ -91,7 +91,7 @@ def ssh_server(tmp_path):
 @pytest.fixture()
 def make_config(ssh_server):
     """Build an SSHConfig for the loopback server (fast-failing by default)."""
-    from turbossh import SSHConfig
+    from sshcentral import SSHConfig
 
     def _make(**overrides):
         opts = dict(host="127.0.0.1", port=ssh_server.port, username="u",
@@ -106,7 +106,7 @@ def make_config(ssh_server):
 @pytest.fixture()
 def ssh(make_config):
     """A connected, quiet SSHHandler on the loopback server."""
-    from turbossh import SSHHandler
+    from sshcentral import SSHHandler
     handler = SSHHandler(make_config(), quiet=True)
     handler.connect()
     yield handler

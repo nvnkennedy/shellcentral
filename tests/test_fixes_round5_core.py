@@ -14,9 +14,9 @@ import paramiko
 import pytest
 
 import sshserver
-from turbossh import SSHConfig, SSHHandler, _transfer
-from turbossh.exceptions import SSHCommandError, SSHTransferError
-from turbossh.results import CommandResult
+from sshcentral import SSHConfig, SSHHandler, _transfer
+from sshcentral.exceptions import SSHCommandError, SSHTransferError
+from sshcentral.results import CommandResult
 
 
 def _leftovers(root):
@@ -25,11 +25,11 @@ def _leftovers(root):
 
 def test_a_quick_retry_removes_the_partial_copy_the_drop_left(ssh, ssh_server, tmp_path,
                                                               monkeypatch):
-    """The VPN drops during the 160 MB ffmpeg upload; nothing can remove its
+    """The VPN drops during a large upload; nothing can remove its
     partial copy. The retry right after skipped it (too young to be taken for
     abandoned), succeeded under the next name — and that file is never pushed
     again, so the partial copy stayed for good."""
-    src = tmp_path / "ffmpeg.exe.part"
+    src = tmp_path / "tool.exe.part"
     src.write_bytes(os.urandom(300_000))
     dropped = []
     original_remove = sshserver.StubSFTP.remove
@@ -46,11 +46,11 @@ def test_a_quick_retry_removes_the_partial_copy_the_drop_left(ssh, ssh_server, t
             dropped.append(True)
             raise ConnectionResetError("link dropped")
     with pytest.raises(SSHTransferError):
-        ssh.push(str(src), "/ffmpeg.exe.part", callback=drop)
-    assert _leftovers(ssh_server.root) == [".ffmpeg.exe.part.0.tsp"]
-    ssh.push(str(src), "/ffmpeg.exe.part")          # the retry, at once
+        ssh.push(str(src), "/tool.exe.part", callback=drop)
+    assert _leftovers(ssh_server.root) == [".tool.exe.part.0.tsp"]
+    ssh.push(str(src), "/tool.exe.part")            # the retry, at once
     assert _leftovers(ssh_server.root) == []
-    assert (ssh_server.root / "ffmpeg.exe.part").read_bytes() == src.read_bytes()
+    assert (ssh_server.root / "tool.exe.part").read_bytes() == src.read_bytes()
 
 
 def test_the_probe_closes_a_channel_whose_answer_came_late(make_config, ssh_server,
@@ -121,7 +121,7 @@ def test_the_setuid_bit_is_asked_for_only_after_the_data(ssh, ssh_server, tmp_pa
     """What the upload asks the server for, in order (runs on every system):
     the copy's mode without the setuid bit before the data, the exact mode
     after it — then the rename."""
-    import turbossh._transfer as transfer
+    import sshcentral._transfer as transfer
     target = ssh_server.root / "tool"
     target.write_bytes(b"old")
     old_mode = os.stat(str(target)).st_mode
@@ -186,7 +186,7 @@ def test_a_probe_on_a_dead_link_ends_with_the_transport(make_config, ssh_server,
                         lambda kind, chanid: block.wait(30) and original(kind, chanid))
 
     def probes():
-        return sum(t.name == "turbossh-liveness" for t in threading.enumerate())
+        return sum(t.name == "sshcentral-liveness" for t in threading.enumerate())
     before = probes()
     handler._link_alive(handler.transport, 0.3)
     assert probes() == before + 1               # still waiting for its answer
@@ -200,7 +200,7 @@ def test_a_probe_on_a_dead_link_ends_with_the_transport(make_config, ssh_server,
 
 # ---------------------------------------------------------------- Paramiko's read-ahead race
 @pytest.mark.skipif(not getattr(_transfer, "_CAN_STOP_PREFETCH", False),
-                    reason="this Paramiko's read-ahead is not driven by TurboSSH")
+                    reason="this Paramiko's read-ahead is not driven by SSH Central")
 @pytest.mark.parametrize("lag", [0.0, 0.002, 0.01, 0.03])
 def test_a_late_read_ahead_thread_does_not_fetch_the_file_twice(ssh, ssh_server, tmp_path,
                                                                 monkeypatch, lag):

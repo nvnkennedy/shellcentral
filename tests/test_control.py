@@ -1,4 +1,4 @@
-"""TurboSSH for any application: the GUI's hosting options, the JSON-lines control
+"""SSH Central for any application: the GUI's hosting options, the JSON-lines control
 channel (in-process and through a real child process), and — opt-in, on a real
 Windows desktop — living inside a foreign (Tk) window."""
 
@@ -27,10 +27,10 @@ def wait_until(predicate, timeout=20.0):
 
 # ------------------------------------------------------------------ options (no Qt)
 def test_hosting_options_parse():
-    from turbossh.gui import options
+    from sshcentral.gui import options
     args = options.parse(["--embed", "0x1A", "--control", "stdio",
                           "--hide", "ribbon,log-dock", "--theme", "nord",
-                          "--camera", "off", "-platform", "offscreen"])
+                          "-platform", "offscreen"])
     assert args.embed == 26 and args.control == "stdio" and options.is_hosted(args)
     assert args.hide == ["ribbon", "log_dock"]
     assert args.qt_args == ["-platform", "offscreen"]             # left for Qt
@@ -42,13 +42,13 @@ def test_hosting_options_parse():
                                   ["--embed", "nope"], ["--embed", "0"],
                                   ["--control", "stdio", "--hide", "wings"]])
 def test_hosting_options_refuse_nonsense(argv):
-    from turbossh.gui import options
+    from sshcentral.gui import options
     with pytest.raises(SystemExit):
         options.parse(argv)
 
 
-def test_turbossh_gui_passes_the_hosting_options_on(monkeypatch):
-    from turbossh import cli
+def test_sshcentral_gui_passes_the_hosting_options_on(monkeypatch):
+    from sshcentral import cli
     seen = []
     monkeypatch.setattr(cli, "launch_gui", lambda argv=None: seen.append(argv) or 0)
     assert cli.main(["gui", "--embed", "123", "--control", "stdio",
@@ -56,15 +56,15 @@ def test_turbossh_gui_passes_the_hosting_options_on(monkeypatch):
     assert seen == [["--embed", "123", "--control", "stdio", "--hide", "home"]]
     assert cli.main(["gui"]) == 0 and seen[-1] == []
     with pytest.raises(SystemExit):
-        cli.main(["gui", "--camera", "on"])                        # needs hosting
+        cli.main(["gui", "--theme", "dark"])                      # needs hosting
 
 
 def test_gui_help_prints_on_any_console():
-    """`turbossh gui --help` piped on Windows is cp1252: a non-ASCII character in
+    """`sshcentral gui --help` piped on Windows is cp1252: a non-ASCII character in
     the help text made it crash with UnicodeEncodeError."""
     import argparse
-    from turbossh import cli
-    from turbossh.gui import options
+    from sshcentral import cli
+    from sshcentral.gui import options
     sub = next(a for a in cli.build_parser()._actions
                if isinstance(a, argparse._SubParsersAction)).choices["gui"]
     for text in (options.build_parser().format_help(), sub.format_help()):
@@ -74,7 +74,7 @@ def test_gui_help_prints_on_any_console():
 
 def test_the_client_imports_without_qt():
     import subprocess
-    code = ("import sys, turbossh.embed_client as c; assert 'PySide6' not in sys.modules;"
+    code = ("import sys, sshcentral.embed_client as c; assert 'PySide6' not in sys.modules;"
             " print(c.PROTOCOL)")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True,
                          text=True, timeout=60)
@@ -108,14 +108,13 @@ class _Out(io.RawIOBase):
 
 
 @pytest.fixture()
-def bridge(qapp, monkeypatch):
+def bridge(qapp):
     pytest.importorskip("pyte")
-    from turbossh.gui import ffmpeg_tools, qtutil, settings, theme
-    from turbossh.gui.control import ControlBridge
-    from turbossh.gui.embed import TurboSSHWidget
+    from sshcentral.gui import qtutil, settings, theme
+    from sshcentral.gui.control import ControlBridge
+    from sshcentral.gui.embed import SSHCentralWidget
     before = settings.load()
-    monkeypatch.setattr(ffmpeg_tools, "cached_ffmpeg", lambda: None)
-    widget = TurboSSHWidget()
+    widget = SSHCentralWidget()
     out = _Out()
     b = ControlBridge(widget, out)
     counter = iter(range(1, 10_000))
@@ -166,15 +165,13 @@ def test_bad_requests_are_answered_not_fatal(bridge):
 
 
 def test_ping_and_queries(bridge):
-    from turbossh import __version__
+    from sshcentral import __version__
     rid = bridge.request("ping")
     assert bridge.out.reply(rid)["result"]["version"] == __version__
     rid = bridge.request("action_names")
     assert "session" in bridge.out.reply(rid)["result"]
     rid = bridge.request("current_theme")
     assert bridge.out.reply(rid)["result"] == "dark"
-    rid = bridge.request("camera_enabled")
-    assert bridge.out.reply(rid)["result"] is False
     rid = bridge.request("window")
     assert bridge.out.reply(rid)["result"]["embedded_in"] is None
 
@@ -246,8 +243,6 @@ def test_window_commands_happen_after_the_answer(bridge):
     assert out.reply(rid)["ok"] and not out.events("theme_changed")
     assert wait_until(lambda: out.events("theme_changed"))
     assert out.events("theme_changed")[-1]["theme"] == "nord"
-    bridge.request("set_camera_enabled", enabled=True)
-    assert wait_until(lambda: out.events("camera_enabled_changed"))
     rid = bridge.request("set_chrome", ribbon=False)
     assert wait_until(lambda: not bridge.widget.main_window._ribbon.isVisible())
     rid = bridge.request("open_local_terminal")
@@ -304,16 +299,16 @@ def test_every_command_event_and_client_method_is_in_the_reference():
     Read from the source, not imported: this check also runs where PySide6 is not
     installed (the library and Python 3.8 CI jobs)."""
     import re
-    from turbossh.embed_client import TurboSSHProcess
+    from sshcentral.embed_client import SSHCentralProcess
     with open(os.path.join(ROOT, "EMBEDDING.md"), encoding="utf-8") as fh:
         text = fh.read()
-    with open(os.path.join(ROOT, "turbossh", "gui", "control.py"), encoding="utf-8") as fh:
+    with open(os.path.join(ROOT, "sshcentral", "gui", "control.py"), encoding="utf-8") as fh:
         source = fh.read()
     commands = re.findall(r"^    def cmd_([a-z_]+)\(", source, flags=re.M)
     events = set(re.findall(r'send_event\("([a-z_]+)"', source))
-    methods = [n for n, v in vars(TurboSSHProcess).items()
+    methods = [n for n, v in vars(SSHCentralProcess).items()
                if not n.startswith("_") and (callable(v) or isinstance(v, (property, classmethod)))]
-    assert len(commands) > 30 and len(events) > 10
+    assert len(commands) > 25 and len(events) > 10
     missing = [n for n in commands + sorted(events) + methods if f"`{n}" not in text]
     assert not missing, f"not documented in EMBEDDING.md: {missing}"
 
@@ -327,20 +322,19 @@ def _child_env():
 
 
 def _launch(**kwargs):
-    from turbossh.embed_client import TurboSSHProcess
-    command = os.environ.get("TURBOSSH_TEST_EXE")
-    return TurboSSHProcess.launch(command=[command] if command else None,
+    from sshcentral.embed_client import SSHCentralProcess
+    command = os.environ.get("SSHCENTRAL_TEST_EXE")
+    return SSHCentralProcess.launch(command=[command] if command else None,
                                   env=_child_env(), cwd=ROOT, **kwargs)
 
 
 def test_child_process_end_to_end(ssh_server):
     pytest.importorskip("PySide6")
-    from turbossh.embed_client import TurboSSHError
-    gui = _launch(hide=["log_dock"], theme="paper", camera=False)
+    from sshcentral.embed_client import SSHCentralError
+    gui = _launch(hide=["log_dock"], theme="paper")
     try:
         assert gui.ready["protocol"] == 1 and gui.window
         assert gui.call("current_theme") == "paper"
-        assert gui.call("camera_enabled") is False
         sid = gui.connect_ssh("127.0.0.1", port=ssh_server.port, username="u",
                               password="good", name="child")
         assert gui.wait_for("session_opened", sid)["kind"] == "ssh"
@@ -352,7 +346,7 @@ def test_child_process_end_to_end(ssh_server):
         assert "from-the-host" in gui.screen_text(sid)
         assert gui.run(sid, "uname -s")["stdout"].strip() == "Linux"
         assert gui.sessions()[0]["session"] == sid
-        with pytest.raises(TurboSSHError, match="unknown theme") as info:
+        with pytest.raises(SSHCentralError, match="unknown theme") as info:
             gui.set_theme("neon")
         assert info.value.type == "ProtocolError"
         events = []
@@ -364,7 +358,7 @@ def test_child_process_end_to_end(ssh_server):
         code = gui.close(wait=3)
     assert code == 0
     assert gui.wait_for("exited", timeout=5)
-    with pytest.raises(TurboSSHError, match="not running"):
+    with pytest.raises(SSHCentralError, match="not running"):
         gui.call("ping")
 
 
@@ -379,14 +373,14 @@ def test_a_window_handle_that_does_not_exist_is_reported():
     pytest.importorskip("PySide6")
     if os.name != "nt":
         pytest.skip("handle checking is Windows-only")
-    from turbossh.embed_client import TurboSSHError
-    with pytest.raises(TurboSSHError, match="no window with handle 1234567"):
+    from sshcentral.embed_client import SSHCentralError
+    with pytest.raises(SSHCentralError, match="no window with handle 1234567"):
         _launch(parent=1234567)
 
 
 def test_a_host_that_reads_slowly_never_blocks_the_ui(bridge):
-    """Writes go through a queue: a full pipe must not freeze TurboSSH."""
-    from turbossh.gui import control
+    """Writes go through a queue: a full pipe must not freeze SSH Central."""
+    from sshcentral.gui import control
     import threading
     gate = threading.Event()
     written = []
@@ -412,17 +406,17 @@ def test_a_host_that_reads_slowly_never_blocks_the_ui(bridge):
 
 
 def test_a_child_that_cannot_start_is_reported():
-    from turbossh.embed_client import TurboSSHError, TurboSSHProcess
-    with pytest.raises(TurboSSHError, match="exited"):
-        TurboSSHProcess.launch(command=[sys.executable, "-c", "import sys; "
+    from sshcentral.embed_client import SSHCentralError, SSHCentralProcess
+    with pytest.raises(SSHCentralError, match="exited"):
+        SSHCentralProcess.launch(command=[sys.executable, "-c", "import sys; "
                                         "sys.stderr.write('broken install'); sys.exit(3)"],
                                timeout=20)
 
 
 # ------------------------------------------------------------------ a real desktop (opt-in)
 desktop = pytest.mark.skipif(
-    os.name != "nt" or os.environ.get("TURBOSSH_DESKTOP_TESTS") != "1",
-    reason="opens real windows: set TURBOSSH_DESKTOP_TESTS=1 on a Windows desktop")
+    os.name != "nt" or os.environ.get("SSHCENTRAL_DESKTOP_TESTS") != "1",
+    reason="opens real windows: set SSHCENTRAL_DESKTOP_TESTS=1 on a Windows desktop")
 
 
 @desktop
@@ -430,7 +424,7 @@ def test_lives_inside_a_tk_window_and_follows_it(tmp_path):
     import ctypes
     import tkinter as tk
     from ctypes import wintypes
-    from turbossh.embed_client import TurboSSHProcess
+    from sshcentral.embed_client import SSHCentralProcess
     user32 = ctypes.WinDLL("user32")
     user32.GetParent.argtypes = [wintypes.HWND]
     user32.GetParent.restype = wintypes.HWND
@@ -455,8 +449,8 @@ def test_lives_inside_a_tk_window_and_follows_it(tmp_path):
     env = dict(os.environ)
     env.pop("QT_QPA_PLATFORM", None)
     env["PYTHONPATH"] = ROOT
-    command = os.environ.get("TURBOSSH_TEST_EXE")
-    gui = TurboSSHProcess.launch(parent=box.winfo_id(), env=env, cwd=ROOT,
+    command = os.environ.get("SSHCENTRAL_TEST_EXE")
+    gui = SSHCentralProcess.launch(parent=box.winfo_id(), env=env, cwd=ROOT,
                                  command=[command] if command else None)
     try:
         pump(1.0)
@@ -483,5 +477,5 @@ def test_lives_inside_a_tk_window_and_follows_it(tmp_path):
         assert "inside-tk" in gui.screen_text(sid).split("echo inside-tk")[-1]
     finally:
         root.destroy()                              # the host just closes its window
-    assert gui.process.wait(timeout=30) == 0        # TurboSSH notices and ends cleanly
+    assert gui.process.wait(timeout=30) == 0        # SSH Central notices and ends cleanly
     assert gui.wait_for("parent_closed", timeout=5)

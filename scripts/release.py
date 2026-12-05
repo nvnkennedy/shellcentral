@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """
-Release helper for turbossh:  check -> test -> build -> upload.
+Release helper for sshcentral:  check -> test -> build -> upload.
 
 A release is the commit at the tip of main, exactly as GitHub's CI tested it.
 Before anything is built, this checks, and lists everything that is not so:
@@ -8,11 +8,11 @@ Before anything is built, this checks, and lists everything that is not so:
   * this is main, the checkout is exactly the commit (nothing changed, no file
     git does not have, nothing ignored inside the package but the exe), and
     main is pushed (HEAD is where main is on GitHub);
-  * turbossh/__init__.py already says the version - the bump is a commit of
+  * sshcentral/__init__.py already says the version - the bump is a commit of
     its own, so CI tests it - and CHANGELOG.md has a "## X.Y.Z" section;
   * the version is not on PyPI yet, and a vX.Y.Z tag, if there is one, is on
     this commit;
-  * turbossh/bin/turbossh-gui.exe is there and newer than the last change to
+  * sshcentral/bin/sshcentral-gui.exe is there and newer than the last change to
     the package (an exe built before the last commit is not that commit);
   * CI passed on this very commit: every job of .github/workflows/ci.yml for
     its push to main, on Windows and Linux. With --wait-ci it waits while CI
@@ -52,12 +52,12 @@ from pathlib import Path
 from typing import Callable, Optional
 
 ROOT = Path(__file__).resolve().parent.parent
-INIT = ROOT / "turbossh" / "__init__.py"
+INIT = ROOT / "sshcentral" / "__init__.py"
 CHANGELOG = ROOT / "CHANGELOG.md"
-EXE = ROOT / "turbossh" / "bin" / "turbossh-gui.exe"
-EXE_IN_WHEEL = "turbossh/bin/turbossh-gui.exe"
+EXE = ROOT / "sshcentral" / "bin" / "sshcentral-gui.exe"
+EXE_IN_WHEEL = "sshcentral/bin/sshcentral-gui.exe"
 CI_WORKFLOW = ".github/workflows/ci.yml"
-PACKAGE = "turbossh"
+PACKAGE = "sshcentral"
 
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 CI_POLL_SECONDS = 60             # 45 polls fit in the anonymous 60 an hour
@@ -85,7 +85,7 @@ def git(*args: str, check: bool = True, strip: bool = True) -> str:
 
 # Ignored files inside the package that belong in it. Anything else there that
 # git does not have would be packed by the build (it reads the folder, not git).
-PACKED_THOUGH_IGNORED = ("turbossh/bin/turbossh-gui.exe",)
+PACKED_THOUGH_IGNORED = ("sshcentral/bin/sshcentral-gui.exe",)
 
 
 def tree_problems() -> list:
@@ -101,7 +101,7 @@ def tree_problems() -> list:
         if code == "??":
             unknown.append(path)
         elif code == "!!":
-            if (path.startswith("turbossh/") and path not in PACKED_THOUGH_IGNORED
+            if (path.startswith("sshcentral/") and path not in PACKED_THOUGH_IGNORED
                     and "__pycache__/" not in path and not path.endswith(".pyc")):
                 packed.append(path)
         elif code.strip():
@@ -121,11 +121,11 @@ def tree_problems() -> list:
 
 
 def current_version() -> str:
-    # The version lives ONLY in turbossh/__init__.py; pyproject reads it
+    # The version lives ONLY in sshcentral/__init__.py; pyproject reads it
     # dynamically (tool.setuptools.dynamic), so there's a single source of truth.
     m = re.search(r'__version__\s*=\s*"([^"]+)"', INIT.read_text(encoding="utf-8"))
     if not m:
-        raise ReleaseError("Could not find __version__ in turbossh/__init__.py")
+        raise ReleaseError("Could not find __version__ in sshcentral/__init__.py")
     return m.group(1)
 
 
@@ -154,7 +154,7 @@ def github_repo(url: str) -> Optional[tuple]:
 
 
 def _get_json(url: str, token: Optional[str] = None):
-    headers = {"User-Agent": "turbossh-release", "Accept": "application/vnd.github+json"}
+    headers = {"User-Agent": "sshcentral-release", "Accept": "application/vnd.github+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, headers=headers)
@@ -268,8 +268,8 @@ def exe_problem() -> Optional[str]:
     if not EXE.is_file():
         return (f"{EXE} is missing: build it from this commit "
                 f"(python scripts/build_exe.py --onefile) and copy "
-                f"dist/turbossh-gui.exe there.")
-    changed = int(git("log", "-1", "--format=%ct", "--", "turbossh") or 0)
+                f"dist/sshcentral-gui.exe there.")
+    changed = int(git("log", "-1", "--format=%ct", "--", "sshcentral") or 0)
     built = EXE.stat().st_mtime
     if built + 1 < changed:
         return (f"{EXE} was built {time.ctime(built)}, before the last change to the "
@@ -283,7 +283,7 @@ def preflight(version: str, args) -> str:
     current = current_version()
     if current != version:
         problems.append(
-            f'turbossh/__init__.py says {current}. Set __version__ = "{version}" in a '
+            f'sshcentral/__init__.py says {current}. Set __version__ = "{version}" in a '
             f"commit of its own (with the changelog), push it, and let CI pass.")
     if not args.skip_changelog and changelog_section(version) is None:
         problems.append(f"CHANGELOG.md has no '## {version}' section.")
@@ -375,10 +375,10 @@ def write_notes(version: str) -> Optional[Path]:
 
 def next_steps(version: str, head: str, notes: Optional[Path]) -> str:
     repo = github_repo(git("remote", "get-url", "origin", check=False)) or ("OWNER", "REPO")
-    lines = [f'  git -C "{ROOT}" tag -a v{version} -m "TurboSSH {version}" {head[:7]}',
+    lines = [f'  git -C "{ROOT}" tag -a v{version} -m "SSH Central {version}" {head[:7]}',
              f'  git -C "{ROOT}" push origin v{version}',
              f"  GitHub release: https://github.com/{repo[0]}/{repo[1]}/releases/new"
-             f"?tag=v{version}&title=TurboSSH%20{version}"]
+             f"?tag=v{version}&title=SSH Central%20{version}"]
     if notes:
         lines.append(f"    notes:  {notes}")
     if EXE.is_file():
@@ -388,8 +388,8 @@ def next_steps(version: str, head: str, notes: Optional[Path]) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Check, build and publish turbossh.")
-    ap.add_argument("version", help="X.Y.Z: the version turbossh/__init__.py says")
+    ap = argparse.ArgumentParser(description="Check, build and publish sshcentral.")
+    ap.add_argument("version", help="X.Y.Z: the version sshcentral/__init__.py says")
     ap.add_argument("--dry-run", action="store_true",
                     help="every check, the tests and the build; no upload")
     ap.add_argument("--wait-ci", action="store_true",
@@ -407,7 +407,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     version = args.version.strip()
     if not VERSION_RE.match(version):
-        print("Give the version as X.Y.Z - the one turbossh/__init__.py says.",
+        print("Give the version as X.Y.Z - the one sshcentral/__init__.py says.",
               file=sys.stderr)
         return 2
     uploading = False

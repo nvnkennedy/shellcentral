@@ -1,13 +1,13 @@
-# Contributing to TurboSSH
+# Contributing to SSH Central
 
-Thanks for helping improve TurboSSH. This is a small, pragmatic toolkit — clear
+Thanks for helping improve SSH Central. This is a small, pragmatic toolkit — clear
 fixes and well-scoped features are very welcome.
 
 ## Development setup
 
 ```bash
-git clone https://github.com/nvnkennedy/turbossh
-cd turbossh
+git clone https://github.com/nvnkennedy/sshcentral
+cd sshcentral
 python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[gui,test]"                      # GUI extras optional
 pip install ruff mypy build twine
@@ -20,9 +20,9 @@ pip install ruff mypy build twine
 ## Before you push
 
 ```bash
-ruff check turbossh tests scripts   # lint (pyflakes + a few pycodestyle rules)
+ruff check sshcentral tests scripts   # lint (pyflakes + a few pycodestyle rules)
 python -m pytest -q                 # the test suite
-mypy turbossh                       # optional; type hints ship via py.typed
+mypy sshcentral                       # optional; type hints ship via py.typed
 ```
 
 The suite needs no network, no SSH server, no serial port and no display:
@@ -33,9 +33,9 @@ The suite needs no network, no SSH server, no serial port and no display:
   `ssh_server`, `make_config` and `ssh` fixtures in `tests/conftest.py` use it.
 - GUI tests run on Qt's `offscreen` platform (set by `conftest.py`) and skip
   themselves when PySide6 is not installed.
-- `conftest.py` points `TURBOSSH_HOME`, `HOME` and `USERPROFILE` at a temp folder
+- `conftest.py` points `SSHCENTRAL_HOME`, `HOME` and `USERPROFILE` at a temp folder
   and routes `keyring` to an in-memory backend, so a test can never touch your
-  real `~/.turbossh` or credential vault.
+  real `~/.sshcentral` or credential vault.
 
 `python tests/test_offline.py` is the original stand-alone check script; it still
 runs in CI and before a release.
@@ -50,15 +50,15 @@ GUI tests on Windows, the suite from source on 3.8, and a build + `twine check`.
   guarded with a `try/except ImportError` + a clear "install X" message.
 - Keep secrets off logs and command lines (`Secret`, `mask`, keyring, stdin/API).
 - Nothing that touches the network, a process or a port runs on the GUI thread.
-  Use the helpers in `turbossh/gui/qtutil.py` (`run_job`, `park_thread`,
+  Use the helpers in `sshcentral/gui/qtutil.py` (`run_job`, `park_thread`,
   `run_teardown`); a widget's `close_session()` must not wait, and must leave no
   thread that can call back into it.
-- Per-user state goes through `turbossh.paths.state_path(...)`, and JSON state
-  through `turbossh._jsonstore` (atomic writes, corrupt files copied aside).
+- Per-user state goes through `sshcentral.paths.state_path(...)`, and JSON state
+  through `sshcentral._jsonstore` (atomic writes, corrupt files copied aside).
 
 ## Releasing (maintainers)
 
-The version lives in **one place**: `turbossh/__init__.py` (`__version__`);
+The version lives in **one place**: `sshcentral/__init__.py` (`__version__`);
 `pyproject.toml` reads it dynamically. A release is the tip of `main` exactly as
 CI tested it — PyPI never takes a version twice, so nothing is published before
 CI has passed on the commit:
@@ -66,8 +66,8 @@ CI has passed on the commit:
 1. **One commit:** set `__version__ = "X.Y.Z"` and add a
    `## X.Y.Z — YYYY-MM-DD` section to CHANGELOG.md.
 2. **The GUI exe, built from that commit**, where the wheel picks it up:
-   `python scripts/build_exe.py --onefile`, then copy `dist\turbossh-gui.exe`
-   to `turbossh\bin\`.
+   `python scripts/build_exe.py --onefile`, then copy `dist\sshcentral-gui.exe`
+   to `sshcentral\bin\`.
 3. **Push `main`** and let CI run.
 4. **`python scripts/release.py X.Y.Z --dry-run --wait-ci`** waits for CI on
    that commit and stops if any job failed; checks that this is `main`, clean

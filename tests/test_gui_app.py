@@ -33,8 +33,8 @@ def screen_text(term):
 def test_blank_gui_password_means_keys_not_an_empty_password():
     """The dialog says "leave blank … uses keys"; a blank field used to be sent
     as an empty password with key lookup switched off."""
-    from turbossh import SSHHandler
-    from turbossh.gui.session_widgets import config_from_session
+    from sshcentral import SSHHandler
+    from sshcentral.gui.session_widgets import config_from_session
     session = {"host": "h", "user": "u", "use_jump": True, "jhost": "j"}
     cfg = config_from_session(session, "", "")
     assert cfg.password is None and cfg.jump_host.password is None
@@ -56,13 +56,13 @@ def _session(port, **extra):
 
 
 def test_ssh_session_connects_types_and_closes(qapp, ssh_server):
-    from turbossh.gui import qtutil
-    from turbossh.gui.session_widgets import SshSessionWidget
+    from sshcentral.gui import qtutil
+    from sshcentral.gui.session_widgets import SshSessionWidget
     logged = []
     widget = SshSessionWidget(_session(ssh_server.port), "good", "")
     widget.log.connect(logged.append)
     widget.show()
-    assert wait_until(lambda: widget.status.text().startswith("Connected"))
+    assert wait_until(lambda: "connected" in widget.status.text())
     handler = widget.handler
     assert handler.known_os == "linux"               # probed off the GUI thread
     assert "loop" in screen_text(widget.term)         # the welcome banner
@@ -93,10 +93,10 @@ def test_a_closed_tab_gets_no_more_log_lines_from_its_connection(qapp, ssh_serve
     """The handler is disconnected on a teardown thread and logs while it does;
     emitting into the tab after Qt deleted it crashed the process."""
     import logging
-    from turbossh.gui import qtutil
-    from turbossh.gui.session_widgets import SshSessionWidget
+    from sshcentral.gui import qtutil
+    from sshcentral.gui.session_widgets import SshSessionWidget
     widget = SshSessionWidget(_session(ssh_server.port), "good", "")
-    assert wait_until(lambda: widget.status.text().startswith("Connected"))
+    assert wait_until(lambda: "connected" in widget.status.text())
     lines = []
     widget.log.connect(lines.append)
     handler = widget.handler
@@ -112,7 +112,7 @@ def test_a_closed_tab_gets_no_more_log_lines_from_its_connection(qapp, ssh_serve
 
 
 def test_a_save_that_finishes_after_the_terminal_closed_reports_nothing(qapp, tmp_path):
-    from turbossh.gui.vt100 import Vt100Terminal
+    from sshcentral.gui.vt100 import Vt100Terminal
     term = Vt100Terminal(send_fn=lambda data: None)
     reports = []
     term._saved.connect(lambda *a: reports.append(a))
@@ -127,7 +127,7 @@ def test_a_save_that_finishes_after_the_terminal_closed_reports_nothing(qapp, tm
 
 
 def test_failed_connect_is_reported_in_the_tab(qapp, ssh_server):
-    from turbossh.gui.session_widgets import SshSessionWidget
+    from sshcentral.gui.session_widgets import SshSessionWidget
     failures = []
     widget = SshSessionWidget(_session(ssh_server.port), "WRONG", "")
     widget.failed.connect(failures.append)
@@ -139,8 +139,8 @@ def test_failed_connect_is_reported_in_the_tab(qapp, ssh_server):
 
 
 def test_closing_a_tab_mid_connect_closes_what_the_connect_opened(qapp, ssh_server):
-    from turbossh.gui import qtutil
-    from turbossh.gui.session_widgets import SshSessionWidget
+    from sshcentral.gui import qtutil
+    from sshcentral.gui.session_widgets import SshSessionWidget
     widget = SshSessionWidget(_session(ssh_server.port), "good", "")
     widget.close_session()                            # before the connect returns
     widget.deleteLater()
@@ -151,7 +151,7 @@ def test_closing_a_tab_mid_connect_closes_what_the_connect_opened(qapp, ssh_serv
 
 
 def test_logs_tab_streams_and_refilters_what_already_arrived(qapp, ssh):
-    from turbossh.gui.logs_tab import LogsTab
+    from sshcentral.gui.logs_tab import LogsTab
     tab = LogsTab()
     tab.set_handler(ssh)
     tab.cmd.setEditText("echo")
@@ -177,7 +177,7 @@ def test_logs_tab_streams_and_refilters_what_already_arrived(qapp, ssh):
 # ------------------------------------------------------------------ main window
 @pytest.fixture()
 def window(qapp):
-    from turbossh.gui.main_window import MainWindow
+    from sshcentral.gui.main_window import MainWindow
 
     class Window(MainWindow):
         def closeEvent(self, event):
@@ -218,7 +218,7 @@ def test_closing_a_tab_deletes_its_widget(window):
 
 
 def test_menu_actions_find_the_session_in_split_view(window):
-    from turbossh.gui.vt100 import Vt100Terminal
+    from sshcentral.gui.vt100 import Vt100Terminal
     panes = []
     for i in range(2):
         page = _FakeSession()
@@ -241,7 +241,7 @@ def test_menu_actions_find_the_session_in_split_view(window):
 
 
 def test_session_dialog_round_trips_the_key_file(qapp):
-    from turbossh.gui.session_dialog import SessionDialog
+    from sshcentral.gui.session_dialog import SessionDialog
     dlg = SessionDialog(None, existing={"name": "k", "type": "ssh", "host": "h",
                                         "user": "u", "key_file": "C:/keys/id"})
     assert dlg.key_file.text() == "C:/keys/id"
@@ -251,7 +251,7 @@ def test_session_dialog_round_trips_the_key_file(qapp):
 
 
 def test_one_error_box_however_many_errors(qapp):
-    from turbossh.gui import app as app_module
+    from sshcentral.gui import app as app_module
 
     class Relay(app_module._ErrorRelay):
         shown = 0

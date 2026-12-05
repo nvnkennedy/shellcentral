@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from turbossh.gui import transfer_log as tl
+from sshcentral.gui import transfer_log as tl
 
 
 # ------------------------------------------------------------------ transfer log
@@ -101,7 +101,7 @@ def wait_until(predicate, timeout=20.0):
 
 @pytest.fixture()
 def browser(qapp, ssh, ssh_server, tmp_path):
-    from turbossh.gui.file_browser import FileBrowser
+    from sshcentral.gui.file_browser import FileBrowser
     root = ssh_server.root
     (root / "docs").mkdir()
     (root / "docs" / "inner.txt").write_text("inner")
@@ -165,7 +165,7 @@ def test_upload_and_download_between_the_panes(browser, ssh_server):
 
 
 def test_dragging_remote_rows_onto_the_local_pane_downloads_them(browser):
-    from turbossh.gui.sftp_browser import REMOTE_MIME
+    from sshcentral.gui.sftp_browser import REMOTE_MIME
     tree = browser.remote.tree
     rows = [tree.topLevelItem(i) for i in range(tree.topLevelItemCount())]
     mime = tree.mimeData(rows)
@@ -264,7 +264,7 @@ def test_edit_a_remote_text_file_keeps_its_line_endings(browser, ssh_server):
 
 
 def test_editor_refuses_binary_and_oversized_files(ssh, ssh_server, monkeypatch):
-    from turbossh.gui import remote_edit
+    from sshcentral.gui import remote_edit
     (ssh_server.root / "blob.bin").write_bytes(b"MZ\0\0binary")
     (ssh_server.root / "long.txt").write_text("x" * 5000)
     sftp = ssh.client.open_sftp()

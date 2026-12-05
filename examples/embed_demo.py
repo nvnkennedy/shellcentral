@@ -1,11 +1,11 @@
 """
-The whole TurboSSH GUI inside your own PySide6 application.
+The whole SSH Central GUI inside your own PySide6 application.
 
-    pip install "turbossh[gui]"
+    pip install "sshcentral[gui]"
     python examples/embed_demo.py
 
-A small host window with a page of its own and TurboSSH on a second tab. It shows
-the parts you would normally use: TurboSSH's commands on the host's toolbar, its
+A small host window with a page of its own and SSH Central on a second tab. It shows
+the parts you would normally use: SSH Central's commands on the host's toolbar, its
 menus in the host's menu bar, a connection opened from code, and a clean shutdown.
 EMBEDDING.md is the full reference.
 """
@@ -15,7 +15,7 @@ import sys
 from PySide6.QtWidgets import (QApplication, QFormLayout, QLabel, QLineEdit, QMainWindow,
                                QPushButton, QTabWidget, QWidget)
 
-from turbossh.gui import TurboSSHWidget
+from sshcentral.gui import SSHCentralWidget
 
 
 class HostWindow(QMainWindow):
@@ -24,17 +24,17 @@ class HostWindow(QMainWindow):
         self.setWindowTitle("My test bench")
         self.resize(1200, 800)
 
-        # TurboSSH's menus go in OUR menu bar, so it does not need its own.
-        self.turbo = TurboSSHWidget(self, menu_bar=False)
+        # SSH Central's menus go in OUR menu bar, so it does not need its own.
+        self.turbo = SSHCentralWidget(self, menu_bar=False)
         for menu in self.turbo.menus():
             self.menuBar().addMenu(menu)
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self._bench_page(), "Bench")
-        self.tabs.addTab(self.turbo, "TurboSSH")
+        self.tabs.addTab(self.turbo, "SSH Central")
         self.setCentralWidget(self.tabs)
 
-        # Any TurboSSH command can sit on our toolbar. action_names() lists them.
+        # Any SSH Central command can sit on our toolbar. action_names() lists them.
         toolbar = self.addToolBar("Bench")
         for name in ("session", "local", "split", "settings"):
             toolbar.addAction(self.turbo.action(name))
@@ -51,7 +51,7 @@ class HostWindow(QMainWindow):
         self.user = QLineEdit("root")
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.Password)
-        go = QPushButton("Connect in the TurboSSH tab")
+        go = QPushButton("Connect in the SSH Central tab")
         go.clicked.connect(self.connect_target)
         form.addRow(QLabel("A page of the host application."))
         form.addRow("Host", self.host)

@@ -4,15 +4,15 @@ requires = ["setuptools>=77.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "turbossh"
-# single source of truth: turbossh/__init__.py __version__ (see tool.setuptools.dynamic)
+name = "sshcentral"
+# single source of truth: sshcentral/__init__.py __version__ (see tool.setuptools.dynamic)
 dynamic = ["version"]
 description = "SSH / serial / SFTP toolkit for automotive & embedded work — a Python library, a CLI, and a Qt (PySide6) GUI with a real VT100 terminal. Native serial-over-RDP and offline OpenSSH install included."
 readme = "README.md"
 requires-python = ">=3.8"
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
-authors = [{ name = "TurboSSH contributors" }]
+authors = [{ name = "SSH Central contributors" }]
 keywords = ["ssh", "sftp", "scp", "serial", "paramiko", "automation", "pyside6",
             "testing", "embedded", "automotive", "qnx", "rdp", "winrm"]
 classifiers = [
@@ -33,35 +33,38 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://nvnkennedy.github.io/turbossh/"
-Repository = "https://github.com/nvnkennedy/turbossh"
-Documentation = "https://github.com/nvnkennedy/turbossh#readme"
-Changelog = "https://github.com/nvnkennedy/turbossh/blob/main/CHANGELOG.md"
+Homepage = "https://nvnkennedy.github.io/sshcentral/"
+Repository = "https://github.com/nvnkennedy/sshcentral"
+Documentation = "https://github.com/nvnkennedy/sshcentral#readme"
+Changelog = "https://github.com/nvnkennedy/sshcentral/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 # Only PySide6 (Qt for Python, LGPL) stays optional: it's a large GUI toolkit
 # you only need for the GUI, and forcing it would bloat headless/CI installs.
-gui = ["PySide6>=6.5"]
-all = ["PySide6>=6.5"]
+# PySide6-Essentials, not the PySide6 meta-package: the GUI uses QtCore, QtGui and
+# QtWidgets (the tests QtTest), all in Essentials; the meta-package adds the
+# Addons, PDF and WebEngine wheels (about 430 MB more) that nothing here imports.
+gui = ["PySide6-Essentials>=6.5"]
+all = ["PySide6-Essentials>=6.5"]
 test = ["pytest>=7.0"]       # the test suite (no network / device / display needed)
 
 [project.scripts]
-turbossh = "turbossh.cli:main"
-turbossh-setup = "turbossh.cli:setup_server_main"
-turbossh-docs = "turbossh.cli:open_docs"
-turbossh-shortcut = "turbossh.cli:create_shortcut"
+sshcentral = "sshcentral.cli:main"
+sshcentral-setup = "sshcentral.cli:setup_server_main"
+sshcentral-docs = "sshcentral.cli:open_docs"
+sshcentral-shortcut = "sshcentral.cli:create_shortcut"
 
 [project.gui-scripts]
-turbossh-gui = "turbossh.cli:launch_gui"
+sshcentral-gui = "sshcentral.cli:launch_gui"
 
 [tool.setuptools]
-packages = ["turbossh", "turbossh.gui"]
+packages = ["sshcentral", "sshcentral.gui"]
 
 [tool.setuptools.dynamic]
-version = { attr = "turbossh.__version__" }
+version = { attr = "sshcentral.__version__" }
 
 [tool.setuptools.package-data]
-turbossh = ["*.ps1", "*.md", "py.typed", "openssh/*.zip", "assets/*.ico",
+sshcentral = ["*.ps1", "*.md", "py.typed", "openssh/*.zip", "assets/*.ico",
             "assets/*.png", "bin/*.exe"]
 
 [tool.pytest.ini_options]

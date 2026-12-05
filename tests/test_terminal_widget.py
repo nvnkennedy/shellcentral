@@ -18,8 +18,8 @@ from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget  # noqa: E402
 def window(qapp):
     """The real MainWindow with its slots replaced by recorders (nothing modal
     opens), holding one fake session tab whose terminal records what it sends."""
-    from turbossh.gui.main_window import MainWindow
-    from turbossh.gui.vt100 import Vt100Terminal
+    from sshcentral.gui.main_window import MainWindow
+    from sshcentral.gui.vt100 import Vt100Terminal
 
     actions = []
 
@@ -202,7 +202,7 @@ def test_painting_a_full_screen_does_not_raise_and_is_fast_enough(window):
 
 
 def test_reader_reports_what_it_had_to_drop():
-    from turbossh.gui.terminal import ReaderThread
+    from sshcentral.gui.terminal import ReaderThread
     chunks = [b"x" * 600, b"y" * 600, None]
     reader = ReaderThread(lambda: chunks.pop(0), cap=1000)
     reader.run()                          # run inline: no thread needed

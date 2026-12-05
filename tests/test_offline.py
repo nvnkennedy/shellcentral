@@ -3,14 +3,14 @@ logging.disable(logging.CRITICAL)
 
 import os
 import sys
-# Test the working-tree package, not whatever 'turbossh' happens to be installed
+# Test the working-tree package, not whatever 'sshcentral' happens to be installed
 # in site-packages (running this file puts tests/ on sys.path, not the repo root).
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import turbossh as P
-from turbossh import (SSHHandler, SSHConfig, FTPConfig, SSHPool, Secret, mask,
+import sshcentral as P
+from sshcentral import (SSHHandler, SSHConfig, FTPConfig, SSHPool, Secret, mask,
                          OperationResult, SSHError, TransferResult)
-from turbossh.results import strip_ansi
+from sshcentral.results import strip_ansi
 
 print("version", P.__version__)
 

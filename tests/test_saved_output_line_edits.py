@@ -9,7 +9,7 @@ the log where the screen showed "cat /mnt/build-version.txt".
 
 import pytest
 
-from turbossh.results import strip_ansi, terminal_text
+from sshcentral.results import strip_ansi, terminal_text
 
 
 @pytest.mark.parametrize("raw, shown", [
@@ -67,7 +67,7 @@ def test_several_lines_each_on_their_own():
 
 
 def test_save_all_output_matches_the_screen(qapp, tmp_path):
-    from turbossh.gui import vt100
+    from sshcentral.gui import vt100
     term = vt100.Vt100Terminal(send_fn=lambda data: None)
     try:
         # what a QNX ksh sends while "cat /m<Tab>b<Tab>" is typed and run
