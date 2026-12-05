@@ -1282,10 +1282,10 @@ def test_the_owner_column_steps_aside_for_the_names_in_a_narrow_pane(browser):
         others = sum(head.sectionSize(c) for c in (1, 2, 3))
         return tree.viewport().width() - others - tree._owner_width < sb._NAME_ROOM
 
+    # (waited for: the step aside comes a turn of the event loop after the
+    # resize, and a busy machine took longer than a fixed 80 ms)
     for _round in range(2):
         browser.resize(3200, 600)
-        QTest.qWait(80)
-        assert not crowded() and not tree.isColumnHidden(4)
+        assert wait_until(lambda: not crowded() and not tree.isColumnHidden(4), 3)
         browser.resize(600, 600)                     # as narrow as it goes
-        QTest.qWait(80)
-        assert crowded() and tree.isColumnHidden(4)
+        assert wait_until(lambda: crowded() and tree.isColumnHidden(4), 3)
