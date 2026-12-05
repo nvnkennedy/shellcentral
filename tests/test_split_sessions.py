@@ -547,3 +547,57 @@ def test_the_file_page_is_called_file_transfer_and_sftp_still_finds_it(two):
     assert split.pane(router, "SFTP") is split.pane(router, "File transfer")
     window._show_inner("SFTP")
     window._close_split_tab(split)
+
+
+# --------------------------------------------------------------------------- #
+# what the window says is current, with a Split tab in front (review fixes)
+# --------------------------------------------------------------------------- #
+def test_closing_a_session_never_leaves_it_announced_as_current(ssh_server, two):
+    """Closing the session whose pane was first in the Split tab: removing its
+    tab brought the Split tab to the front still showing it, so it was
+    announced as current; then nothing said which session was."""
+    window, pi, router = two
+    box = _ssh(window, ssh_server, "box")
+    # tabs: pi, router, box, Split; box's pane first in the split
+    split = window._open_split([(box, "Terminal"), (pi, "Terminal"), (router, "Terminal")])
+    window.tabs.setCurrentWidget(box)
+    heard = []
+    window.current_page_changed.connect(heard.append)
+    window._close_session_widget(box)                # its tab in front, beside the split
+    QApplication.processEvents()
+    assert box not in heard
+    assert window.tabs.currentWidget() is split and split.entries()[0][0] is pi
+    assert heard and heard[-1] is split.current_session() is pi
+    # the Split tab in front: a session closed there is not the current one after
+    heard.clear()
+    window._close_session_widget(router)
+    QApplication.processEvents()
+    assert heard and heard[-1] is not router
+
+
+def test_the_keyboard_moving_to_another_pane_is_announced(ssh_server, two, monkeypatch):
+    window, pi, router = two
+    split = window._open_split([(pi, "Terminal"), (router, "Terminal")])
+    window.tabs.setCurrentWidget(split)
+    QApplication.processEvents()
+    heard = []
+    window.current_page_changed.connect(heard.append)
+    focused = [pi.term]
+    monkeypatch.setattr(sv, "_focus_widget", lambda: focused[0])
+    focused[0] = router.term
+    QApplication.instance().focusChanged.emit(pi.term, router.term)
+    assert heard == [router]
+    QApplication.instance().focusChanged.emit(pi.term, router.term)     # no change
+    assert heard == [router]
+    window.tabs.setCurrentWidget(pi)                 # not on the Split tab: not listened
+    heard.clear()
+    focused[0] = router.term
+    QApplication.instance().focusChanged.emit(pi.term, router.term)
+    assert heard == []
+
+
+def test_a_new_file_transfer_page_goes_before_logs_also_while_logs_is_lent(two):
+    window, pi, router = two
+    window.add_to_split(pi, "Logs")
+    pi.add_files_tab()
+    assert _page_texts(pi) == ["Terminal", "File transfer", "File transfer 2", "Logs"]

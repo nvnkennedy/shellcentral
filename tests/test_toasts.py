@@ -369,3 +369,58 @@ def test_outside_a_window_with_toasts_nothing_is_shown(qapp, tmp_path):
         toast.end_progress(lone, "me")
     finally:
         lone.deleteLater()
+
+
+# ------------------------------------------------------------------ two works (review fixes)
+def test_a_second_works_progress_waits_while_the_first_shows(window):
+    """Two transfers at once flipped the card between them ten times a second."""
+    host = window._toasts
+    card = host.activity("Downloading a.bin", progress=10, on_cancel=lambda: None, owner="a")
+    assert host.activity("Downloading b.bin", progress=50, on_cancel=lambda: None,
+                         owner="b") is None
+    assert card.text.text() == "Downloading a.bin" and card.owner == "a"
+    host.end_progress("a")
+    card = host.activity("Downloading b.bin", progress=60, on_cancel=lambda: None, owner="b")
+    assert card.isVisible() and card.text.text() == "Downloading b.bin"
+
+
+def test_a_dismissed_card_stays_away_for_every_work_under_way(window):
+    host = window._toasts
+    card = host.activity("Downloading a.bin", progress=10, owner="a")
+    host.activity("Downloading b.bin", progress=10, owner="b")      # (waits)
+    card.close_button.click()
+    host.activity("Downloading b.bin", progress=40, owner="b")
+    host.activity("Downloading a.bin", progress=40, owner="a")
+    assert not card.isVisible()
+    host.end_progress("a")
+    host.end_progress("b")
+    host.activity("Downloading c.bin", progress=0, owner="c")      # a new transfer shows
+    assert card.isVisible() and card.text.text() == "Downloading c.bin"
+
+
+def test_cancel_stops_the_work_shown_when_it_was_pressed(window):
+    host = window._toasts
+    stopped = []
+    card = host.activity("Downloading a.bin", progress=10,
+                         on_cancel=lambda: stopped.append("a"), owner="a")
+    card.cancel.pressed.emit()                        # (a mouse press, then its release)
+    card.on_cancel = lambda: stopped.append("b")      # changed before the release
+    card.cancel.clicked.emit()
+    assert stopped == ["a"]
+
+
+def test_show_log_is_offered_only_while_the_log_is_the_windows(qapp):
+    """A host that turned the log off: Show log on a card opened it anyway, and
+    with its chip hidden the user could not close it again."""
+    from sshcentral.gui.embed import SSHCentralWidget
+    widget = SSHCentralWidget(log_dock=False)
+    try:
+        host = widget.main_window._toasts
+        assert host.show_log is None
+        widget.set_chrome(log_dock=True)
+        assert host.show_log is not None
+        widget.set_chrome(log_dock=False)
+        assert host.show_log is None
+    finally:
+        widget.shutdown()
+        widget.deleteLater()

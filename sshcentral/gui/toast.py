@@ -559,10 +559,18 @@ class ToastHost(QObject):
 
         def cancel():
             card.cancel.setEnabled(False)        # once: the caller says what follows
-            if card.on_cancel is not None:
-                card.on_cancel()
+            target, card.cancel_target = card.cancel_target, None
+            target = target if target is not None else card.on_cancel
+            if target is not None:
+                target()
+
+        def pressed():
+            # what is on the card now: another work's update before the release
+            # must not make this Cancel stop that one
+            card.cancel_target = card.on_cancel
 
         card.cancel = _button("Cancel", cancel)
+        card.cancel.pressed.connect(pressed)
         for button in (card.action, card.cancel):
             row.addWidget(button, 0, Qt.AlignVCenter)
         card.close_button = _close_button(lambda: self.dismiss(card))
@@ -576,6 +584,9 @@ class ToastHost(QObject):
         card.layout_key, card.kwargs, card.dismissed = None, {}, None
         card.detail_text, card.on_action, card.on_cancel = "", None, None
         card.owner, card.pending = None, None
+        card.working = set()             # owners whose progress is under way
+        card.muted = set()               # ... and those a × put out of sight
+        card.cancel_target = None        # Cancel acts on what showed when pressed
         card.hold = QTimer(card)
         card.hold.setSingleShot(True)
 
@@ -645,6 +656,13 @@ class ToastHost(QObject):
             if not card.hold.isActive():
                 card.hold.start(max(1, int((_WARNING_HOLD_S - (now - card.shown_at)) * 1000)))
             return card
+        if percent is not None and owner is not None:
+            card.working.add(owner)
+            if owner in card.muted:
+                return card              # put out of sight with a ×: until it is over
+            if (visible and card.owner is not None and card.owner is not owner
+                    and card.owner in card.working and not card.bar.isHidden()):
+                return None              # another work's progress shows: this one waits
         card.hold.stop()
         card.pending = None
         if percent is not None and card.dismissed is not None:
@@ -731,6 +749,8 @@ class ToastHost(QObject):
             card.hold.stop()
         if card.dismissed is not None and card.dismissed[0] is owner:
             card.dismissed = None
+        card.working.discard(owner)
+        card.muted.discard(owner)
         if card.owner is owner:
             card.owner = None
             if not card.isHidden() and not card.bar.isHidden():
@@ -986,8 +1006,10 @@ class ToastHost(QObject):
             return
         if toast is self._activity:
             if by_user and not toast.bar.isHidden():
-                # this work's updates (its owner's) stay out of sight
+                # this work's updates (its owner's) stay out of sight, and every
+                # other work under way now too, each until it is over
                 toast.dismissed = (toast.owner, toast.message)
+                toast.muted |= set(toast.working)
             toast.hold.stop()
             toast.pending = None
             self._hide(toast)

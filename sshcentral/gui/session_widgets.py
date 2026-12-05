@@ -567,7 +567,9 @@ class SshSessionWidget(QWidget):
         browser.new_tab_requested.connect(self.add_files_tab)
         self._more_files.append(browser)
         self._files_opened += 1
-        at = self.inner.indexOf(self.logs_tab)
+        # before Logs (its stand-in while Logs is in a split keeps its place)
+        at = next((i for i in range(self.inner.count()) if self.inner.tabText(i) == "Logs"),
+                  self.inner.indexOf(self.logs_tab))
         index = self.inner.insertTab(at if at >= 0 else self.inner.count(), browser,
                                      f"{FILES_PAGE} {self._files_opened}")
         close = QToolButton()

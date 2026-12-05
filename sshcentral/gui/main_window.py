@@ -211,6 +211,8 @@ class MainWindow(QMainWindow):
                             status_bar=o.status_bar, settings_entry=o.settings_entry)
             # the log is one click away (its chip) unless the host does not want it
             self._log_chip.setVisible(bool(o.log_dock))
+            if not o.log_dock:
+                self._toasts.show_log = None     # (the cards offer no Show log)
         if self._sessions_pinned and not self._sidebar_by_host:
             self.toggle_sidebar(True)
         # with the window as context: deleted first (a host that dropped it at
@@ -303,6 +305,8 @@ class MainWindow(QMainWindow):
         if log_dock is not None:
             self._log_dock.setVisible(bool(log_dock))
             self._log_chip.setVisible(bool(log_dock))
+            # the cards' Show log: not while the host keeps the log out
+            self._toasts.show_log = self._show_log if log_dock else None
         for value, part in ((menu_bar, self.menuBar()), (status_bar, self.statusBar())):
             if value is not None:
                 part.setVisible(bool(value))
@@ -1137,7 +1141,7 @@ class MainWindow(QMainWindow):
         self.refresh_sessions()          # its row under Open now
         self.session_opened.emit(w, name or title)
         if self.tabs.currentWidget() is not before:
-            self.current_page_changed.emit(self.tabs.currentWidget())
+            self._announce(self.tabs.currentWidget())
 
     def _wire_page(self, w, name):
         """A new page's bar: the session's icon and name, Split and More, the
@@ -1208,11 +1212,52 @@ class MainWindow(QMainWindow):
         self.edit_session()
 
     def _on_tab_changed(self, index):
+        page = self.tabs.widget(index)
+        self._follow_split_focus(getattr(page, "is_split_tab", False))
         if self._hosting is None:        # else _host_session_widget announces it
-            page = self.tabs.widget(index)
             if getattr(page, "is_split_tab", False):
                 page = page.current_session()        # the session working there
-            self.current_page_changed.emit(page)
+            self._announce(page)
+
+    def _announce(self, page) -> None:
+        """Say which page (session) is now in front: current_page_changed."""
+        self._announced = page
+        self.current_page_changed.emit(page)
+
+    def _announce_if_changed(self) -> None:
+        """Announce the page in front if it is not the one announced last: after
+        a session closed under the Split tab (its panes rearranged), or the
+        keyboard moved to another session's pane there."""
+        tabs = getattr(self, "tabs", None)
+        if tabs is None or self._hosting is not None:
+            return
+        page = tabs.currentWidget()
+        if getattr(page, "is_split_tab", False):
+            page = page.current_session()
+        if page is not getattr(self, "_announced", None):
+            self._announce(page)
+
+    def _follow_split_focus(self, on: bool) -> None:
+        """While a Split tab is in front, the keyboard moving to another
+        session's pane changes the current session: listen for it then only."""
+        app = QApplication.instance()
+        if app is None or on == getattr(self, "_split_focus_hooked", False):
+            return
+        self._split_focus_hooked = on
+        if on:
+            app.focusChanged.connect(self._on_focus_changed)
+        else:
+            try:
+                app.focusChanged.disconnect(self._on_focus_changed)
+            except (RuntimeError, TypeError):
+                pass
+
+    def _on_focus_changed(self, _old, _new) -> None:
+        try:
+            if getattr(self.tabs.currentWidget(), "is_split_tab", False):
+                self._announce_if_changed()
+        except RuntimeError:             # (the window is going)
+            pass
 
     def activate_session_widget(self, w):
         """Bring a session to the front and give it the keyboard: its tab, or
@@ -1290,7 +1335,9 @@ class MainWindow(QMainWindow):
             tabs.setTabIcon(i, self._page_icon(w))
             bar = getattr(w, "page_bar", None)
             if bar is not None:
-                name = (getattr(w, "session", None) or {}).get("name") or tabs.tabText(i)
+                # the tab's title ("name (2)" for a session opened twice)
+                name = (tabs.tabText(i).strip()
+                        or (getattr(w, "session", None) or {}).get("name") or "")
                 bar.set_session(self._page_icon(w, ring="panel"), name)
         for split in self._split_tabs():
             split.refresh()              # its panes' icons: the sessions' state dots
@@ -1464,7 +1511,10 @@ class MainWindow(QMainWindow):
             if getattr(w, "session_kind", None) == "local":
                 name, where = "Local terminal", "this PC"
             else:
-                name, where = s.get("name") or "session", self._where(s)
+                # the tab's title: a session opened twice reads "name (2)" there
+                index = self.tabs.indexOf(w)
+                title = self.tabs.tabText(index).strip() if index >= 0 else ""
+                name, where = title or s.get("name") or "session", self._where(s)
             open_rows.append((w, name, self._page_icon(w, ring="raised"), where))
         saved_rows = [(s.get("name"),
                        glyphs.kind_icon(glyphs.kind_of(s), emoji=s.get("icon")),
@@ -1912,8 +1962,16 @@ class MainWindow(QMainWindow):
 
     def _close_tab(self, index):
         w = self.tabs.widget(index)
-        self.tabs.removeTab(index)
+        if hasattr(w, "close_session"):
+            # its panes leave the Split tab first: removing the tab could bring
+            # the Split tab to the front still showing them (announced as current)
+            from . import split_view
+            split_view.release_session(w)
+            index = self.tabs.indexOf(w)
+        if index >= 0:
+            self.tabs.removeTab(index)
         self._dispose(w)
+        self._announce_if_changed()
 
     def _close_session_widget(self, w):
         """Close a session (its pages in the Split tab go with it)."""
@@ -1969,6 +2027,7 @@ class MainWindow(QMainWindow):
             self._close_session_widget(w)
         for split in self._split_tabs():     # (one that held no session's page)
             self._close_split_tab(split)
+        self._follow_split_focus(False)
         self.stop_background_work()
 
     def closeEvent(self, event):

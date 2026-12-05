@@ -72,3 +72,16 @@ def test_the_setting_is_in_settings_and_the_schema():
     fields = {f["key"]: f for s in settings_api.schema()["sections"] for f in s["fields"]}
     assert [c["value"] for c in fields["duplicate_session_action"]["choices"]] == [
         "new", "switch"]
+
+
+
+def test_the_sessions_panel_and_the_page_bar_show_the_number(win):
+    """Both tabs of one saved session read "board" in the Sessions panel's Open
+    rows and on the page bar; the tabs said "board" and "board (2)"."""
+    first = win.open_session_named("board")
+    second = win.open_session_named("board")
+    rows = win._sessions_panel.session_list
+    texts = [rows.item(i).text() for i in range(rows.count())]
+    assert "board" in texts and "board (2)" in texts, texts
+    assert second.page_bar.head_name.text() == "board (2)"
+    assert first.page_bar.head_name.text() == "board"
