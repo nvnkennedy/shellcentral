@@ -896,7 +896,9 @@ class MainWindow(QMainWindow):
         panel = SessionsPanel()
         self._sessions_panel = panel
         self.session_list = panel.session_list
-        self.session_list.itemDoubleClicked.connect(self._on_session_activated)
+        # a double-click and Enter both activate a row: one signal, one open (with
+        # itemDoubleClicked too, a double-click opened it, rebuilt the list, then
+        # came again with the deleted row)
         self.session_list.itemActivated.connect(self._on_session_activated)
         self.session_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.session_list.customContextMenuRequested.connect(self._session_menu)
@@ -1041,7 +1043,10 @@ class MainWindow(QMainWindow):
 
     def _on_session_activated(self, item):
         from .sessions_panel import ROLE_KIND
-        kind = item.data(ROLE_KIND)
+        try:
+            kind = item.data(ROLE_KIND) if item is not None else None
+        except RuntimeError:             # the row is gone: the list was rebuilt
+            return
         if kind == "saved":
             self.session_list.setCurrentItem(item)
             self.open_selected()
