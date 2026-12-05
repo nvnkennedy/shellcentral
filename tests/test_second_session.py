@@ -1,0 +1,74 @@
+"""A saved session opened again while it is open: another session with a
+numbered tab, or (a setting) its open tab brought to the front."""
+
+from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("PySide6")
+pytest.importorskip("pyte")
+
+from PySide6.QtTest import QTest  # noqa: E402
+
+
+@pytest.fixture()
+def win(qapp, ssh_server, monkeypatch):
+    from sshcentral.gui import qtutil, settings
+    from sshcentral.gui.main_window import MainWindow
+
+    class Window(MainWindow):
+        def closeEvent(self, event):
+            event.accept()
+
+    window = Window()
+    window.show()
+    window.store.save({"name": "board", "type": "ssh", "host": "127.0.0.1",
+                       "port": ssh_server.port, "user": "u", "ignore_hostkey": True},
+                      password="good")
+    yield window
+    for page in list(window._all_sessions()):
+        window._close_session_widget(page)
+    window.store.delete("board")
+    settings.save({"duplicate_session_action": "new"})
+    assert qtutil.wait_for_teardowns(10)
+    window.hide()
+    window.deleteLater()
+    QTest.qWait(50)
+
+
+def titles(window):
+    return [window.tabs.tabText(i).strip() for i in range(window.tabs.count())
+            if window.tabs.widget(i) in window._all_sessions()]
+
+
+def test_another_session_of_an_open_one_gets_a_numbered_tab(win):
+    first = win.open_session_named("board")
+    second = win.open_session_named("board")
+    third = win.open_session_named("board")
+    assert len({id(first), id(second), id(third)}) == 3
+    assert titles(win) == ["board", "board (2)", "board (3)"]
+    win._close_session_widget(second)
+    win.open_session_named("board")       # a number is not given twice
+    assert titles(win) == ["board", "board (3)", "board (4)"]
+    for page in list(win._all_sessions()):
+        win._close_session_widget(page)
+    win.open_session_named("board")       # all closed: plain again
+    assert titles(win) == ["board"]
+
+
+def test_a_setting_brings_the_open_tab_to_the_front_instead(win):
+    from sshcentral.gui import settings
+    first = win.open_session_named("board")
+    win.open_local_terminal()             # another tab in front
+    settings.save({"duplicate_session_action": "switch"})
+    again = win.open_session_named("board")
+    assert again is first and win.tabs.currentWidget() is first
+    assert titles(win).count("board") == 1 and len(win._all_sessions()) == 2
+
+
+def test_the_setting_is_in_settings_and_the_schema():
+    from sshcentral.gui import settings, settings_api
+    assert settings.DEFAULTS["duplicate_session_action"] == "new"
+    fields = {f["key"]: f for s in settings_api.schema()["sections"] for f in s["fields"]}
+    assert [c["value"] for c in fields["duplicate_session_action"]["choices"]] == [
+        "new", "switch"]

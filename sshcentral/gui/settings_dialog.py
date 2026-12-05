@@ -191,6 +191,12 @@ class SettingsDialog(QDialog):
         self.save_format.setToolTip("The type Save output and the other log saves "
                                     "offer first; the save dialog still lists all six")
         f.addRow("Save logs as", self.save_format)
+        self.duplicate = QComboBox()
+        self.duplicate.addItem("Open another (its tab numbered)", "new")
+        self.duplicate.addItem("Go to the open tab", "switch")
+        self.duplicate.setCurrentIndex(max(0, self.duplicate.findData(
+            self.cfg.get("duplicate_session_action") or "new")))
+        f.addRow("A saved session that is open", self.duplicate)
         return w
 
     def _page_jump(self):
@@ -298,6 +304,7 @@ class SettingsDialog(QDialog):
             "highlight_keywords": self.highlight.isChecked(),
             "default_baud": self.baud.value(),
             "save_format": self.save_format.currentData(),
+            "duplicate_session_action": self.duplicate.currentData(),
         }
         if not self._theme_locked:
             result["theme"] = self.theme.currentText()

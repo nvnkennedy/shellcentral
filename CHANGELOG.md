@@ -23,6 +23,10 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   menu): the whole history to the clipboard, the part kept on disk too, then
   "Copied all N lines". A history over 20 MB asks first: copy everything, copy
   its last 20 MB, or save it as zipped HTML.
+- **A saved session opened again** while it is open opens another session, its
+  tab numbered ("board (2)"); a number is not given again until all of that
+  session's tabs have closed. Settings › Defaults › "A saved session that is
+  open" can bring its open tab to the front instead.
 
 ### Fixed
 - **Quitting while a worker thread still ran ended the app with Qt's abort**

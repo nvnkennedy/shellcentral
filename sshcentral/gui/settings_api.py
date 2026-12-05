@@ -96,6 +96,12 @@ def _sections():
                     "The type Save output and the other log saves offer first; "
                     "the save dialog still lists all six.",
                     choices=_save_formats()),
+             _field("duplicate_session_action", "A saved session that is open", "choice",
+                    "Opening it again: open another session (its tab numbered "
+                    "\"name (2)\"), or go to the open tab. A serial port, which "
+                    "cannot be shared, always asks.",
+                    choices=[{"value": "new", "label": "Open another"},
+                             {"value": "switch", "label": "Go to the open tab"}]),
          ]},
         {"key": "jump_host", "title": "Jump host",
          "help": "The RDP / Windows machine SSH Central hops through: entered once, "

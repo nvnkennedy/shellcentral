@@ -42,6 +42,9 @@ DEFAULTS = {
     "confirm_multiline_paste": True,
     # the type a log save offers first (log_export.FORMATS): coloured HTML
     "save_format": "html",
+    # opening a saved session that is open already: "new" opens another (its
+    # tab numbered), "switch" brings the open tab to the front
+    "duplicate_session_action": "new",
     # where the file browser's local pane opens (remembered from last time)
     "local_browser_dir": "",
     "open_docs_first_run": True,

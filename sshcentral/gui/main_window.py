@@ -173,6 +173,7 @@ class MainWindow(QMainWindow):
         self._tiled = False
         self._tiled_widget = None
         self._states = {}                # page -> "ok" / "busy" / "down" (its dot)
+        self._title_numbers = {}         # session name -> the last "(n)" its tabs got
         self._work_area_saved = None     # what F11 hid, to bring back
         from . import settings as _s
         self._compact_ribbon = bool(_s.get("compact_ribbon"))   # View › Layout: Compact
@@ -1635,6 +1636,13 @@ class MainWindow(QMainWindow):
         s = self.store.get(name)
         if not s:
             return None
+        if s.get("type") != "serial":    # (a serial port asks itself: it cannot be shared)
+            from . import settings as _s
+            if _s.get("duplicate_session_action") == "switch":
+                open_one = self._open_named(name)
+                if open_one is not None:
+                    self.activate_session_widget(open_one)
+                    return open_one
         # its own jump password, else the shared one from Settings
         return self.open_session_config(s, SessionStore.password(name) or "",
                                         jump_password_for(name, s))
@@ -1677,12 +1685,33 @@ class MainWindow(QMainWindow):
             # e.g. the file browser's "download finished" (it logs it itself)
             w.notify.connect(lambda text, kind: self.notify(text, kind, log=False))
         tone = glyphs.KINDS[glyphs.kind_of(s)][1]
-        self._host_session_widget(w, name, name=name, icon=self._page_icon(w), tone=tone)
+        self._host_session_widget(w, self._numbered_title(name, w), name=name,
+                                  icon=self._page_icon(w), tone=tone)
         self.log_panel.append(f"Opening '{name}'…")
         # a local serial port has no host (this used to say "Connecting to …")
         target = s.get("device") if kind == "serial" and not s.get("via_ssh") else s.get("host")
         self.statusBar().showMessage(f"Connecting to {target}…")
         return w
+
+    def _open_named(self, name, but=None):
+        """The open session page of the saved session *name* (the first one),
+        other than *but*; None when none is open."""
+        for page in self._all_sessions():
+            if page is not but and (getattr(page, "session", None) or {}).get("name") == name:
+                return page
+        return None
+
+    def _numbered_title(self, name, page) -> str:
+        """The tab title of another session of *name*: "name" while it is the
+        only one open, then "name (2)", "name (3)" … A number is not given
+        again until every tab of that name has closed (two tabs never share
+        one, and a tab's number does not change under the user)."""
+        if name is None or self._open_named(name, but=page) is None:
+            self._title_numbers[name] = 1
+            return name
+        number = self._title_numbers.get(name, 1) + 1
+        self._title_numbers[name] = number
+        return f"{name} ({number})"
 
     def notify(self, text, kind="info", log=True):
         """Tell the user something that needs no answer: a toast in the corner,
