@@ -30,6 +30,16 @@ dependencies = [
     "keyring>=23.0",     # confidential password storage (OS vault)
     "pywinrm>=0.4.3",    # WinRM bootstrap (enable sshd on Windows w/o SSH)
     "pyte>=0.8.1",       # VT100 emulation for the GUI terminal (htop/vim/top)
+    # The GUI's Qt bindings come along on Windows, the platform the GUI is used
+    # on, so the GUI runs from source: its window in about 3 s, where the
+    # single-file exe that unpacked itself on every start took 7 s and more.
+    # Only where PySide6-Essentials has wheels: CPython on x64 Windows (3.8 to
+    # 3.15) and on ARM64 Windows from 3.9 (PySide6 6.9 or later). A Windows
+    # without them (ARM64 with 3.8) runs the bundled app (sshcentral/bundled.py).
+    # 32-bit Python on 64-bit Windows also says AMD64 here and has no wheels:
+    # there, pip install --no-deps sshcentral and the dependencies above.
+    # Other systems: the [gui] extra.
+    "PySide6-Essentials>=6.5; sys_platform == 'win32' and platform_python_implementation == 'CPython' and python_version < '3.16' and (platform_machine == 'AMD64' or (platform_machine == 'ARM64' and python_version >= '3.9'))",
 ]
 
 [project.urls]
@@ -39,8 +49,9 @@ Documentation = "https://github.com/nvnkennedy/sshcentral#readme"
 Changelog = "https://github.com/nvnkennedy/sshcentral/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-# Only PySide6 (Qt for Python, LGPL) stays optional: it's a large GUI toolkit
-# you only need for the GUI, and forcing it would bloat headless/CI installs.
+# PySide6 (Qt for Python, LGPL) for the GUI from source off Windows (Linux,
+# macOS): a large toolkit headless installs there do without. On Windows the
+# dependencies above bring it already.
 # PySide6-Essentials, not the PySide6 meta-package: the GUI uses QtCore, QtGui and
 # QtWidgets (the tests QtTest), all in Essentials; the meta-package adds the
 # Addons, PDF and WebEngine wheels (about 430 MB more) that nothing here imports.
@@ -65,7 +76,7 @@ version = { attr = "sshcentral.__version__" }
 
 [tool.setuptools.package-data]
 sshcentral = ["*.ps1", "*.md", "py.typed", "openssh/*.zip", "assets/*.ico",
-            "assets/*.png", "bin/*.exe"]
+            "assets/*.png", "bin/*.zip"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -9,7 +9,7 @@ fixes and well-scoped features are very welcome.
 git clone https://github.com/nvnkennedy/sshcentral
 cd sshcentral
 python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -e ".[gui,test]"                      # GUI extras optional
+pip install -e ".[gui,test]"                      # gui: PySide6 off Windows
 pip install ruff mypy build twine
 ```
 
@@ -32,7 +32,8 @@ The suite needs no network, no SSH server, no serial port and no display:
   password / key auth with a log of every attempt, jump-host forwarding. The
   `ssh_server`, `make_config` and `ssh` fixtures in `tests/conftest.py` use it.
 - GUI tests run on Qt's `offscreen` platform (set by `conftest.py`) and skip
-  themselves when PySide6 is not installed.
+  themselves when PySide6 is not installed (on Windows it comes with the
+  package; CI's library jobs remove it again, the `gui` job runs them).
 - `conftest.py` points `SSHCENTRAL_HOME`, `HOME` and `USERPROFILE` at a temp folder
   and routes `keyring` to an in-memory backend, so a test can never touch your
   real `~/.sshcentral` or credential vault.
@@ -65,22 +66,26 @@ CI has passed on the commit:
 
 1. **One commit:** set `__version__ = "X.Y.Z"` and add a
    `## X.Y.Z — YYYY-MM-DD` section to CHANGELOG.md.
-2. **The GUI exe, built from that commit**, where the wheel picks it up:
-   `python scripts/build_exe.py --onefile`, then copy `dist\sshcentral-gui.exe`
-   to `sshcentral\bin\`.
+2. **The bundled app, built from that commit**: `python scripts/build_exe.py`
+   writes it, zipped, to `sshcentral\bin\sshcentral-gui.zip`, where the wheel
+   picks it up. (Remove an old `sshcentral\bin\sshcentral-gui.exe` if there is
+   one: the release stops on it.)
 3. **Push `main`** and let CI run.
 4. **`python scripts/release.py X.Y.Z --dry-run --wait-ci`** waits for CI on
    that commit and stops if any job failed; checks that this is `main`, clean
    and pushed, that the version is not on PyPI yet and a `vX.Y.Z` tag (if any)
-   is on this commit, and that the exe is newer than the last change to the
-   package; then runs the tests, builds, and checks the wheel and sdist. If
+   is on this commit, and that the zip is that app and newer than the last
+   change to the package; then runs the tests, builds, and checks the wheel
+   (the app in it) and sdist. If
    anything fails, nothing is published: fix it in a new commit and go back
    to 3.
 5. **`python scripts/release.py X.Y.Z --skip-tests`** makes the same checks and
    uploads. twine asks for the PyPI token (or reads `TWINE_PASSWORD`).
 6. **Tag and GitHub release:** the script prints the `git tag` / `git push`
    commands for that commit and a link to a new GitHub release for the tag;
-   the notes are in `build/release-notes-X.Y.Z.md`, and the exe is attached.
+   the notes are in `build/release-notes-X.Y.Z.md`. Attach the single-file exe,
+   built from that commit with `python scripts/build_exe.py --onefile`
+   (`dist\sshcentral-gui.exe`; the script prints its checksum once it is there).
 
 Push the one tag, not `--tags`. GitHub's API allows 60 anonymous requests an
 hour; `GITHUB_TOKEN` raises that. `--no-ci-check`, `--no-exe`,

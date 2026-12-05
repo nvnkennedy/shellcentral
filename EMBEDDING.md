@@ -96,8 +96,11 @@ panel), `log_dock` (the log and its chip), `status_bar`, `home` (the start page)
 page of its own: see [Settings](#settings)). `--theme` takes a theme name or `inherit`.
 A wrong option ends it at once
 with exit code 2 and the reason on stderr, before anything is sent on stdout.
-The exe ships in the wheel at `sshcentral/bin/sshcentral-gui.exe` (Windows); it needs
-no Python.
+The exe ships in the wheel zipped with the rest of its app
+(`sshcentral/bin/sshcentral-gui.zip`, Windows); `sshcentral.bundled.ensure_app()`
+unpacks it once per version to `%LOCALAPPDATA%\SSH Central\app-<version>\` and
+returns its path. It needs no Python. The single-file `sshcentral-gui.exe` of a
+GitHub release takes the same options.
 
 **The keyboard.** A click inside SSH Central gives it the keyboard (it joins its
 input to your window's thread, as Windows does for a parent and child window), and
@@ -357,7 +360,8 @@ session.connected.connect(lambda: session.send_line("uname -a"))
 application: SSH Central on a tab, its commands on the host's toolbar, its menus in
 the host's menu bar, a connection started from a host form, and a clean exit.
 
-Requirements: `pip install "sshcentral[gui]"` (PySide6 6.5 or later: its Essentials
+Requirements: PySide6 — on Windows `pip install sshcentral` brings it, elsewhere
+`pip install "sshcentral[gui]"` (PySide6 6.5 or later: its Essentials
 wheel, `PySide6-Essentials`, is enough; the full `PySide6` works too). The host must be
 a PySide6 application, since the widget runs in the host's own process and event
 loop. A PyQt5 or PyQt6 application cannot load it (two Qt bindings cannot share one

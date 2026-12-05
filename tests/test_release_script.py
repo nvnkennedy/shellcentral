@@ -158,17 +158,19 @@ def test_the_checkout_must_be_the_commit_and_nothing_more(monkeypatch):
     """The build packs the folder, not git: a file git does not have, or one it
     ignores inside the package, would be published untested."""
     status = (" M sshcentral/core.py\n?? sshcentral/gui/wip.py\n?? notes.txt\n"
-              "!! sshcentral/bin/sshcentral-gui.exe\n!! sshcentral/gui/__pycache__/x.pyc\n"
-              "!! sshcentral/lab-notes.md\n!! build/\n!! .pytest_cache/\n")
+              "!! sshcentral/bin/sshcentral-gui.zip\n!! sshcentral/gui/__pycache__/x.pyc\n"
+              "!! sshcentral/lab-notes.md\n!! sshcentral/bin/sshcentral-gui.exe\n"
+              "!! build/\n!! .pytest_cache/\n")
     monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True: status)
     text = "\n".join(release.tree_problems())
+    # a single-file exe left in bin/ from before is not the release's either
     for what in ("M sshcentral/core.py", "sshcentral/gui/wip.py", "notes.txt",
-                 "sshcentral/lab-notes.md"):
+                 "sshcentral/lab-notes.md", "sshcentral/bin/sshcentral-gui.exe"):
         assert what in text, what
-    for fine in ("sshcentral-gui.exe", "__pycache__", "build/", ".pytest_cache"):
+    for fine in ("sshcentral-gui.zip", "__pycache__", "build/", ".pytest_cache"):
         assert fine not in text, fine
     monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True:
-                        "!! sshcentral/bin/sshcentral-gui.exe\n!! dist/\n")
+                        "!! sshcentral/bin/sshcentral-gui.zip\n!! dist/\n")
     assert release.tree_problems() == []
 
 
@@ -195,19 +197,112 @@ def test_a_checkout_that_changed_during_the_build_is_not_published(monkeypatch):
         release.still_the_release(SHA)
 
 
-def test_the_exe_must_be_built_after_the_last_change_to_the_package(monkeypatch, tmp_path):
-    exe = tmp_path / "sshcentral-gui.exe"
-    monkeypatch.setattr(release, "EXE", exe)
+def write_zip(path, names):
+    import zipfile
+    with zipfile.ZipFile(path, "w") as archive:
+        for name in names:
+            archive.writestr(name, b"x")
+    return path
+
+
+def test_the_app_must_be_built_after_the_last_change_to_the_package(monkeypatch, tmp_path):
+    app = tmp_path / "sshcentral-gui.zip"
+    monkeypatch.setattr(release, "APP_ZIP", app)
     changed = {"at": 1_000_000}
     monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True:
                         str(changed["at"]))
-    assert "is missing" in release.exe_problem()
-    exe.write_bytes(b"MZ")
+    assert "is missing" in release.app_problem()
+    assert "scripts/build_exe.py" in release.app_problem()
+    write_zip(app, ["sshcentral-gui.exe", "_internal/python311.dll"])
     import os
-    os.utime(exe, (999_000, 999_000))                      # built before the commit
-    assert "build it again" in release.exe_problem()
-    os.utime(exe, (1_000_500, 1_000_500))                  # after it
-    assert release.exe_problem() is None
+    os.utime(app, (999_000, 999_000))                      # built before the commit
+    assert "build it again" in release.app_problem()
+    os.utime(app, (1_000_500, 1_000_500))                  # after it
+    assert release.app_problem() is None
+
+
+@pytest.mark.parametrize("names, why", [
+    (["sshcentral-gui.exe"], "no _internal folder"),                 # a single-file exe
+    (["sshcentral-gui/sshcentral-gui.exe", "sshcentral-gui/_internal/x"], "top level"),
+    (None, "not a zip")])
+def test_the_zip_must_be_the_one_folder_app(monkeypatch, tmp_path, names, why):
+    app = tmp_path / "sshcentral-gui.zip"
+    if names is None:
+        app.write_bytes(b"MZ not a zip")
+    else:
+        write_zip(app, names)
+    monkeypatch.setattr(release, "APP_ZIP", app)
+    monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True: "0")
+    assert why in release.app_problem()
+
+
+@pytest.fixture()
+def built(monkeypatch, tmp_path):
+    """build() in a checkout at tmp_path, the build tool and twine stood in for:
+    the wheel holds what ``built.wheel`` says."""
+    root = tmp_path / "checkout"
+    (root / "dist").mkdir(parents=True)
+    app = write_zip(tmp_path / "sshcentral-gui.zip",
+                    ["sshcentral-gui.exe", "_internal/python311.dll"])
+    monkeypatch.setattr(release, "ROOT", root)
+    monkeypatch.setattr(release, "APP_ZIP", app)
+    state = SimpleNamespace(wheel={"sshcentral/__init__.py": b"",
+                                   release.APP_ZIP_IN_WHEEL: app.read_bytes()}, ran=[])
+
+    def run(cmd, **kw):
+        state.ran.append(cmd)
+        if cmd[1:3] == ["-m", "build"]:
+            import zipfile
+            with zipfile.ZipFile(root / "dist" / "sshcentral-9.9.9-py3-none-any.whl",
+                                 "w") as wheel:
+                for name, data in state.wheel.items():
+                    wheel.writestr(name, data)
+            (root / "dist" / "sshcentral-9.9.9.tar.gz").write_bytes(b"sdist")
+    monkeypatch.setattr(release, "run", run)
+    state.root = root
+    return state
+
+
+def test_the_wheel_must_carry_the_app_as_built(built):
+    assert len(release.build(_args())) == 2
+    built.wheel[release.APP_ZIP_IN_WHEEL] = b"another"
+    with pytest.raises(release.ReleaseError, match="is not"):
+        release.build(_args())
+    del built.wheel[release.APP_ZIP_IN_WHEEL]
+    with pytest.raises(release.ReleaseError, match="does not contain"):
+        release.build(_args())
+    assert len(release.build(_args(no_exe=True))) == 2
+
+
+def test_a_single_file_exe_in_the_wheel_stops_the_release(built):
+    built.wheel["sshcentral/bin/sshcentral-gui.exe"] = b"MZ"
+    with pytest.raises(release.ReleaseError, match="remove it"):
+        release.build(_args())
+
+
+def test_the_build_leaves_the_single_file_exe_for_the_github_release(built):
+    onefile = built.root / "dist" / "sshcentral-gui.exe"
+    onefile.write_bytes(b"MZ")
+    (built.root / "dist" / "sshcentral-1.0.0-py3-none-any.whl").write_bytes(b"old")
+    release.build(_args())
+    assert sorted(p.name for p in (built.root / "dist").iterdir()) == [
+        "sshcentral-9.9.9-py3-none-any.whl", "sshcentral-9.9.9.tar.gz", "sshcentral-gui.exe"]
+
+
+def test_the_next_steps_attach_the_single_file_exe_built_from_this_commit(
+        monkeypatch, tmp_path):
+    import os
+    onefile = tmp_path / "sshcentral-gui.exe"
+    monkeypatch.setattr(release, "ONEFILE", onefile)
+    monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True:
+                        "1000000" if args[0] == "log" else "https://github.com/o/r.git")
+    assert "--onefile" in release.next_steps("9.9.9", SHA, None)      # not built yet
+    onefile.write_bytes(b"MZ")
+    os.utime(onefile, (999_000, 999_000))                             # an older one
+    assert "--onefile" in release.next_steps("9.9.9", SHA, None)
+    os.utime(onefile, (1_000_500, 1_000_500))
+    steps = release.next_steps("9.9.9", SHA, None)
+    assert f"attach: {onefile}" in steps and "SHA256" in steps
 
 
 # ------------------------------------------------------------------ preflight
@@ -247,7 +342,7 @@ def repo(monkeypatch):
                         lambda v, text=None: "notes\n" if f"## {v}" in state.changelog
                         else None)
     monkeypatch.setattr(release, "pypi_has", pypi_has)
-    monkeypatch.setattr(release, "exe_problem", lambda: state.exe)
+    monkeypatch.setattr(release, "app_problem", lambda: state.exe)
     monkeypatch.setattr(release, "wait_for_ci",
                         lambda owner, name, sha, wait: state.ci.append((owner, name, sha,
                                                                         wait)))

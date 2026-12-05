@@ -139,12 +139,17 @@ and tabs for **Command**, **Files (SFTP)**, **Serial**, and **Log stream** — e
 operation is a button, and all commands, results, and live logs appear in one log
 pane (with Clear / Save log). Opens the docs on first launch.
 
-### Build a standalone .exe (with the SSH Central icon)
+### Build the Windows app (with the SSH Central icon)
 ```bash
 pip install "sshcentral[gui]" pyinstaller
-python scripts/build_exe.py            # -> dist/sshcentral-gui/sshcentral-gui.exe
-python scripts/build_exe.py --onefile  # -> dist/sshcentral-gui.exe
+python scripts/build_exe.py            # -> dist/sshcentral-gui/ and sshcentral/bin/sshcentral-gui.zip
+python scripts/build_exe.py --onefile  # -> dist/sshcentral-gui.exe (the GitHub release download)
 ```
+The wheel ships the one-folder app zipped; it is unpacked once per version, on
+first use, to `%LOCALAPPDATA%\SSH Central\app-<version>\` and started from there
+(`sshcentral/bundled.py`): the Desktop and Start-menu shortcuts run it, and so does
+`sshcentral-gui` where PySide6 is missing. The single-file exe unpacks itself to the
+temporary folder on every start, so it opens slower.
 The bundled `sshcentral/assets/icon.ico` (a hub of six devices around a `>_`
 prompt) is used as the executable and window icon. `python scripts/draw_icon.py`
 draws it, every size from its own master, and writes the icon files of the package

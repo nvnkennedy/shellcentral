@@ -182,7 +182,10 @@ def open_docs(argv=None) -> int:
 
 
 def _gui_exe_path() -> str:
-    return os.path.join(os.path.dirname(__file__), "bin", "sshcentral-gui.exe")
+    """The bundled Windows app's program file, unpacked for this version first
+    if need be (see bundled.py); "" without one."""
+    from . import bundled
+    return bundled.ensure_app() or ""
 
 
 def _store_rdp_credential(host: str, login: str, password: str) -> bool:
@@ -362,10 +365,12 @@ def launch_gui(argv=None) -> int:
     """
     Console entry point (`sshcentral-gui`): launch the Qt (PySide6) application.
 
-    Runs from SOURCE when PySide6 is importable — that's instant. Only falls back
-    to the bundled onefile exe when PySide6 isn't available (e.g. Windows ARM64):
-    that exe self-extracts to a temp dir on every launch, which is what made
-    startup slow even though the Qt bindings were installed.
+    Runs from SOURCE when PySide6 is importable (on Windows pip installs it with
+    the package). Without it (a Windows with no PySide6 wheels: 32-bit Python,
+    ARM64 with Python 3.8) it runs the bundled app, unpacked once per version
+    (bundled.py) — not a single-file exe that unpacked itself on every start.
+    The desktop app is started on its own and this returns; a run for another
+    program (--embed / --control) is waited for, as it talks over our stdio.
     """
     try:
         import PySide6  # noqa: F401  (just probing availability)
@@ -377,11 +382,11 @@ def launch_gui(argv=None) -> int:
         # show, not a reason to fall through to "the GUI needs PySide6"
         from .gui.app import main as gui_main
         return gui_main(argv)
-    exe = _gui_exe_path()
-    if os.name == "nt" and os.path.exists(exe):
-        args = list(argv) if argv is not None else sys.argv[1:]
-        return subprocess.call([exe] + args)
-    print("The GUI needs PySide6 (or the bundled Windows exe). On a platform "
+    exe = _gui_exe_path() if os.name == "nt" else ""
+    if exe:
+        from . import bundled
+        return bundled.run_app(exe, list(argv) if argv is not None else sys.argv[1:])
+    print("The GUI needs PySide6 (or the bundled Windows app). On a platform "
           "with PySide6 wheels: pip install \"sshcentral[gui]\".", file=sys.stderr)
     return 1
 

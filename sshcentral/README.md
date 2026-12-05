@@ -19,8 +19,9 @@
 SSH, serial, and SFTP for people who work on embedded and automotive boxes all
 day. One toolkit, three ways to drive it: a **Python library** for your test
 framework, a **command-line tool** for scripts, and a **desktop GUI** with a
-real VT100 terminal. The GUI ships as a self-contained Windows `.exe` with Qt
-(PySide6) baked in, so you don't have to fight a Qt install to use it.
+real VT100 terminal. On Windows `pip install sshcentral` brings Qt (PySide6)
+along, and a self-contained build of the GUI ships in the package too, so you
+don't have to fight a Qt install to use it.
 
 It came out of a specific headache: getting a shell on a QNX target that's only
 reachable through a Windows RDP jump box, reading a debug board hanging off a
@@ -61,8 +62,14 @@ pip install sshcentral
 ```
 
 That gives you the `sshcentral` library, the `sshcentral` CLI, and `sshcentral-gui`.
-On Windows the GUI runs from a bundled executable, so PySide6 doesn't need to
-install. To run the GUI from source on a platform with PySide6 wheels instead:
+On Windows pip installs PySide6 (its Essentials wheel) with it, and the GUI runs
+from source. The Desktop and Start-menu shortcuts start the GUI's own Windows
+build, which ships in the package: it is unpacked once per version, the first
+time, to `%LOCALAPPDATA%\SSH Central\`. Where PySide6 has no wheel for your
+Python (ARM64 Windows with Python 3.8) `sshcentral-gui` runs that build too. On
+32-bit Python, which has no PySide6 wheels either, install with
+`pip install --no-deps sshcentral` and the dependencies in `requirements.txt` but
+PySide6. On Linux and macOS, for the GUI:
 
 ```bash
 pip install "sshcentral[gui]"

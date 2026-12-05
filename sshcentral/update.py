@@ -65,12 +65,23 @@ def latest_version(timeout: float = 5.0) -> Optional[str]:
 def owning_python(exe_path: Optional[str] = None) -> Optional[str]:
     """The interpreter whose ``site-packages`` holds the bundled GUI exe.
 
-    The exe ships at ``<site-packages>/sshcentral/bin/sshcentral-gui.exe``. Returns
-    None when *exe_path* is not there (a standalone download pip knows nothing
-    about) or when no interpreter can be found next to that ``site-packages`` —
-    in both cases there is nothing pip can safely upgrade.
+    The bundled app unpacked from the wheel (bundled.py) records that Python
+    beside its exe; an exe at ``<site-packages>/sshcentral/bin/`` (as before
+    1.0.1) is placed by where it lives. Returns None for a standalone download
+    pip knows nothing about, or when no interpreter can be found next to that
+    ``site-packages`` — in both cases there is nothing pip can safely upgrade.
     """
     exe_path = os.path.abspath(exe_path or sys.executable)
+    # the bundled app, unpacked from the wheel to %LOCALAPPDATA% (bundled.py):
+    # it records the Python that unpacked it
+    from .bundled import SOURCE
+    try:
+        with open(os.path.join(os.path.dirname(exe_path), SOURCE), encoding="utf-8") as fh:
+            recorded = json.load(fh).get("python")
+        if isinstance(recorded, str) and os.path.isfile(recorded):
+            return recorded
+    except (OSError, ValueError, AttributeError):
+        pass
     package = os.path.dirname(os.path.dirname(exe_path))       # …/sshcentral
     site_packages = os.path.dirname(package)
     if (os.path.basename(package).lower() != "sshcentral"
@@ -94,9 +105,14 @@ def _ps_quote(value) -> str:
     return "'" + "".join(c * 2 if c in _PS_QUOTES else c for c in str(value)) + "'"
 
 
-def build_update_script(python: str, version: str, relaunch: str, wait_pid: int) -> str:
-    """The PowerShell helper that upgrades to exactly *version* and relaunches."""
+def build_update_script(python: str, version: str, relaunch: str, wait_pid: int,
+                        relaunch_args: str = "") -> str:
+    """The PowerShell helper that upgrades to exactly *version* and relaunches
+    (*relaunch* with *relaunch_args*)."""
     message = "[System.Windows.MessageBox]::Show"
+    start = f"Start-Process -FilePath {_ps_quote(relaunch)}"
+    if relaunch_args:
+        start += f" -ArgumentList {_ps_quote(relaunch_args)}"
     manual = "Open a terminal and run:`n`n    pip install -U sshcentral"
     return f"""
 $ErrorActionPreference = 'SilentlyContinue'
@@ -115,7 +131,7 @@ $code = $LASTEXITCODE
 $installed = (& $py -c "import sshcentral; print(sshcentral.__version__)" | Out-String).Trim()
 if ($code -eq 0 -and $installed -eq {_ps_quote(version)}) {{
   {message}("SSH Central has been updated to {version}.","SSH Central update") | Out-Null
-  Start-Process -FilePath {_ps_quote(relaunch)}
+  {start}
 }} else {{
   {message}("Couldn't update automatically (installed version: $installed). {manual}","SSH Central update") | Out-Null
 }}
@@ -123,10 +139,11 @@ if ($code -eq 0 -and $installed -eq {_ps_quote(version)}) {{
 
 
 def spawn_update(version: str, python: str, relaunch: str,
-                 wait_pid: Optional[int] = None) -> bool:
+                 wait_pid: Optional[int] = None, relaunch_args: str = "") -> bool:
     """Start the detached helper. The caller must then exit the app."""
     script = build_update_script(python, version, relaunch,
-                                 os.getpid() if wait_pid is None else wait_pid)
+                                 os.getpid() if wait_pid is None else wait_pid,
+                                 relaunch_args)
     try:
         detached = 0x00000008 | 0x00000200     # DETACHED_PROCESS | NEW_PROCESS_GROUP
         subprocess.Popen(

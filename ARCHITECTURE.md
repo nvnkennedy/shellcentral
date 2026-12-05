@@ -324,15 +324,22 @@ binaries ship inside the package (`sshcentral/openssh/*.zip`, one per arch).
 
 ## Build & release
 
-The GUI is shipped as a one-file PyInstaller `.exe` bundled inside the wheel at
-`sshcentral/bin/`, so `pip install sshcentral` gives a working GUI even where PySide6
-can't be installed.
+On Windows the wheel depends on PySide6-Essentials (where it has wheels), so the
+GUI runs from source. The GUI is also shipped as a one-folder PyInstaller app,
+zipped, inside the wheel at `sshcentral/bin/sshcentral-gui.zip`: `sshcentral/bundled.py`
+unpacks it once per version to `%LOCALAPPDATA%\SSH Central\app-<version>\` (into a
+temporary folder renamed into place, so a half-unpacked app never runs) and starts
+it from there. The Desktop and Start-menu shortcuts run `pythonw -m
+sshcentral.bundled`, which starts that app on its own (Task Manager shows its
+program file's icon) and survives updates; `sshcentral-gui` runs it where PySide6
+is missing. The single-file exe (`--onefile`) is for the GitHub release page only:
+it unpacks itself to the temporary folder on every start.
 
 ```
-python scripts/build_exe.py --onefile   # build dist/sshcentral-gui.exe
-# copy it to sshcentral/bin/sshcentral-gui.exe
+python scripts/build_exe.py             # the app, zipped to sshcentral/bin/sshcentral-gui.zip
 python scripts/release.py X.Y.Z --dry-run --wait-ci
 python scripts/release.py X.Y.Z --skip-tests
+python scripts/build_exe.py --onefile   # dist/sshcentral-gui.exe for the GitHub release
 ```
 
 A release is the tip of `main` exactly as CI tested it. `scripts/release.py`

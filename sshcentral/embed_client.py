@@ -60,15 +60,16 @@ class SSHCentralError(RuntimeError):
 
 def gui_command() -> List[str]:
     """How to start the SSH Central GUI from here: this Python when it has
-    PySide6, otherwise the Windows exe bundled in the wheel."""
+    PySide6, otherwise the Windows app bundled in the wheel (unpacked once per
+    version, see bundled.py)."""
     if not getattr(sys, "frozen", False) and importlib.util.find_spec("PySide6"):
         return [sys.executable, "-m", "sshcentral.gui"]
-    exe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin",
-                       "sshcentral-gui.exe")
-    if os.path.exists(exe):
+    from . import bundled
+    exe = bundled.ensure_app()
+    if exe:
         return [exe]
     raise SSHCentralError('the SSH Central GUI needs PySide6 (pip install "sshcentral[gui]") '
-                        "or the bundled Windows exe")
+                        "or the bundled Windows app")
 
 
 # --------------------------------------------------------------------------- #

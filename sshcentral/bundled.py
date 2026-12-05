@@ -1,0 +1,325 @@
+r"""
+The bundled Windows app: SSH Central built into a folder of its own
+(PyInstaller, one folder), shipped in the wheel as ``sshcentral/bin/sshcentral-gui.zip``.
+
+It is unpacked once per version, the first time it is wanted, to
+``%LOCALAPPDATA%\SSH Central\app-<version>\``: into a temporary folder beside
+that one, which is renamed into place when every file is there, so a
+half-unpacked app never runs; a folder that is not whole, or holds another
+build, is replaced. Later starts run its ``sshcentral-gui.exe`` straight away.
+(A single-file exe unpacks itself, about 70 MB, to the temporary folder on every
+start: that is what made the window take seconds to come.)
+
+It runs where the GUI cannot run from source (a Windows without PySide6 wheels),
+and behind the Desktop and Start-menu shortcuts: ``pythonw -m sshcentral.bundled``
+starts it and ends, so the app is a program of its own, with its own icon in
+Task Manager (a GUI run by pythonw.exe shows Python's). Without the zip (a source
+checkout, Linux) that runs the GUI from source instead.
+
+No Qt and nothing heavy here: it runs before any window.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from typing import List, Optional
+
+from . import __version__
+
+ZIP_NAME = "sshcentral-gui.zip"
+EXE_NAME = "sshcentral-gui.exe"
+APPS_FOLDER = "SSH Central"         # under %LOCALAPPDATA%
+STAMP = "sshcentral-app.json"       # written last into a folder being unpacked
+SOURCE = "sshcentral-source.json"   # the Python and package that unpacked it
+# the GUI's AppUserModelID: the process sets it, the shortcuts carry it (so the
+# taskbar takes a running window and a pinned shortcut for the same app)
+APP_ID = "SSHCentral.Terminal.1"
+_STALE_PART_S = 3600                # an unpacking folder this old was abandoned
+
+_DETACHED = 0x00000008 | 0x00000200     # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+_BREAKAWAY = 0x01000000                 # CREATE_BREAKAWAY_FROM_JOB
+
+
+def zip_path() -> str:
+    """Where the wheel puts the zipped app."""
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin", ZIP_NAME)
+
+
+def apps_root() -> str:
+    """``%LOCALAPPDATA%\\SSH Central``: the unpacked apps, one folder a version."""
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(
+        os.path.expanduser("~"), "AppData", "Local")
+    return os.path.join(base, APPS_FOLDER)
+
+
+def app_dir(version: Optional[str] = None) -> str:
+    return os.path.join(apps_root(), f"app-{version or __version__}")
+
+
+def _read_json(path: str) -> Optional[dict]:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _write_json(path: str, data: dict) -> None:
+    """Whole or not at all: a temporary file renamed over *path*."""
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=1)
+    os.replace(tmp, path)
+
+
+def _zip_identity(path: str) -> dict:
+    st = os.stat(path)
+    return {"zip_size": st.st_size, "zip_mtime_ns": st.st_mtime_ns}
+
+
+def _fingerprint(archive: zipfile.ZipFile) -> str:
+    """What the zip holds, by name, size and checksum (not where it lies)."""
+    digest = hashlib.sha256()
+    for info in sorted(archive.infolist(), key=lambda i: i.filename):
+        digest.update(f"{info.filename}\0{info.file_size}\0{info.CRC}\n".encode("utf-8"))
+    return digest.hexdigest()[:24]
+
+
+def _whole(folder: str, fingerprint: Optional[str] = None) -> bool:
+    """Is *folder* an unpacked app, every file of it there (its stamp is
+    written last), of the zip with *fingerprint* (None: any)?"""
+    stamp = _read_json(os.path.join(folder, STAMP))
+    if not stamp or not os.path.isfile(os.path.join(folder, EXE_NAME)):
+        return False
+    if fingerprint is not None and stamp.get("fingerprint") != fingerprint:
+        return False
+    # the files it was unpacked with: one gone (a clean-up, an antivirus) breaks it
+    count = stamp.get("files")
+    if isinstance(count, int):
+        found = sum(len(files) for _, _, files in os.walk(folder))
+        if os.path.isfile(os.path.join(folder, SOURCE)):     # written after the stamp
+            found -= 1
+        if found < count:
+            return False
+    return True
+
+
+def _safe_members(archive: zipfile.ZipFile) -> List[zipfile.ZipInfo]:
+    """The zip's entries, refusing any that would land outside the folder."""
+    members = []
+    for info in archive.infolist():
+        name = info.filename.replace("\\", "/")
+        parts = [p for p in name.split("/") if p not in ("", ".")]
+        if name.startswith("/") or ":" in name or ".." in parts:
+            raise zipfile.BadZipFile(f"unsafe path in the app's zip: {info.filename!r}")
+        members.append(info)
+    return members
+
+
+def _version_key(text: str) -> tuple:
+    return tuple(int(part) for part in re.findall(r"\d+", text))
+
+
+def _in_use(exe: str) -> bool:
+    """Is the program file *exe* running? (Windows does not let a running
+    program's file be opened for writing.)"""
+    try:
+        with open(exe, "ab"):
+            return False
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def _sweep(root: str, keep: str) -> None:
+    """Abandoned unpacking folders, and the apps of older versions that are
+    not running. (A newer version's stays: another Python may use it.)"""
+    now = time.time()
+    mine = _version_key(os.path.basename(keep)[len("app-"):])
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return
+    for name in names:
+        path = os.path.join(root, name)
+        if path == keep or not name.startswith("app-") or not os.path.isdir(path):
+            continue
+        if ".part-" in name or ".old-" in name:
+            try:
+                if ".part-" in name and now - os.path.getmtime(path) < _STALE_PART_S:
+                    continue                      # another start may be unpacking it
+            except OSError:
+                continue
+            shutil.rmtree(path, ignore_errors=True)
+            continue
+        if _version_key(name[len("app-"):]) >= mine or _in_use(os.path.join(path, EXE_NAME)):
+            continue
+        aside = f"{path}.old-{os.getpid()}"
+        try:
+            os.rename(path, aside)
+        except OSError:
+            continue
+        shutil.rmtree(aside, ignore_errors=True)
+
+
+def _note_source(folder: str) -> None:
+    """Record which Python and package unpacked the app: the app itself asks
+    (to make shortcuts that survive an update, and to update with pip)."""
+    pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    source = {"python": sys.executable,
+              "pythonw": pyw if os.path.isfile(pyw) else sys.executable,
+              "package": os.path.dirname(os.path.abspath(__file__))}
+    path = os.path.join(folder, SOURCE)
+    if _read_json(path) != source:
+        try:
+            _write_json(path, source)
+        except OSError:
+            pass
+
+
+def ensure_app(zip_file: Optional[str] = None, version: Optional[str] = None) -> Optional[str]:
+    """The bundled app's ``sshcentral-gui.exe`` for this version, unpacked first
+    if it is not yet (or not whole); None without the zip, off Windows, or when
+    it cannot be unpacked."""
+    if os.name != "nt" or getattr(sys, "frozen", False):
+        return None
+    zip_file = zip_file or zip_path()
+    if not os.path.isfile(zip_file):
+        return None
+    folder = app_dir(version)
+    exe = os.path.join(folder, EXE_NAME)
+    try:
+        identity = _zip_identity(zip_file)
+    except OSError:
+        return None
+    stamp = _read_json(os.path.join(folder, STAMP)) or {}
+    # the same zip as last time (size and time): no need to open it
+    if all(stamp.get(k) == v for k, v in identity.items()) and _whole(folder):
+        _note_source(folder)
+        return exe
+    try:
+        with zipfile.ZipFile(zip_file) as archive:
+            fingerprint = _fingerprint(archive)
+            if _whole(folder, fingerprint):
+                # the same app from a zip written again (a reinstall): next
+                # time the size and time say so without opening it
+                try:
+                    _write_json(os.path.join(folder, STAMP), dict(stamp, **identity))
+                except OSError:
+                    pass
+                _note_source(folder)
+                return exe
+            members = _safe_members(archive)
+            if not any(m.filename == EXE_NAME for m in members):
+                return None
+            root = os.path.dirname(folder)
+            os.makedirs(root, exist_ok=True)
+            part = tempfile.mkdtemp(prefix=f"{os.path.basename(folder)}.part-", dir=root)
+            try:
+                archive.extractall(part, members)
+                files = sum(len(names) for _, _, names in os.walk(part))
+                _write_json(os.path.join(part, STAMP), dict(
+                    identity, version=version or __version__, fingerprint=fingerprint,
+                    files=files + 1))
+                _place(part, folder, fingerprint)
+            finally:
+                if os.path.isdir(part):
+                    shutil.rmtree(part, ignore_errors=True)
+    except (OSError, zipfile.BadZipFile, RuntimeError, ValueError):
+        if not _whole(folder):
+            return None
+    if not _whole(folder):
+        return None
+    _note_source(folder)
+    _sweep(os.path.dirname(folder), folder)
+    return exe
+
+
+def _place(part: str, folder: str, fingerprint: str) -> None:
+    """Rename the unpacked *part* to *folder*; a folder there that is not this
+    whole app is moved aside and removed first. Another start that placed the
+    same app meanwhile wins."""
+    try:
+        os.rename(part, folder)
+        return
+    except OSError:
+        if _whole(folder, fingerprint):
+            return
+    if os.path.exists(folder):
+        aside = f"{folder}.old-{os.getpid()}-{int(time.time())}"
+        os.rename(folder, aside)          # OSError: in use (that app runs) -> caller
+        shutil.rmtree(aside, ignore_errors=True)
+    os.rename(part, folder)
+
+
+def running_app_dir() -> Optional[str]:
+    """In the bundled app: the folder it was unpacked to (None elsewhere, and in
+    a single-file exe)."""
+    if not getattr(sys, "frozen", False):
+        return None
+    folder = os.path.dirname(os.path.abspath(sys.executable))
+    return folder if os.path.isfile(os.path.join(folder, STAMP)) else None
+
+
+def source_of_running_app() -> Optional[dict]:
+    """In the bundled app: the Python and package that unpacked it, when they
+    are still there (None otherwise)."""
+    folder = running_app_dir()
+    source = _read_json(os.path.join(folder, SOURCE)) if folder else None
+    if not source:
+        return None
+    pyw, package = source.get("pythonw"), source.get("package")
+    if not (isinstance(pyw, str) and os.path.isfile(pyw) and isinstance(package, str)
+            and os.path.isfile(os.path.join(package, "__init__.py"))):
+        return None
+    return source
+
+
+def start_detached(cmd: List[str], cwd: Optional[str] = None) -> bool:
+    """Start *cmd* as a program of its own (not a child that ends with this
+    process, or with the job of the launcher that started it)."""
+    kwargs = dict(cwd=cwd, close_fds=True, stdin=subprocess.DEVNULL,
+                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for flags in ((_DETACHED | _BREAKAWAY, _DETACHED) if os.name == "nt" else (0,)):
+        try:
+            subprocess.Popen(cmd, creationflags=flags, **kwargs)
+            return True
+        except OSError:
+            continue                    # a job that allows no breakaway: without it
+    return False
+
+
+def run_app(exe: str, args: List[str]) -> int:
+    """Run the bundled app *exe*: the desktop app on its own (0 once started); a
+    run for another program (``--embed`` / ``--control``) waited for, since that
+    program talks to it over this process's stdio."""
+    hosted = any(a.split("=", 1)[0] in ("--embed", "--control") for a in args)
+    if not hosted and start_detached([exe] + list(args), cwd=os.path.dirname(exe)):
+        return 0
+    return subprocess.call([exe] + list(args))
+
+
+def main(argv=None) -> int:
+    """``pythonw -m sshcentral.bundled [GUI options]`` (the shortcuts): the
+    bundled app, unpacked if need be; without it, the GUI from source."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    exe = ensure_app()
+    if exe:
+        return run_app(exe, args)
+    from .cli import launch_gui
+    return launch_gui(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

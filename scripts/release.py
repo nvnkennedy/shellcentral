@@ -12,26 +12,30 @@ Before anything is built, this checks, and lists everything that is not so:
     its own, so CI tests it - and CHANGELOG.md has a "## X.Y.Z" section;
   * the version is not on PyPI yet, and a vX.Y.Z tag, if there is one, is on
     this commit;
-  * sshcentral/bin/sshcentral-gui.exe is there and newer than the last change to
-    the package (an exe built before the last commit is not that commit);
+  * sshcentral/bin/sshcentral-gui.zip - the bundled Windows app, one folder
+    zipped (python scripts/build_exe.py writes it) - is there, is that app, and
+    is newer than the last change to the package (an app built before the last
+    commit is not that commit);
   * CI passed on this very commit: every job of .github/workflows/ci.yml for
     its push to main, on Windows and Linux. With --wait-ci it waits while CI
     is still running.
 
 Then it runs the tests, builds the wheel and the sdist, checks them (twine
-check, the exe inside the wheel, the checkout unchanged meanwhile) and -
+check, the app inside the wheel, the checkout unchanged meanwhile) and -
 unless --dry-run - uploads them. twine
 asks for the PyPI token unless TWINE_PASSWORD is set; the token is never
 written down here. At the end it prints the tag and GitHub release steps, and
-the release notes are in build/release-notes-X.Y.Z.md.
+the release notes are in build/release-notes-X.Y.Z.md. The GitHub release
+carries the single-file exe (python scripts/build_exe.py --onefile writes
+dist/sshcentral-gui.exe; building the wheel leaves it there).
 
 Usage
 -----
     python scripts/release.py 2.1.2 --dry-run --wait-ci   # every check, no upload
     python scripts/release.py 2.1.2 --skip-tests          # the upload, after that
 
-Overrides, for when you know why: --no-ci-check, --no-exe, --skip-changelog,
---skip-tests. GitHub allows 60 anonymous API requests an hour; set GITHUB_TOKEN
+Overrides, for when you know why: --no-ci-check, --no-exe (no bundled app),
+--skip-changelog, --skip-tests. GitHub allows 60 anonymous API requests an hour; set GITHUB_TOKEN
 (or GH_TOKEN) for more. PyPI never takes a version twice, so a check that stops
 a release costs nothing, and a published mistake costs a version number.
 """
@@ -54,8 +58,12 @@ from typing import Callable, Optional
 ROOT = Path(__file__).resolve().parent.parent
 INIT = ROOT / "sshcentral" / "__init__.py"
 CHANGELOG = ROOT / "CHANGELOG.md"
-EXE = ROOT / "sshcentral" / "bin" / "sshcentral-gui.exe"
-EXE_IN_WHEEL = "sshcentral/bin/sshcentral-gui.exe"
+# the bundled Windows app (one folder, zipped) the wheel ships: sshcentral/bundled.py
+APP_ZIP = ROOT / "sshcentral" / "bin" / "sshcentral-gui.zip"
+APP_ZIP_IN_WHEEL = "sshcentral/bin/sshcentral-gui.zip"
+APP_EXE = "sshcentral-gui.exe"            # at the zip's top level, beside _internal/
+# the single-file exe for the GitHub release page (build_exe.py --onefile)
+ONEFILE = ROOT / "dist" / "sshcentral-gui.exe"
 CI_WORKFLOW = ".github/workflows/ci.yml"
 PACKAGE = "sshcentral"
 
@@ -85,7 +93,7 @@ def git(*args: str, check: bool = True, strip: bool = True) -> str:
 
 # Ignored files inside the package that belong in it. Anything else there that
 # git does not have would be packed by the build (it reads the folder, not git).
-PACKED_THOUGH_IGNORED = ("sshcentral/bin/sshcentral-gui.exe",)
+PACKED_THOUGH_IGNORED = (APP_ZIP_IN_WHEEL,)
 
 
 def tree_problems() -> list:
@@ -264,16 +272,36 @@ def remote_tag_commit(tag: str) -> str:
     return refs.get(f"refs/tags/{tag}^{{}}") or refs.get(f"refs/tags/{tag}", "")
 
 
-def exe_problem() -> Optional[str]:
-    if not EXE.is_file():
-        return (f"{EXE} is missing: build it from this commit "
-                f"(python scripts/build_exe.py --onefile) and copy "
-                f"dist/sshcentral-gui.exe there.")
+def zip_is_app(path: Path) -> Optional[str]:
+    """Why the zip at *path* is not the one-folder app (None: it is): its
+    program file at the top and the _internal folder beside it."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = set(archive.namelist())
+    except (OSError, zipfile.BadZipFile) as exc:
+        return f"not a zip ({exc})"
+    if APP_EXE not in names:
+        return f"no {APP_EXE} at its top level"
+    if not any(name.startswith("_internal/") for name in names):
+        return "no _internal folder (a single-file exe zipped?)"
+    return None
+
+
+def app_problem() -> Optional[str]:
+    """Why the bundled app is not ready to ship (None: it is)."""
+    build = "python scripts/build_exe.py (it writes it there)"
+    if not APP_ZIP.is_file():
+        return f"{APP_ZIP} is missing: build it from this commit with {build}."
+    wrong = zip_is_app(APP_ZIP)
+    if wrong:
+        return f"{APP_ZIP} is not the bundled app - {wrong}: build it with {build}."
     changed = int(git("log", "-1", "--format=%ct", "--", "sshcentral") or 0)
-    built = EXE.stat().st_mtime
+    built = APP_ZIP.stat().st_mtime
     if built + 1 < changed:
-        return (f"{EXE} was built {time.ctime(built)}, before the last change to the "
-                f"package ({time.ctime(changed)}): build it again from this commit.")
+        return (f"{APP_ZIP} was built {time.ctime(built)}, before the last change to the "
+                f"package ({time.ctime(changed)}): build it again from this commit "
+                f"with {build}.")
     return None
 
 
@@ -313,7 +341,7 @@ def preflight(version: str, args) -> str:
     elif on_pypi is None:
         print(f"WARNING: could not ask {index} whether {version} is there already.")
     if not args.no_exe:
-        problem = exe_problem()
+        problem = app_problem()
         if problem:
             problems.append(problem)
     if problems:
@@ -329,14 +357,24 @@ def preflight(version: str, args) -> str:
     return head
 
 
-def wheel_has_exe() -> bool:
-    """Does the freshly built wheel carry the bundled GUI executable?"""
+def wheel_app_problem() -> Optional[str]:
+    """Why the freshly built wheel does not carry the bundled app as built
+    (None: it does)."""
     import zipfile
     wheels = sorted((ROOT / "dist").glob("*.whl"))
     if not wheels:
-        return False
+        return "there is no wheel in dist"
     with zipfile.ZipFile(wheels[-1]) as wheel:
-        return EXE_IN_WHEEL in wheel.namelist()
+        names = wheel.namelist()
+        if APP_ZIP_IN_WHEEL not in names:
+            return f"the wheel does not contain {APP_ZIP_IN_WHEEL}"
+        if wheel.getinfo(APP_ZIP_IN_WHEEL).file_size != APP_ZIP.stat().st_size:
+            return f"the wheel's {APP_ZIP_IN_WHEEL} is not {APP_ZIP}"
+        old = [n for n in names if n.startswith("sshcentral/bin/") and n.endswith(".exe")]
+        if old:
+            return (f"the wheel carries {', '.join(old)} as well: a single-file exe left "
+                    f"in sshcentral/bin - remove it")
+    return None
 
 
 def _clean(path: Path) -> None:
@@ -347,19 +385,24 @@ def _clean(path: Path) -> None:
 
 
 def build(args) -> list:
-    """Clean, build, check. Returns the distribution files."""
-    for d in ("dist", "build"):
-        _clean(ROOT / d)
+    """Clean, build, check. Returns the distribution files. dist keeps what is
+    not a distribution (the single-file exe for the GitHub release)."""
+    _clean(ROOT / "build")
+    for old in (ROOT / "dist").glob("*"):
+        if old.is_file() and old.name.endswith((".whl", ".tar.gz")):
+            old.unlink()
     for egg in ROOT.glob("*.egg-info"):
         _clean(egg)
     run([sys.executable, "-m", "build"])
     dists = sorted(str(p) for p in (ROOT / "dist").iterdir()
                    if p.name.endswith((".whl", ".tar.gz")))
     run([sys.executable, "-m", "twine", "check", *dists])
-    # The wheel is expected to carry the Windows GUI exe (it is git-ignored, so
-    # nothing else would notice it missing until users could not start the GUI).
-    if not args.no_exe and not wheel_has_exe():
-        raise ReleaseError(f"The wheel does not contain {EXE_IN_WHEEL}.")
+    # The wheel is expected to carry the bundled Windows app (it is git-ignored,
+    # so nothing else would notice it missing until users could not start the GUI).
+    if not args.no_exe:
+        problem = wheel_app_problem()
+        if problem:
+            raise ReleaseError(f"Not releasing: {problem}.")
     return dists
 
 
@@ -381,9 +424,14 @@ def next_steps(version: str, head: str, notes: Optional[Path]) -> str:
              f"?tag=v{version}&title=SSH Central%20{version}"]
     if notes:
         lines.append(f"    notes:  {notes}")
-    if EXE.is_file():
-        digest = hashlib.sha256(EXE.read_bytes()).hexdigest().upper()
-        lines.append(f"    attach: {EXE}  (SHA256 {digest[:16]}...)")
+    changed = int(git("log", "-1", "--format=%ct", "--", "sshcentral", check=False) or 0)
+    if ONEFILE.is_file() and ONEFILE.stat().st_mtime + 1 >= changed:
+        digest = hashlib.sha256(ONEFILE.read_bytes()).hexdigest().upper()
+        lines.append(f"    attach: {ONEFILE}  (SHA256 {digest[:16]}...)")
+    else:
+        lines.append(f"    attach: the single-file exe - build it from this commit with "
+                     f'python "{ROOT / "scripts" / "build_exe.py"}" --onefile, '
+                     f"then {ONEFILE}")
     return "\n".join(lines)
 
 
@@ -403,7 +451,8 @@ def main(argv=None) -> int:
     ap.add_argument("--skip-changelog", action="store_true",
                     help="release even if CHANGELOG.md has no section for it")
     ap.add_argument("--no-exe", action="store_true",
-                    help="allow a wheel without the bundled Windows GUI exe")
+                    help="allow a wheel without the bundled Windows app "
+                         "(sshcentral/bin/sshcentral-gui.zip)")
     args = ap.parse_args(argv)
     version = args.version.strip()
     if not VERSION_RE.match(version):

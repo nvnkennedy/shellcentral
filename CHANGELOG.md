@@ -73,6 +73,11 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
 - **The start page's tiles were cut on small or scaled screens** (1366 × 768 at
   125 %, in a host's window): tiles now grow to their text, titles wrap, the
   tiles stack in one column on a narrow page, and a page too small scrolls.
+- **SSH Central sometimes took long to open**: without PySide6 it ran a
+  single-file exe that unpacked 70 MB to the temporary folder on every start.
+  On Windows pip now installs PySide6 with it (the GUI runs from source), and
+  the wheel ships the app as a folder, unpacked once per version to
+  `%LOCALAPPDATA%\SSH Central\`.
 
 ### Tests and tools
 - A test run no longer leaves its `sshcentral-tests-*` folder in the temporary

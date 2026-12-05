@@ -12,7 +12,6 @@ lives in :mod:`sshcentral.update`, which has no Qt in it; this module is the dia
 
 from __future__ import annotations
 
-import os
 import sys
 
 from PySide6.QtCore import QThread, Signal
@@ -29,16 +28,18 @@ class _CheckThread(QThread):
         self.result.emit(update.latest_version() or "")
 
 
-def _relaunch_target() -> str:
-    """Path to relaunch after the update (the bundled exe if we're it)."""
+def _relaunch_target():
+    """What to start after the update, as (program, arguments): in the bundled
+    app, the Python that unpacked it starting the bundled app of the version
+    now installed (unpacked then); otherwise this program again."""
     try:
-        from ..cli import _gui_exe_path
-        exe = _gui_exe_path()
-        if os.path.exists(exe):
-            return exe
+        from .. import bundled
+        source = bundled.source_of_running_app()
+        if source:
+            return source["pythonw"], "-m sshcentral.bundled"
     except Exception:
         pass
-    return sys.executable
+    return sys.executable, ""
 
 
 # Every check until it ends. The thread has no parent on purpose: one parented to
@@ -133,7 +134,8 @@ def _on_result(window, latest: str, manual: bool = False):
     # process to exit before pip touches the locked exe.
     if not window.close():
         return
-    if not update.spawn_update(latest, python, _relaunch_target()):
+    program, arguments = _relaunch_target()
+    if not update.spawn_update(latest, python, program, relaunch_args=arguments):
         QMessageBox.warning(None, "SSH Central update",
                             "Could not start the updater. Run "
                             "'pip install -U sshcentral' manually.")

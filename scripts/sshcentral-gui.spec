@@ -1,12 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
-PyInstaller spec for the one-FOLDER SSH Central GUI build.
+PyInstaller spec for the one-FOLDER SSH Central GUI build: the bundled app the
+wheel ships, zipped (sshcentral/bin/sshcentral-gui.zip, see sshcentral/bundled.py).
 
-    python scripts/build_exe.py            # uses this spec (recommended)
+    python scripts/build_exe.py            # uses this spec, then zips the app
     python scripts/build_exe.py --onefile  # single .exe (no spec; slower startup)
 
 Run from the repo root so the relative paths below resolve. Output:
-    dist/sshcentral-gui/sshcentral-gui.exe
+    dist/sshcentral-gui/sshcentral-gui.exe and dist/sshcentral-gui/_internal/
 """
 
 import os
@@ -15,6 +16,8 @@ from PyInstaller.utils.hooks import collect_submodules
 ROOT = os.path.abspath(os.getcwd())
 PKG = os.path.join(ROOT, "sshcentral")
 ICON = os.path.join(PKG, "assets", "icon.ico")
+# the version resource build_exe.py writes ("SSH Central" in Task Manager)
+VERSION = os.environ.get("SSHCENTRAL_VERSION_FILE") or None
 
 datas = [
     (os.path.join(PKG, "assets", "icon.ico"), "sshcentral/assets"),
@@ -75,6 +78,7 @@ exe = EXE(
     console=False,
     disable_windowed_traceback=False,
     icon=ICON,
+    version=VERSION,
 )
 
 coll = COLLECT(
