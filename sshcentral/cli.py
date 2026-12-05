@@ -314,7 +314,10 @@ def shortcut_spec() -> dict:
     if not os.path.isfile(pyw):
         pyw = sys.executable
     module = "sshcentral.bundled" if os.path.isfile(bundled.zip_path()) else "sshcentral.gui"
-    return {"target": pyw, "args": f"-m {module}", "workdir": os.path.dirname(pyw),
+    # started in the folder that holds the package: a source checkout that is
+    # not installed imports it from there (the app moves on to Documents)
+    package = os.path.dirname(os.path.abspath(__file__))
+    return {"target": pyw, "args": f"-m {module}", "workdir": os.path.dirname(package),
             "icon": _icon_path()}
 
 
@@ -343,17 +346,12 @@ def create_desktop_shortcut(name: str = "SSH Central") -> bool:
     return bool(written) and all(written)
 
 
-def _shortcut_needs_repair(info: dict) -> bool:
-    """Is the SSH Central shortcut *info* (see winlink.read) one to write again?
-    Broken (its program or its icon gone: the icon of a single-file exe's
-    temporary folder, the exe an update replaced), without the app's ID (the
-    taskbar then took the window and the shortcut for two apps), or a program
-    file given Python's arguments."""
-    from . import bundled
+def _shortcut_broken(info: dict) -> bool:
+    """Is the SSH Central shortcut *info* (see winlink.read) broken? Its program
+    or its icon gone (the icon of a single-file exe's temporary folder, the exe
+    an update replaced), or a program file given Python's arguments."""
     target, icon = info.get("target") or "", info.get("icon") or ""
     if not os.path.isfile(target) or not os.path.isfile(icon):
-        return True
-    if info.get("app_id") != bundled.APP_ID:
         return True
     return ("-m" in (info.get("args") or "").split()
             and not os.path.basename(target).lower().startswith("python"))
@@ -368,18 +366,34 @@ def _is_ours(info: dict) -> bool:
 
 
 def refresh_shortcuts(name: str = "SSH Central") -> list:
-    """Write again the SSH Central shortcuts that are there but broken or out
-    of date (see _shortcut_needs_repair); a shortcut the user deleted stays
-    deleted, and one that works is left as it is. Returns the paths written."""
+    """Mend the SSH Central shortcuts that are there: a broken one (see
+    _shortcut_broken), or this Python's GUI from source where the bundled app
+    is there to start (Task Manager shows Python's icon for pythonw), is
+    written again as this install makes them; another working one without the
+    app's ID (the taskbar then took the window and the shortcut, or a pin of
+    it, for two apps) gets the ID and keeps the rest - another install's stays
+    that install's. A shortcut the user deleted stays deleted. Returns the
+    paths written."""
     if os.name != "nt":
         return []
-    from . import winlink
+    from . import bundled, winlink
     spec = shortcut_spec()
     done = []
     for path in shortcut_paths(name):
         info = winlink.read(path)
-        if info and _is_ours(info) and _shortcut_needs_repair(info) \
-                and _write_shortcut(path, spec):
+        if not info or not _is_ours(info):
+            continue
+        same_python = os.path.normcase(info.get("target") or "") == os.path.normcase(
+            spec["target"])
+        if _shortcut_broken(info) or (same_python and info.get("args") != spec["args"]
+                                      and spec["args"] == "-m sshcentral.bundled"):
+            wrote = _write_shortcut(path, spec)
+        elif info.get("app_id") != bundled.APP_ID:
+            wrote = _write_shortcut(path, {key: info.get(key) or ""
+                                           for key in ("target", "args", "workdir", "icon")})
+        else:
+            continue
+        if wrote:
             done.append(path)
     return done
 

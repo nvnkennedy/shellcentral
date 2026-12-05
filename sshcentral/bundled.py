@@ -44,6 +44,7 @@ SOURCE = "sshcentral-source.json"   # the Python and package that unpacked it
 # taskbar takes a running window and a pinned shortcut for the same app)
 APP_ID = "SSHCentral.Terminal.1"
 _STALE_PART_S = 3600                # an unpacking folder this old was abandoned
+_RENAME_RETRIES = (0.1, 0.2, 0.4, 0.8, 1.5, 2.0, None)   # s between tries; None: give up
 
 _DETACHED = 0x00000008 | 0x00000200     # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
 _BREAKAWAY = 0x01000000                 # CREATE_BREAKAWAY_FROM_JOB
@@ -127,7 +128,13 @@ def _safe_members(archive: zipfile.ZipFile) -> List[zipfile.ZipInfo]:
 
 
 def _version_key(text: str) -> tuple:
-    return tuple(int(part) for part in re.findall(r"\d+", text))
+    """1.0.2 > 1.0.2rc1 > 1.0.1: the release numbers, then a release before
+    its pre-releases."""
+    match = re.match(r"(\d+(?:\.\d+)*)(.*)$", text)
+    if not match:
+        return ((), 0)
+    numbers = tuple(int(part) for part in match.group(1).split("."))
+    return (numbers, 0 if match.group(2) else 1)
 
 
 def _in_use(exe: str) -> bool:
@@ -175,9 +182,12 @@ def _sweep(root: str, keep: str) -> None:
 
 def _note_source(folder: str) -> None:
     """Record which Python and package unpacked the app: the app itself asks
-    (to make shortcuts that survive an update, and to update with pip)."""
-    pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    source = {"python": sys.executable,
+    (to make shortcuts that survive an update, and to update with pip). Both
+    of its programs: pip runs in python.exe (PowerShell does not wait for the
+    windowed pythonw.exe, which the shortcuts start)."""
+    here = os.path.dirname(sys.executable)
+    py, pyw = os.path.join(here, "python.exe"), os.path.join(here, "pythonw.exe")
+    source = {"python": py if os.path.isfile(py) else sys.executable,
               "pythonw": pyw if os.path.isfile(pyw) else sys.executable,
               "package": os.path.dirname(os.path.abspath(__file__))}
     path = os.path.join(folder, SOURCE)
@@ -191,8 +201,8 @@ def _note_source(folder: str) -> None:
 def ensure_app(zip_file: Optional[str] = None, version: Optional[str] = None) -> Optional[str]:
     """The bundled app's ``sshcentral-gui.exe`` for this version, unpacked first
     if it is not yet (or not whole); None without the zip, off Windows, or when
-    it cannot be unpacked."""
-    if os.name != "nt" or getattr(sys, "frozen", False):
+    it cannot be unpacked. (In the bundled app itself: None.)"""
+    if os.name != "nt" or running_app_dir() is not None:
         return None
     zip_file = zip_file or zip_path()
     if not os.path.isfile(zip_file):
@@ -207,6 +217,7 @@ def ensure_app(zip_file: Optional[str] = None, version: Optional[str] = None) ->
     # the same zip as last time (size and time): no need to open it
     if all(stamp.get(k) == v for k, v in identity.items()) and _whole(folder):
         _note_source(folder)
+        _sweep(os.path.dirname(folder), folder)
         return exe
     try:
         with zipfile.ZipFile(zip_file) as archive:
@@ -246,21 +257,41 @@ def ensure_app(zip_file: Optional[str] = None, version: Optional[str] = None) ->
     return exe
 
 
+def _rename(src: str, dst: str) -> None:
+    """os.rename, tried again for a while when something has a file in *src*
+    open (an antivirus scanning the files just unpacked, the search indexer):
+    Windows renames no folder then."""
+    for delay in _RENAME_RETRIES:
+        try:
+            os.rename(src, dst)
+            return
+        except PermissionError:
+            if delay is None:
+                raise
+            time.sleep(delay)
+
+
 def _place(part: str, folder: str, fingerprint: str) -> None:
     """Rename the unpacked *part* to *folder*; a folder there that is not this
-    whole app is moved aside and removed first. Another start that placed the
-    same app meanwhile wins."""
-    try:
-        os.rename(part, folder)
-        return
-    except OSError:
-        if _whole(folder, fingerprint):
+    whole app is moved aside and removed first - unless its app is running
+    (Windows renames the folder of a running program, and removing its files
+    would pull them from under it): then it stays (OSError). Another start that
+    placed the same app meanwhile wins."""
+    if not os.path.exists(folder):
+        try:
+            _rename(part, folder)
             return
+        except FileExistsError:
+            pass                          # another start placed one meanwhile
+    if _whole(folder, fingerprint):
+        return
     if os.path.exists(folder):
+        if _in_use(os.path.join(folder, EXE_NAME)):
+            raise OSError(f"{folder} is in use")
         aside = f"{folder}.old-{os.getpid()}-{int(time.time())}"
-        os.rename(folder, aside)          # OSError: in use (that app runs) -> caller
+        _rename(folder, aside)
         shutil.rmtree(aside, ignore_errors=True)
-    os.rename(part, folder)
+    _rename(part, folder)
 
 
 def running_app_dir() -> Optional[str]:
@@ -300,12 +331,21 @@ def start_detached(cmd: List[str], cwd: Optional[str] = None) -> bool:
     return False
 
 
+def is_hosted(args: List[str]) -> bool:
+    """Is this a run for another program: --embed or --control, or a prefix of
+    one (the GUI's options take those, as argparse does)?"""
+    for arg in args:
+        name = arg.split("=", 1)[0]
+        if len(name) > 2 and any(full.startswith(name) for full in ("--embed", "--control")):
+            return True
+    return False
+
+
 def run_app(exe: str, args: List[str]) -> int:
     """Run the bundled app *exe*: the desktop app on its own (0 once started); a
     run for another program (``--embed`` / ``--control``) waited for, since that
     program talks to it over this process's stdio."""
-    hosted = any(a.split("=", 1)[0] in ("--embed", "--control") for a in args)
-    if not hosted and start_detached([exe] + list(args), cwd=os.path.dirname(exe)):
+    if not is_hosted(args) and start_detached([exe] + list(args), cwd=os.path.dirname(exe)):
         return 0
     return subprocess.call([exe] + list(args))
 

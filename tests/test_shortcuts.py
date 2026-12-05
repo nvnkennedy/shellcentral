@@ -158,13 +158,33 @@ def test_broken_shortcuts_are_written_again_and_deleted_ones_stay_deleted(
     assert cli.refresh_shortcuts() == [] and os.stat(desktop).st_mtime_ns == before
 
 
-def test_a_working_shortcut_without_the_app_id_gets_it(folders):
+def test_a_working_shortcut_without_the_app_id_gets_it_and_keeps_the_rest(folders, tmp_path):
     """Without it the taskbar took the window and the shortcut (or a pin of it)
-    for two apps."""
-    pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    winlink.write(folders[1], pyw, "-m sshcentral.gui", os.path.dirname(pyw), PACKAGE_ICON)
+    for two apps. Another install's shortcut stays that install's: a single-file
+    exe run once from Downloads does not take it over."""
+    other = tmp_path / "Python312" / "pythonw.exe"
+    other.parent.mkdir()
+    other.write_bytes(b"MZ")
+    winlink.write(folders[1], str(other), "-m sshcentral.gui", str(other.parent), PACKAGE_ICON)
     assert cli.refresh_shortcuts() == [folders[1]]
-    assert read(folders[1])["app_id"] == bundled.APP_ID
+    info = read(folders[1])
+    assert info["app_id"] == bundled.APP_ID
+    assert (info["target"], info["args"], info["workdir"], info["icon"]) == (
+        str(other), "-m sshcentral.gui", str(other.parent), PACKAGE_ICON)
+
+
+def test_this_pythons_gui_from_source_moves_to_the_bundled_app(folders, tmp_path, monkeypatch):
+    """Task Manager shows Python's icon for a GUI in pythonw.exe; the bundled
+    app shows its own."""
+    app_zip = tmp_path / "sshcentral-gui.zip"
+    app_zip.write_bytes(b"PK")
+    monkeypatch.setattr(bundled, "zip_path", lambda: str(app_zip))
+    pyw = cli.shortcut_spec()["target"]
+    winlink.write(folders[0], pyw, "-m sshcentral.gui", os.path.dirname(pyw), PACKAGE_ICON,
+                  app_id=bundled.APP_ID)
+    assert cli.refresh_shortcuts() == [folders[0]]
+    assert read(folders[0])["args"] == "-m sshcentral.bundled"
+    assert cli.refresh_shortcuts() == []
 
 
 def test_someone_elses_shortcut_of_that_name_is_left_alone(folders):

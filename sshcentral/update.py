@@ -79,6 +79,10 @@ def owning_python(exe_path: Optional[str] = None) -> Optional[str]:
         with open(os.path.join(os.path.dirname(exe_path), SOURCE), encoding="utf-8") as fh:
             recorded = json.load(fh).get("python")
         if isinstance(recorded, str) and os.path.isfile(recorded):
+            # pip in python.exe: PowerShell does not wait for the windowed pythonw.exe
+            console = os.path.join(os.path.dirname(recorded), "python.exe")
+            if os.path.basename(recorded).lower() == "pythonw.exe" and os.path.isfile(console):
+                return console
             return recorded
     except (OSError, ValueError, AttributeError):
         pass

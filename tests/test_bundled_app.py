@@ -88,7 +88,64 @@ def test_the_app_is_unpacked_once_and_later_starts_run_it_straight_away(
     assert sorted(p.name for p in local_app_data.iterdir()) == ["app-9.9.9"]
     source = json.loads((local_app_data / "app-9.9.9" / bundled.SOURCE).read_text())
     assert source["package"] == os.path.dirname(os.path.abspath(bundled.__file__))
-    assert os.path.isfile(source["python"])
+    assert os.path.isfile(source["python"]) and os.path.isfile(source["pythonw"])
+    # pip runs in python.exe: PowerShell does not wait for the windowed pythonw.exe
+    assert os.path.basename(source["python"]).lower() == "python.exe"
+
+
+@windows_only
+def test_a_running_app_is_never_pulled_from_under_it(app_zip, local_app_data, tmp_path):
+    """Windows renames the folder of a running program; removing its files then
+    took modules and Qt plugins the app had yet to load."""
+    import shutil
+    import subprocess
+    folder = local_app_data / "app-9.9.9"
+    folder.mkdir(parents=True)                       # not whole: no stamp
+    running = folder / "sshcentral-gui.exe"
+    shutil.copy2(os.path.join(os.environ["WINDIR"], "System32", "PING.EXE"), running)
+    (folder / "_internal").mkdir()
+    (folder / "_internal" / "later.dll").write_bytes(b"loaded later")
+    proc = subprocess.Popen([str(running), "-n", "30", "127.0.0.1"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        assert bundled._in_use(str(running))
+        assert bundled.ensure_app(str(app_zip), version="9.9.9") is None
+        assert (folder / "_internal" / "later.dll").read_bytes() == b"loaded later"
+        assert sorted(p.name for p in local_app_data.iterdir()) == ["app-9.9.9"]
+    finally:
+        proc.kill()
+        proc.wait()
+    assert bundled.ensure_app(str(app_zip), version="9.9.9")       # once it has ended
+
+
+@windows_only
+def test_an_antivirus_holding_a_file_only_delays_the_rename(app_zip, local_app_data,
+                                                            monkeypatch):
+    real, refused = os.rename, []
+
+    def busy_at_first(src, dst):
+        if ".part-" in os.path.basename(src) and len(refused) < 3:
+            refused.append(src)
+            raise PermissionError(5, "Access is denied", src)
+        real(src, dst)
+    monkeypatch.setattr(bundled, "_RENAME_RETRIES", (0, 0, 0, 0, None))
+    monkeypatch.setattr(os, "rename", busy_at_first)
+    assert bundled.ensure_app(str(app_zip), version="9.9.9")
+    assert len(refused) == 3
+
+
+@windows_only
+def test_a_frozen_program_that_ships_sshcentral_can_start_the_app(app_zip, local_app_data,
+                                                                 tmp_path, monkeypatch):
+    """Only the bundled app itself has no app to start."""
+    host = tmp_path / "host" / "host.exe"
+    host.parent.mkdir()
+    host.write_bytes(b"MZ")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(host))
+    assert bundled.ensure_app(str(app_zip), version="9.9.9")
+    monkeypatch.setattr(sys, "executable", str(local_app_data / "app-9.9.9" / "sshcentral-gui.exe"))
+    assert bundled.ensure_app(str(app_zip), version="9.9.9") is None
 
 
 @windows_only
@@ -142,14 +199,25 @@ def test_a_zip_with_a_path_out_of_its_folder_is_refused(local_app_data, tmp_path
 
 @windows_only
 def test_older_apps_not_running_are_removed(app_zip, local_app_data, monkeypatch):
-    for name in ("app-1.0.0", "app-1.0.1", "app-99.0.0"):
+    for name in ("app-1.0.0", "app-1.0.1", "app-9.9.9rc1", "app-9.9.10", "app-99.0.0"):
         make_app(local_app_data / name)
-    running = str(local_app_data / "app-1.0.1" / "sshcentral-gui.exe")
-    monkeypatch.setattr(bundled, "_in_use", lambda exe: exe == running)
+    running = {str(local_app_data / "app-1.0.1" / "sshcentral-gui.exe")}
+    monkeypatch.setattr(bundled, "_in_use", lambda exe: exe in running)
     bundled.ensure_app(str(app_zip), version="9.9.9")
     left = sorted(p.name for p in local_app_data.iterdir())
-    # 1.0.1 still runs; 99.0.0 is newer (another Python's, perhaps)
-    assert left == ["app-1.0.1", "app-9.9.9", "app-99.0.0"]
+    # 1.0.1 still runs; 9.9.10 and 99.0.0 are newer (another Python's, perhaps)
+    assert left == ["app-1.0.1", "app-9.9.10", "app-9.9.9", "app-99.0.0"]
+    running.clear()                                  # it ended: the next start removes it
+    bundled.ensure_app(str(app_zip), version="9.9.9")
+    assert "app-1.0.1" not in os.listdir(local_app_data)
+
+
+def test_runs_for_another_program_are_known_by_their_options():
+    for hosted in (["--embed", "12"], ["--control=stdio"], ["--emb", "1"], ["--contr", "stdio"],
+                   ["--hide", "home", "--c", "stdio"]):
+        assert bundled.is_hosted(hosted), hosted
+    for desktop in ([], ["--hide", "home"], ["-platform", "windows"], ["--"], ["--x"]):
+        assert not bundled.is_hosted(desktop), desktop
 
 
 def test_without_the_zip_there_is_no_bundled_app(tmp_path):
@@ -226,6 +294,12 @@ def test_the_unpacked_app_updates_with_the_python_that_unpacked_it(tmp_path):
     python.write_bytes(b"MZ")
     assert update.owning_python(str(exe)) is None
     (app / bundled.SOURCE).write_text(json.dumps({"python": str(python)}))
+    assert update.owning_python(str(exe)) == str(python)
+    # recorded as pythonw.exe: pip goes to python.exe all the same (PowerShell
+    # does not wait for a windowed program, and read the version back too soon)
+    windowed = python.parent / "pythonw.exe"
+    windowed.write_bytes(b"MZ")
+    (app / bundled.SOURCE).write_text(json.dumps({"python": str(windowed)}))
     assert update.owning_python(str(exe)) == str(python)
 
 
