@@ -387,6 +387,12 @@ def test_the_local_terminal_tab_runs_the_shell_in_a_console(qapp, console_ctrl_c
         s = widget.term.screen
         return [s.row_text(i).rstrip() for i in range(s.total_rows)]
 
+    def shows(text):
+        """*text* is on the screen, also where a line wrapped (a long prompt:
+        the folder the shell starts in): the rows side by side, full width."""
+        s = widget.term.screen
+        return text in "".join(s.row_text(i) for i in range(s.total_rows))
+
     def wait_until(predicate, timeout=30.0):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -404,12 +410,12 @@ def test_the_local_terminal_tab_runs_the_shell_in_a_console(qapp, console_ctrl_c
         if widget.shell.label == "PowerShell":
             QTest.keyClicks(term, "Get-Chi")
             QTest.keyClick(term, Qt.Key_Tab)
-            assert wait_until(lambda: any("Get-ChildItem" in r for r in screen()), 20)
+            assert wait_until(lambda: shows("Get-ChildItem"), 20)
             QTest.keyClick(term, Qt.Key_Escape)       # PSReadLine: clear the line
         else:
             QTest.keyClicks(term, "dir C:\\Win")
             QTest.keyClick(term, Qt.Key_Tab)
-            assert wait_until(lambda: any("C:\\Windows" in r for r in screen()), 20)
+            assert wait_until(lambda: shows("C:\\Windows"), 20)
             QTest.keyClick(term, Qt.Key_Escape)       # cmd: clear the line
         QTest.qWait(500)
         cur = term.screen.cursor
@@ -420,12 +426,12 @@ def test_the_local_terminal_tab_runs_the_shell_in_a_console(qapp, console_ctrl_c
         if widget.shell.label == "PowerShell":
             sleeper = "& " + sleeper
         widget._on_keys(sleeper.encode() + b"\r")
-        assert wait_until(lambda: any("1337" in r for r in screen()), 30)
+        assert wait_until(lambda: shows("1337"), 30)
         QTest.keyClick(term, Qt.Key_C, Qt.ControlModifier)
-        assert wait_until(lambda: any("KeyboardInterrupt" in r for r in screen()), 20)
+        assert wait_until(lambda: shows("KeyboardInterrupt"), 20)
         QTest.qWait(700)
         widget._on_keys(b"exit\r")
-        assert wait_until(lambda: any("shell exited" in r for r in screen()), 20)
+        assert wait_until(lambda: shows("shell exited"), 20)
     finally:
         shell = widget.shell
         widget.close_session()

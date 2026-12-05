@@ -573,7 +573,7 @@ def test_a_connect_to_a_silent_address_stops_on_cancel():
     watch = core._CancelWatch(_event_after(0.3))
     start = time.monotonic()
     with watch, pytest.raises(OSError):
-        core._tcp_connect("10.255.255.1", 22, 10, watch=watch)
+        core._tcp_connect("192.0.2.1", 22, 10, watch=watch)   # (RFC 5737: never a real host)
     assert time.monotonic() - start < 2.0
 
 

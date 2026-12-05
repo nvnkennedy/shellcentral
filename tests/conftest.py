@@ -4,17 +4,28 @@ needs a display, a device, or the network."""
 
 from __future__ import annotations
 
+import atexit
 import logging
 import os
+import shutil
 import sys
 import tempfile
 
 _TEST_HOME = tempfile.mkdtemp(prefix="sshcentral-tests-")
+# gone with the run (every run used to leave one in the temporary folder)
+atexit.register(shutil.rmtree, _TEST_HOME, ignore_errors=True)
 os.environ["SSHCENTRAL_HOME"] = os.path.join(_TEST_HOME, ".sshcentral")
 # copies of remote files the Files tab opens (and tidies): never the user's
 os.environ["SSHCENTRAL_OPENED_DIR"] = os.path.join(_TEST_HOME, "opened")
 os.environ["HOME"] = _TEST_HOME
 os.environ["USERPROFILE"] = _TEST_HOME
+# Windows finds a user's AppData folders as %USERPROFILE%\AppData\...: in a home
+# without them the lookup came back empty, and PowerShell started by a test wrote
+# its module cache to Microsoft\Windows\PowerShell under its working folder (the
+# checkout)
+for _name, _sub in (("APPDATA", "Roaming"), ("LOCALAPPDATA", "Local")):
+    os.environ[_name] = os.path.join(_TEST_HOME, "AppData", _sub)
+    os.makedirs(os.environ[_name], exist_ok=True)
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 # test the working tree, not whatever sshcentral is installed in site-packages

@@ -742,8 +742,10 @@ def test_real_shell_busy_with_a_command_does_not_freeze_a_paste(qapp, tmp_path, 
     from sshcentral.gui.local_terminal import LocalTerminalWidget
 
     def screen():
+        # rows side by side, full width: a line the terminal wrapped (a long
+        # prompt: the folder the shell starts in) reads whole
         s = widget.term.screen
-        return "\n".join(s.row_text(i) for i in range(s.total_rows))
+        return "".join(s.row_text(i) for i in range(s.total_rows))
 
     widget = LocalTerminalWidget()
     try:

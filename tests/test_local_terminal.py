@@ -186,8 +186,10 @@ def test_local_terminal_tab_types_runs_and_closes(qapp):
         return predicate()
 
     def screen():
+        # rows side by side, full width: a line the terminal wrapped (a long
+        # prompt: the folder the shell starts in) reads whole
         term = widget.term
-        return "\n".join(term.screen.row_text(i) for i in range(term.screen.total_rows))
+        return "".join(term.screen.row_text(i) for i in range(term.screen.total_rows))
 
     widget = LocalTerminalWidget()
     widget.show()

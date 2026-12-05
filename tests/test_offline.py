@@ -106,7 +106,8 @@ print("SSHPool duplicate hosts OK:", list(pool.handlers))
 
 # connect failure -> typed exc (raise) and OperationResult (safe).
 # diagnose_on_failure=False so this stays fast and doesn't probe RDP ports.
-bad = SSHConfig(host="10.255.255.1", username="x", password="y",
+bad = SSHConfig(host="192.0.2.1",                 # (RFC 5737: never a real host)
+                username="x", password="y",
                 connect_timeout=1, max_retries=1, retry_backoff=0.1,
                 diagnose_on_failure=False)
 try:
