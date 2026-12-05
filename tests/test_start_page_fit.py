@@ -1,0 +1,288 @@
+"""The start page's card: in the middle of what the content area shows, both
+ways, and never cut — at the window sizes of 1366 x 768 and 1920 x 1080 screens
+at 100 % and 125 % Windows scaling, in the desktop app and inside a host
+application's window, with the Sessions panel pinned or not, Standard or
+Compact, the log shown or hidden. A page too small for the card scrolls; the
+tiles stack in one column rather than cut their titles."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+from PySide6.QtCore import QPoint, QRect  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import (QApplication, QGridLayout, QLabel, QMainWindow,  # noqa: E402
+                               QScrollArea, QStatusBar, QToolBar, QToolButton)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+# Logical window sizes: a maximized window on 1366 x 768 and 1920 x 1080 screens
+# at 100 % and at 125 % (1093 x 614 and 1536 x 864 logical), less the taskbar and
+# the title bar; a host window of 1093 x 546; smaller windows.
+SIZES = [(1366, 737), (1093, 583), (1093, 546), (1920, 1049), (1536, 833),
+         (1200, 780), (900, 600), (760, 520), (640, 480)]
+
+
+def settle():
+    for _ in range(6):
+        QApplication.processEvents()
+
+
+def centre_offsets(win, top):
+    """How far the card's centre is from the content area's, across and up and
+    down; 0 for a way the page scrolls (narrower or shorter than the card: then
+    the card starts at the edge)."""
+    settle()
+    home = win._home
+    content = win._content
+    area = QRect(content.mapTo(top, QPoint(0, 0)), content.size())
+    card = QRect(home.card.mapTo(top, QPoint(0, 0)), home.card.size())
+    dx = (card.left() + card.right()) / 2 - (area.left() + area.right()) / 2
+    dy = (card.top() + card.bottom()) / 2 - (area.top() + area.bottom()) / 2
+
+    def scrolls(bar):
+        return bar.maximum() > bar.minimum()
+    scroll = home.findChild(QScrollArea, "startScroll")
+    return (0 if scrolls(scroll.horizontalScrollBar()) else dx,
+            0 if scrolls(scroll.verticalScrollBar()) else dy)
+
+
+def cut_text(home):
+    """Every label on the card whose text does not fit in it, and every label
+    or tile not wholly inside what holds it."""
+    settle()
+    problems = []
+    card = home.card
+    page = card.parentWidget()
+    if not QRect(QPoint(0, 0), page.size()).contains(card.geometry()):
+        problems.append(f"the card {card.geometry()} is not inside its page {page.size()}")
+    for tile in home.tiles.values():
+        if not card.rect().contains(QRect(tile.mapTo(card, QPoint(0, 0)), tile.size())):
+            problems.append(f"tile {tile.accessibleName()!r} is not inside the card")
+    for label in card.findChildren(QLabel):
+        if label.isHidden() or not label.text():
+            continue
+        what = f"{label.objectName()} {label.text()[:24]!r}"
+        metrics = label.fontMetrics()
+        inner = label.contentsRect()
+        if label.wordWrap():
+            need = label.heightForWidth(label.width())
+            if need > label.height():
+                problems.append(f"{what}: needs {need} px of height, has {label.height()}")
+        else:
+            if metrics.horizontalAdvance(label.text()) > inner.width():
+                problems.append(f"{what}: needs {metrics.horizontalAdvance(label.text())} px "
+                                f"of width, has {inner.width()}")
+            if metrics.height() > inner.height():
+                problems.append(f"{what}: {metrics.height()} px high in {inner.height()}")
+        holder = label.parentWidget()
+        if not QRect(QPoint(0, 0), holder.size()).contains(
+                QRect(label.mapTo(holder, QPoint(0, 0)), label.size())):
+            problems.append(f"{what}: not inside its {holder.objectName() or 'parent'}")
+    return problems
+
+
+def check_window(win, top, sizes, label):
+    """Every size: centred (unless the page scrolls up and down) and nothing cut."""
+    failures = []
+    for width, height in sizes:
+        top.resize(width, height)
+        dx, dy = centre_offsets(win, top)
+        where = f"{label} {width}x{height}"
+        if abs(dx) > 1:
+            failures.append(f"{where}: the card is {dx:+.1f} px off the middle across")
+        if abs(dy) > 1:
+            failures.append(f"{where}: the card is {dy:+.1f} px off the middle up and down")
+        failures += [f"{where}: {p}" for p in cut_text(win._home)]
+    return failures
+
+
+@pytest.fixture()
+def saved_settings(qapp):
+    from sshcentral.gui import settings, theme
+    before = settings.load()
+    settings.save({"sessions_pinned": False, "compact_ribbon": False, "theme": "dark"})
+    yield
+    theme.set_active(None)
+    settings.save(before)
+
+
+def desktop_window():
+    from sshcentral.gui.main_window import MainWindow
+
+    class Window(MainWindow):
+        def closeEvent(self, event):
+            event.accept()
+    win = Window()
+    win.show()
+    QTest.qWait(20)
+    return win
+
+
+def host_window():
+    """A host application's window: menu bar, tool bar, status bar, and SSH
+    Central in the middle."""
+    from sshcentral.gui import SSHCentralWidget
+    host = QMainWindow()
+    host.menuBar().addMenu("File")
+    tools = QToolBar("tools")
+    tools.addAction("Run")
+    host.addToolBar(tools)
+    host.setStatusBar(QStatusBar())
+    widget = SSHCentralWidget(host)
+    host.setCentralWidget(widget)
+    host.show()
+    QTest.qWait(20)
+    return host, widget
+
+
+def pin_sessions(win, pinned):
+    win._set_sessions_pinned(pinned)
+    win.toggle_sidebar(pinned)
+
+
+def run_checks():
+    """Every case, in this process; the failures."""
+    failures = []
+    win = desktop_window()
+    try:
+        for compact in (False, True):
+            win.set_compact_layout(compact, save=False)
+            for log in (False, True):
+                win._log_dock.setVisible(log)
+                for pinned in (False, True):
+                    pin_sessions(win, pinned)
+                    failures += check_window(
+                        win, win, SIZES, f"desktop {'compact' if compact else 'standard'} "
+                                         f"log={'on' if log else 'off'} pinned={pinned}")
+        pin_sessions(win, False)
+    finally:
+        win.hide()
+        win.deleteLater()
+    host, widget = host_window()
+    try:
+        for pinned in (False, True):
+            pin_sessions(widget._win, pinned)
+            failures += check_window(widget._win, host, SIZES, f"embedded pinned={pinned}")
+        pin_sessions(widget._win, False)
+    finally:
+        widget.shutdown()
+        host.hide()
+        host.deleteLater()
+    settle()
+    return failures
+
+
+def test_the_card_is_centred_and_nothing_is_cut_at_100_percent(saved_settings):
+    """Before: the card sat above the middle (stretches of 2 above, 3 below), a
+    scroll bar pushed it 5 px left, and a narrow page (a 1093 px window with the
+    Sessions panel pinned, a 700 px one) squeezed the tiles under their text:
+    'Set up SSH server' cut at the right, the descriptions' second lines cut at
+    the top and bottom."""
+    failures = run_checks()
+    assert not failures, "\n".join(failures[:40])
+
+
+def test_the_card_is_centred_and_nothing_is_cut_at_125_percent(tmp_path):
+    """The same at 125 % Windows scaling (QT_SCALE_FACTOR, as Qt scales on such
+    a screen), in a process of its own."""
+    home = tmp_path / "home"
+    state = home / ".sshcentral"
+    for folder in (state, home / "AppData" / "Roaming", home / "AppData" / "Local",
+                   tmp_path / "temp"):
+        folder.mkdir(parents=True, exist_ok=True)
+    (state / "settings.json").write_text(json.dumps(
+        {"make_shortcut_first_run": False, "open_docs_first_run": False}), encoding="utf-8")
+    env = dict(os.environ)
+    env.update(HOME=str(home), USERPROFILE=str(home), SSHCENTRAL_HOME=str(state),
+               APPDATA=str(home / "AppData" / "Roaming"),
+               LOCALAPPDATA=str(home / "AppData" / "Local"),
+               TEMP=str(tmp_path / "temp"), TMP=str(tmp_path / "temp"),
+               QT_QPA_PLATFORM="offscreen", QT_SCALE_FACTOR="1.25",
+               PYTHONPATH=os.pathsep.join([ROOT, HERE, env.get("PYTHONPATH", "")]))
+    # the system's own fonts where there are (Segoe UI on Windows): the text as
+    # wide as the user sees it
+    fonts = os.path.join(os.environ.get("WINDIR", ""), "Fonts")
+    if os.name == "nt" and os.path.isdir(fonts):
+        env["QT_QPA_FONTDIR"] = fonts
+    code = ("import json, sys\n"
+            "from PySide6.QtWidgets import QApplication\n"
+            "app = QApplication([])\n"
+            "import test_start_page_fit as t\n"
+            "assert QApplication.primaryScreen().devicePixelRatio() == 1.25\n"
+            "print('FAILURES' + json.dumps(t.run_checks()), flush=True)\n")
+    done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env,
+                          capture_output=True, text=True, timeout=240)
+    lines = [line for line in done.stdout.splitlines() if line.startswith("FAILURES")]
+    assert lines, f"the check did not run:\n{done.stdout[-2000:]}\n{done.stderr[-3000:]}"
+    failures = json.loads(lines[-1][len("FAILURES"):])
+    assert not failures, "\n".join(failures[:40])
+
+
+def one_line_width(tile):
+    """How wide a tile must be for its title to fit on one line."""
+    row = tile.layout()
+    margins = row.contentsMargins()
+    title = tile.findChild(QLabel, "startTileTitle")
+    badge = tile.findChild(QToolButton, "startTileIcon")
+    return (margins.left() + badge.width() + row.spacing()
+            + title.fontMetrics().horizontalAdvance(title.text()) + margins.right() + 2)
+
+
+def test_the_tiles_stack_in_one_column_when_two_would_cut_their_titles(saved_settings):
+    win = desktop_window()
+    try:
+        home = win._home
+        tiles = list(home.tiles.values())
+        grid = home.card.findChildren(QGridLayout)[0]
+
+        def columns():
+            settle()
+            return len({tile.x() for tile in tiles})
+
+        def two_fit():
+            """Do two titles fit on one line each, side by side, on the card?"""
+            margins = home.card.layout().contentsMargins()
+            inner = home.card.contentsRect().width() - margins.left() - margins.right()
+            need = max(one_line_width(tile) for tile in tiles)
+            return inner >= 2 * need + grid.horizontalSpacing()
+
+        seen = set()
+        for width, pinned in ((1400, False), (900, False), (700, True), (560, True)):
+            win.resize(width, 800)
+            pin_sessions(win, pinned)
+            assert columns() == (2 if two_fit() else 1), (width, pinned)
+            seen.add(columns())
+            assert not cut_text(home), (width, pinned)
+            # in their order: across, then down
+            assert sorted(tiles, key=lambda t: (t.y(), t.x())) == tiles
+        assert 1 in seen                   # the 560 px window with the panel pinned
+        pin_sessions(win, False)
+    finally:
+        win.hide()
+        win.deleteLater()
+
+
+def test_the_card_is_centred_right_after_opening_and_after_the_last_tab_closes(
+        saved_settings):
+    win = desktop_window()
+    try:
+        win.resize(1200, 800)
+        assert max(map(abs, centre_offsets(win, win))) <= 1, centre_offsets(win, win)
+        win.open_home()                            # File › Start page: a tab
+        settle()
+        win._close_tab(win.tabs.indexOf(win._start_tab))
+        win.resize(1300, 900)                      # resized while it was hidden
+        assert win._content.currentWidget() is win._home
+        assert max(map(abs, centre_offsets(win, win))) <= 1, centre_offsets(win, win)
+    finally:
+        win.hide()
+        win.deleteLater()

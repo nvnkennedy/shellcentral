@@ -68,6 +68,11 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   while an SSH tab was still connecting was aborted by Qt** at its end. Closing
   a tab now stops its connect at once (it went on for the whole timeout, every
   retry), and the quit waits a moment for such workers.
+- **The start page was not in the middle**: above it, and 5 px left of it with a
+  scroll bar. Now in the middle both ways, the Sessions panel pinned or not.
+- **The start page's tiles were cut on small or scaled screens** (1366 × 768 at
+  125 %, in a host's window): tiles now grow to their text, titles wrap, the
+  tiles stack in one column on a narrow page, and a page too small scrolls.
 
 ### Tests and tools
 - A test run no longer leaves its `sshcentral-tests-*` folder in the temporary
