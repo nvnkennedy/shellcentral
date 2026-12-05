@@ -164,7 +164,7 @@ class TransferPanel(QFrame):
 
     def __init__(self, log: tl.TransferLog, parent=None, *, hide_when_empty=False):
         """*hide_when_empty*: the panel is there only while the history has
-        something in it (as on TurboADB's Files tab); the first transfer
+        something in it; the first transfer
         brings it, clearing the history takes it away."""
         super().__init__(parent)
         self._log = log

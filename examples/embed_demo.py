@@ -25,23 +25,23 @@ class HostWindow(QMainWindow):
         self.resize(1200, 800)
 
         # SSH Central's menus go in OUR menu bar, so it does not need its own.
-        self.turbo = SSHCentralWidget(self, menu_bar=False)
-        for menu in self.turbo.menus():
+        self.central = SSHCentralWidget(self, menu_bar=False)
+        for menu in self.central.menus():
             self.menuBar().addMenu(menu)
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self._bench_page(), "Bench")
-        self.tabs.addTab(self.turbo, "SSH Central")
+        self.tabs.addTab(self.central, "SSH Central")
         self.setCentralWidget(self.tabs)
 
         # Any SSH Central command can sit on our toolbar. action_names() lists them.
         toolbar = self.addToolBar("Bench")
         for name in ("session", "local", "split", "settings"):
-            toolbar.addAction(self.turbo.action(name))
+            toolbar.addAction(self.central.action(name))
 
-        self.turbo.session_opened.connect(
+        self.central.session_opened.connect(
             lambda s: self.statusBar().showMessage(f"Opened {s.name}", 4000))
-        self.turbo.log_message.connect(print)
+        self.central.log_message.connect(print)
 
     def _bench_page(self):
         """The host's own content, and a connection started from it."""
@@ -61,20 +61,20 @@ class HostWindow(QMainWindow):
         return page
 
     def connect_target(self):
-        session = self.turbo.connect_ssh(
+        session = self.central.connect_ssh(
             self.host.text().strip(), username=self.user.text().strip(),
             password=self.password.text())
         session.connected.connect(lambda: session.send_line("uname -a"))
         session.failed.connect(lambda why: self.statusBar().showMessage(why, 8000))
-        self.tabs.setCurrentWidget(self.turbo)
+        self.tabs.setCurrentWidget(self.central)
         session.activate()
 
     def closeEvent(self, event):
-        if not self.turbo.confirm_close():   # "N sessions will be closed. Continue?"
+        if not self.central.confirm_close():   # "N sessions will be closed. Continue?"
             event.ignore()
             return
         # wait: the process is about to end, and remote COM ports must be released
-        self.turbo.shutdown(wait=6.0)
+        self.central.shutdown(wait=6.0)
         event.accept()
 
 

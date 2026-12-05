@@ -209,7 +209,7 @@ def main(argv=None):
     # artwork, light = generated light-tile variant)
     from . import theme, settings as settings_mod
     theme.apply_app_style(app)
-    _font = theme.ui_font()              # Segoe UI, as TurboADB (not Tahoma)
+    _font = theme.ui_font()              # Segoe UI (not Tahoma)
     if _font is not None:
         app.setFont(_font)
     _theme = settings_mod.get("theme") or "dark"

@@ -2,7 +2,7 @@
 tint) and a soft, not-glaring light theme. Applied at the QApplication level so
 every window and dialog is styled — or, when SSH Central is embedded in another
 application, only to its own widget tree. Accent is a clean cyan-teal with an
-automotive coral redline. Styling matches TurboADB for a consistent toolkit."""
+automotive coral redline."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ WARN = "#ffc34d"          # amber
 TERM_BG = "#000000"       # true black terminal
 
 
-# The UI font, as TurboADB's. Qt 5 on Windows starts from "MS Shell Dlg 2",
+# The UI font. Qt 5 on Windows starts from "MS Shell Dlg 2",
 # which Windows draws as Tahoma: an old look, and its weights between regular
 # and bold come out bold. None elsewhere: the system's own font stays.
 UI_FONT_FAMILY = "Segoe UI"
@@ -282,7 +282,7 @@ def _png(file_name: str, draw) -> str:
 
 def close_glyph(side: int, color: str):
     """A *side* px QImage of the tabs' close glyph: a thin × in *color*,
-    drawn (as TurboADB's): the style's own title-bar glyph was an old boxed
+    drawn here: the style's own title-bar glyph was an old boxed
     one on Windows."""
     from PySide6.QtCore import QPointF, Qt
     from PySide6.QtGui import QColor, QImage, QPainter, QPen

@@ -1,7 +1,6 @@
 """A wrapping (flow) layout: lays items left to right and wraps to the next row
 when they do not fit. Its minimum width is ONE item wide, so a row of buttons
-using it never forces its pane — or the window — to stay wide. The same layout
-as TurboADB's."""
+using it never forces its pane — or the window — to stay wide."""
 
 from __future__ import annotations
 

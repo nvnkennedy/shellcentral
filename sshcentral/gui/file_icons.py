@@ -1,5 +1,4 @@
-"""The system's own file icons for the remote pane of the Files tab, as
-TurboADB's device pane shows them.
+"""The system's own file icons for the remote pane of the Files tab.
 
 Where the platform has a real icon source (Windows Explorer's shell icons,
 macOS Finder, a Linux desktop's icon theme) a remote row shows what the

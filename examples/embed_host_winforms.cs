@@ -21,7 +21,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 /// <summary>A running SSH Central, living in a window of ours.</summary>
-public sealed class SSH Central : IDisposable
+public sealed class SSHCentral : IDisposable
 {
     readonly Process proc;
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -43,7 +43,7 @@ public sealed class SSH Central : IDisposable
         public Dictionary<string, object> Message;
     }
 
-    public SSH Central(string fileName, string arguments, IntPtr parent)
+    public SSHCentral(string fileName, string arguments, IntPtr parent)
     {
         var info = new ProcessStartInfo(fileName,
             (arguments + " --embed " + parent.ToInt64() + " --control stdio").Trim());
@@ -139,7 +139,7 @@ public sealed class HostForm : Form
     readonly Panel panel = new Panel();
     readonly Label status = new Label();
     readonly string fileName, arguments;
-    public SSH Central Turbo;
+    public SSHCentral Central;
 
     public HostForm(string fileName, string arguments)
     {
@@ -160,12 +160,12 @@ public sealed class HostForm : Form
         connect.Text = "Connect";
         connect.Click += delegate
         {
-            Turbo.Call("connect_ssh", SSHCentral.Args("host", host.Text, "username", user.Text));
+            Central.Call("connect_ssh", SSHCentral.Args("host", host.Text, "username", user.Text));
         };
         var local = new Button();
         local.Text = "Local terminal";
         local.AutoSize = true;
-        local.Click += delegate { Turbo.Call("open_local_terminal", null); };
+        local.Click += delegate { Central.Call("open_local_terminal", null); };
         status.AutoSize = true;
         status.Padding = new Padding(8, 6, 0, 0);
         bar.Controls.AddRange(new Control[] { host, user, connect, local, status });
@@ -174,10 +174,10 @@ public sealed class HostForm : Form
         Controls.Add(bar);
         Load += delegate
         {
-            Turbo = new SSH Central(this.fileName, this.arguments, panel.Handle);
-            Turbo.EventReceived += OnEvent;
+            Central = new SSHCentral(this.fileName, this.arguments, panel.Handle);
+            Central.EventReceived += OnEvent;
         };
-        FormClosing += delegate { if (Turbo != null) Turbo.Dispose(); };
+        FormClosing += delegate { if (Central != null) Central.Dispose(); };
     }
 
     void OnEvent(Dictionary<string, object> e)

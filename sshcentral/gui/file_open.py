@@ -1,5 +1,4 @@
-"""Open remote files from the Files tab in the apps this PC has for them (as
-TurboADB opens device files).
+"""Open remote files from the Files tab in the apps this PC has for them.
 
 A remote file is first copied into a folder of its own in the temp folder
 (through the transfer queue, so a big file shows its progress and can be

@@ -5,10 +5,10 @@ embeds SSH Central as a process of its own instead: sshcentral.embed_client.)
 
     from sshcentral.gui import SSHCentralWidget
 
-    turbo = SSHCentralWidget(parent=self, log_dock=False)
-    tabs.addTab(turbo, "SSH")                    # an ordinary QWidget
+    central = SSHCentralWidget(parent=self, log_dock=False)
+    tabs.addTab(central, "SSH")                    # an ordinary QWidget
 
-    session = turbo.connect_ssh("10.0.0.5", username="root", password="…")
+    session = central.connect_ssh("10.0.0.5", username="root", password="…")
     session.connected.connect(lambda: session.send_line("uname -a"))
 
 It is the same window as the desktop app, running as a child widget. Everything

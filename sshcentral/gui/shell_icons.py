@@ -1,5 +1,4 @@
-"""Windows' own file icons, asked for on a thread of their own (as on
-TurboADB's Files tab, where this comes from).
+"""Windows' own file icons, asked for on a thread of their own.
 
 Asking the shell for an icon (SHGetFileInfo) takes up to a tenth of a second
 for a type it has not shown yet, a program's icon is read out of the program,

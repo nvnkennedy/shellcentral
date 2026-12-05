@@ -129,7 +129,7 @@ def pane_title(text, glyph, tone) -> QToolButton:
     return title
 
 
-# a pane operation's glyph and its colour, as on TurboADB's Files tab
+# a pane operation's glyph and its colour
 OP_ICONS = {
     "New folder": ("folder-plus", "amber"),
     "New file": ("file-plus", "blue"),

@@ -1,5 +1,5 @@
 """Dual-pane file browser: this PC on the left, the remote host on the right, and
-the transfer history underneath — laid out as TurboADB's Files tab is.
+the transfer history underneath.
 
 Quick links to folders on both sides run along the top; each pane has its
 heading (the drive, the path, Up, Refresh), a listing with Name, Size, Date
@@ -310,7 +310,7 @@ def _owner_name(uid) -> str:
 
 
 def _local_perms(mode) -> str:
-    """The permission bits in octal, as TurboADB's PC pane shows them ("755";
+    """The permission bits in octal, as the PC pane shows them ("755";
     on Windows that says read-only, "555", or not, "777")."""
     try:
         return format(int(mode) & 0o777, "03o") if mode is not None else ""
@@ -1541,7 +1541,7 @@ class LocalPane(QWidget):
         run_job(self._jobs, lambda: _remove_for_good(paths),
                 lambda result: self._removed(0, result), self._delete_failed)
 
-    # ---- New file, Edit, Copy / Paste (as on TurboADB's Files tab) ----
+    # ---- New file, Edit, Copy / Paste ----
     def do_new_file(self, name: str) -> bool:
         """Create an empty file in this folder; never over one that is there."""
         name = (name or "").strip()
@@ -1774,7 +1774,7 @@ class FileBrowser(QWidget):
         panes.addWidget(self.local); panes.addWidget(middle); panes.addWidget(self.remote)
         panes.setStretchFactor(0, 1); panes.setStretchFactor(1, 0); panes.setStretchFactor(2, 1)
 
-        # the history is there once something was transferred (as on TurboADB)
+        # the history is there once something was transferred
         self.panel = TransferPanel(self.transfers, hide_when_empty=True)
         self.panel.retry_requested.connect(self.remote.retry)
         self.panel.cancel_requested.connect(self.remote.cancel_transfer)
@@ -1846,7 +1846,7 @@ class FileBrowser(QWidget):
                 os.path.dirname(os.path.abspath(local))) == os.path.normcase(self.local.cwd):
             self.local.changed_soon()
 
-    # ---- Copy / Paste: one clipboard for both panes (as on TurboADB) ----
+    # ---- Copy / Paste: one clipboard for both panes ----
     def copy_local(self, paths):
         paths = list(paths or [])
         if paths:

@@ -413,7 +413,7 @@ class MainWindow(QMainWindow):
         m_view.addSeparator()
         m_view.addAction(named["split"])
         m_view.addAction(named["log_dock"])
-        # Ctrl+Shift+B works everywhere; Ctrl+B (as in TurboADB) outside a
+        # Ctrl+Shift+B works everywhere; Ctrl+B outside a
         # terminal, which keeps it for the shell (tmux's prefix, for one).
         # Hosted, only the Ctrl+Shift one: the host may have a Ctrl+B of its
         # own, and two on one key make Qt fire neither.

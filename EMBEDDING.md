@@ -286,10 +286,10 @@ Windows install:
 ```
 
 ```csharp
-var turbo = new SSH Central(@"C:\tools\sshcentral-gui.exe", "", panel.Handle);
-turbo.Ready.WaitOne();
-turbo.EventReceived += e => BeginInvoke((MethodInvoker)(() => status.Text = (string)e["event"]));
-var s = (Dictionary<string, object>)turbo.Call("connect_ssh",
+var central = new SSHCentral(@"C:\tools\sshcentral-gui.exe", "", panel.Handle);
+central.Ready.WaitOne();
+central.EventReceived += e => BeginInvoke((MethodInvoker)(() => status.Text = (string)e["event"]));
+var s = (Dictionary<string, object>)central.Call("connect_ssh",
     SSHCentral.Args("host", "10.0.0.5", "username", "root", "password", password));
 ```
 
@@ -303,11 +303,11 @@ const readline = require("readline");
 
 const handle = win.getNativeWindowHandle();          // a Buffer holding the HWND
 const hwnd = handle.length === 8 ? handle.readBigUInt64LE() : handle.readUInt32LE();
-const turbo = spawn("C:/tools/sshcentral-gui.exe",
+const central = spawn("C:/tools/sshcentral-gui.exe",
                     ["--embed", hwnd.toString(), "--control", "stdio"]);
 let nextId = 0;
 const waiting = new Map();
-readline.createInterface({ input: turbo.stdout }).on("line", (line) => {
+readline.createInterface({ input: central.stdout }).on("line", (line) => {
   const msg = JSON.parse(line);
   if (msg.event) return onEvent(msg);                // ready, session_connected, …
   waiting.get(msg.id)?.(msg);
@@ -317,7 +317,7 @@ function call(cmd, args = {}) {
   return new Promise((resolve, reject) => {
     const id = ++nextId;
     waiting.set(id, (m) => (m.ok ? resolve(m.result) : reject(new Error(m.error))));
-    turbo.stdin.write(JSON.stringify({ id, cmd, args }) + "\n");
+    central.stdin.write(JSON.stringify({ id, cmd, args }) + "\n");
   });
 }
 // Electron draws its page in the same window: put SSH Central over a placeholder
@@ -338,10 +338,10 @@ tab, in a splitter or in a dock, in its own process.
 ```python
 from sshcentral.gui import SSHCentralWidget
 
-turbo = SSHCentralWidget(parent=self, log_dock=False)
-tabs.addTab(turbo, "SSH")
+central = SSHCentralWidget(parent=self, log_dock=False)
+tabs.addTab(central, "SSH")
 
-session = turbo.connect_ssh("10.0.0.5", username="root", password="…")
+session = central.connect_ssh("10.0.0.5", username="root", password="…")
 session.connected.connect(lambda: session.send_line("uname -a"))
 ```
 
@@ -387,7 +387,7 @@ SSHCentralWidget(parent=None, *, menu_bar=True, ribbon=True, sidebar=True,
 |---|---|
 | `menu_bar`, `ribbon`, `sidebar`, `log_dock`, `status_bar` | Show that part around the tabs. Change later with `set_chrome()`. `ribbon` is the tab row's tools (New, Quick connect, the work area button); `sidebar` the Sessions icon and its panel (it opens from the icon, or pinned); `log_dock` the log and its chip in the status bar (the log itself starts hidden; `set_chrome(log_dock=True)` shows it). |
 | `home` | Show the start page while no session is open. |
-| `theme` | `None`: the user's saved SSH Central theme. A name from `sshcentral.gui.theme.THEME_NAMES` (`dark`, `light`, `midnight`, `paper`, `nord`, `nord-light`, `solarized-dark`, `solarized-light`, `dracula`): that theme, for this run only, and the theme switches are hidden. With an SSH Central theme (saved or named), SSH Central's own window uses Segoe UI 9 pt on Windows, as TurboADB (Qt 5's default there is drawn as Tahoma); the host's own font is left alone. `"inherit"`: no SSH Central stylesheet at all, so it takes the host's look (its palette and font too); icon and log colours follow the host's palette. The Files tab's buttons and folder links are flat buttons, as on TurboADB's Files tab, so they show no box in the host's style either. Only the boxes of SSH Central's check boxes and the rings of its radio buttons are drawn by SSH Central (a proxy style on those widgets) where the host's style is Fusion or Windows, or hidden behind an application stylesheet, from the palette as it is when painted: some styles, Fusion among them, draw a radio button's ring from a dark palette in a colour that does not show. A host stylesheet rule for `::indicator` still wins. |
+| `theme` | `None`: the user's saved SSH Central theme. A name from `sshcentral.gui.theme.THEME_NAMES` (`dark`, `light`, `midnight`, `paper`, `nord`, `nord-light`, `solarized-dark`, `solarized-light`, `dracula`): that theme, for this run only, and the theme switches are hidden. With an SSH Central theme (saved or named), SSH Central's own window uses Segoe UI 9 pt on Windows (Qt's default there is drawn as Tahoma); the host's own font is left alone. `"inherit"`: no SSH Central stylesheet at all, so it takes the host's look (its palette and font too); icon and log colours follow the host's palette. The Files tab's buttons and folder links are flat buttons, so they show no box in the host's style either. Only the boxes of SSH Central's check boxes and the rings of its radio buttons are drawn by SSH Central (a proxy style on those widgets) where the host's style is Fusion or Windows, or hidden behind an application stylesheet, from the palette as it is when painted: some styles, Fusion among them, draw a radio button's ring from a dark palette in a colour that does not show. A host stylesheet rule for `::indicator` still wins. |
 
 An unknown theme raises `ValueError` straight away.
 
@@ -460,10 +460,10 @@ Action names:
 ```python
 toolbar = self.addToolBar("Bench")
 for name in ("session", "local", "split"):
-    toolbar.addAction(turbo.action(name))
+    toolbar.addAction(central.action(name))
 
-turbo = SSHCentralWidget(self, menu_bar=False)
-for menu in turbo.menus():
+central = SSHCentralWidget(self, menu_bar=False)
+for menu in central.menus():
     self.menuBar().addMenu(menu)
 ```
 
@@ -492,10 +492,10 @@ A typical host window:
 
 ```python
 def closeEvent(self, event):
-    if not self.turbo.confirm_close():
+    if not self.central.confirm_close():
         event.ignore()
         return
-    self.turbo.shutdown(wait=6.0)
+    self.central.shutdown(wait=6.0)
     event.accept()
 ```
 

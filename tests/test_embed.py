@@ -978,21 +978,21 @@ def test_the_embed_example_runs(qapp, ssh_server, monkeypatch):
     window = _load_example("embed_demo").HostWindow()
     window.show()
     try:
-        assert window.turbo.main_window.window() is window
+        assert window.central.main_window.window() is window
         assert window.menuBar().actions()                  # SSH Central's menus, in ours
         window.host.setText("127.0.0.1")
         window.user.setText("u")
         window.password.setText("good")
-        real = window.turbo.connect_ssh
-        monkeypatch.setattr(window.turbo, "connect_ssh",
+        real = window.central.connect_ssh
+        monkeypatch.setattr(window.central, "connect_ssh",
                             lambda host, **kw: real(host, port=ssh_server.port, **kw))
         window.connect_target()
-        session = window.turbo.sessions()[0]
+        session = window.central.sessions()[0]
         assert wait_until(lambda: session.state == "connected")
     finally:
         monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
         window.close()
-    assert window.turbo.is_shut_down
+    assert window.central.is_shut_down
     window.deleteLater()
     QTest.qWait(30)
 

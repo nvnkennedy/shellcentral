@@ -682,7 +682,7 @@ sshcentral-gui
   Ctrl+Shift+T for a new session and Ctrl+Shift+W to close the tab).
 - **10,000 lines of scrollback** (configurable in Settings), and **Save all
   output**, which writes the whole session to disk, not just what's on screen.
-- **Dual-pane file browser**, laid out like TurboADB's Files tab — this PC on
+- **Dual-pane file browser** — this PC on
   the left (with its drive box), the remote host on the right, both listing Name,
   Size, Date Modified and Permissions (and the remote Owner while the pane is
   wide enough), with `..` on top and `<DIR>` for folders, and Windows' own icon
@@ -690,7 +690,7 @@ sshcentral-gui
   and the remote home, `/` and `/tmp`; **New tab** opens another file browser on
   the same connection. Move files and folders with **Push →** and **← Pull**, by
   dragging between the panes or in from Explorer; sort by any column. Each pane
-  has TurboADB's buttons: **New folder**, **New file**, **Open**, **Edit**,
+  has its own buttons: **New folder**, **New file**, **Open**, **Edit**,
   **Copy**, **Paste**, **Rename** and **Delete**. Copy and Paste share one
   clipboard: pasted in the same pane it copies (on the remote host itself for
   remote files), pasted in the other pane it uploads or downloads. **Open** on a
@@ -744,7 +744,7 @@ gui.wait_for("session_connected", session)
 gui.send_line(session, "uname -a")
 ```
 
-Tested on Windows with Tk, PyQt5 and C# WinForms hosts, using both the Python
+Tested on Windows with Tk and C# WinForms hosts, using both the Python
 package and the bundled exe; [examples/embed_host_tk.py](examples/embed_host_tk.py)
 and [examples/embed_host_winforms.cs](examples/embed_host_winforms.cs) are complete
 host applications.
@@ -756,10 +756,10 @@ above instead: two Qt bindings cannot share one process):
 ```python
 from sshcentral.gui import SSHCentralWidget
 
-turbo = SSHCentralWidget(parent=self, log_dock=False)
-tabs.addTab(turbo, "SSH")
+central = SSHCentralWidget(parent=self, log_dock=False)
+tabs.addTab(central, "SSH")
 
-session = turbo.connect_ssh("10.0.0.5", username="root", password="…")
+session = central.connect_ssh("10.0.0.5", username="root", password="…")
 session.connected.connect(lambda: session.send_line("uname -a"))
 ```
 
@@ -859,4 +859,3 @@ useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for
 the full text.
 
-Releases up to 1.7.0 were published under the MIT license and stay under it.

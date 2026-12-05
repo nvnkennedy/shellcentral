@@ -1089,7 +1089,7 @@ class ListTree(QTreeWidget):
         head.setSortIndicatorShown(True)
         head.setSortIndicator(0, Qt.AscendingOrder)
         # the Owner column steps aside while the names would be cut short (a
-        # narrow pane; TurboADB's lists have no such column), and is back once
+        # narrow pane), and is back once
         # there is room. False: never shown (this PC on Windows keeps none).
         self.owner_room = True
         self._owner_width = self.columnWidth(_OWNER)
@@ -1210,8 +1210,7 @@ _SPECIAL = frozenset((stat.S_IFCHR, stat.S_IFBLK, stat.S_IFIFO, stat.S_IFSOCK))
 
 
 def kind_glyph(name, is_dir, is_link=False, ftype=0):
-    """``(glyph, tone)`` of a remote row, by its kind and extension — the icons
-    of TurboADB's device pane."""
+    """``(glyph, tone)`` of a remote row, by its kind and extension."""
     if is_link:
         return "link", "teal"
     if is_dir:
@@ -1318,7 +1317,7 @@ class SftpBrowser(QWidget):
     def __init__(self, handler, parent=None, transfer_log=None, start=".", pane_ops=None):
         """*pane_ops*: ``{"Open": fn, "Copy": fn, "Paste": fn}`` from the
         dual-pane Files tab, which owns the clipboard both panes share and
-        opening a file on this PC; its buttons are then TurboADB's (New
+        opening a file on this PC; its buttons are then the full set (New
         folder, New file, Open, Edit, Copy, Paste, Rename, Delete). On its
         own the browser has Download… and Upload… instead."""
         super().__init__(parent)
@@ -1391,8 +1390,7 @@ class SftpBrowser(QWidget):
         # inside the drop itself freezes Explorer until it is answered
         self.tree.dropped.connect(self._upload_paths, Qt.QueuedConnection)
         self._icons = {}                 # (glyph, tone) -> QIcon, shared by the rows
-        # the system's own icons (Windows' per file type, as on TurboADB's
-        # device pane); a row shows its glyph till its icon is in
+        # the system's own icons (Windows' per file type); a row shows its glyph till its icon is in
         from .file_icons import file_icons
         self._native = file_icons()
         self._icon_wait = {}             # wait_key -> rows still showing their glyph
@@ -1442,7 +1440,7 @@ class SftpBrowser(QWidget):
         edit = ("Edit", self.edit_selected,
                 "Edit the selected text file in SSH Central's editor (F4)")
         rename = ("Rename", self._rename_selected, "Rename the selected item (F2)")
-        if self._pane_ops:               # the Files tab: TurboADB's set
+        if self._pane_ops:               # the Files tab: the full set
             actions = (new_folder, new_file,
                        ("Open", self._pane_ops["Open"],
                         "Open in the app this PC has for it. A remote file opens as "
