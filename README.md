@@ -1,3 +1,5 @@
+<p align="center"><img src="https://raw.githubusercontent.com/nvnkennedy/sshcentral/main/sshcentral/assets/icon.png" width="112" height="112" alt="SSH Central icon"></p>
+
 # SSH Central
 
 [![PyPI](https://img.shields.io/pypi/v/sshcentral.svg)](https://pypi.org/project/sshcentral/)
