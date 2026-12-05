@@ -20,32 +20,41 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QPoint, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
-                               QSizePolicy, QTabWidget, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFrame, QLabel, QPushButton, QScrollArea, QSizePolicy,
+                               QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from . import glyphs
+from .flowlayout import ToolbarFlowLayout
 
 STANDARD_WIDTH = 68
 COMPACT_WIDTH = 40
-ROW_HEIGHT = 40             # a page's own row of buttons, over the page
+ROW_HEIGHT = 40             # a page's own row of buttons, over the page (one line of them)
 COMPACT_ROW_HEIGHT = 32
 
 
 # ---- a page's own row of buttons ----
+def _row_margins(compact: bool):
+    button = 24 if compact else 28
+    pad = ((COMPACT_ROW_HEIGHT if compact else ROW_HEIGHT) - button) // 2
+    return 8, pad, 8, pad
+
+
 def page_row():
-    """(row, layout): the row of buttons over a page."""
+    """(row, layout): the row of buttons over a page.
+
+    When the row does not fit (a split view's pane) its buttons show their
+    icons alone, the label in the tooltip; only if those do not fit either do
+    whole groups (between separators) wrap onto more lines, as even as they
+    can be (flowlayout.ToolbarFlowLayout). Items after ``addStretch()`` (the
+    page's status) stay at the right end of their line."""
     row = QWidget()
     row.setObjectName("pageRow")
     row.setAttribute(Qt.WA_StyledBackground, True)
-    row.setFixedHeight(ROW_HEIGHT)
-    # narrower than its buttons (a split view's pane): the right end is cut off,
-    # rather than the row setting the window's minimum width (an explicit
-    # minimum wins over the layout's; the buttons still make its preferred size)
+    # it wraps rather than set the window's minimum width (an explicit minimum
+    # wins over the layout's, which is its widest item: a long status)
     row.setMinimumWidth(80)
-    row.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
-    layout = QHBoxLayout(row)
-    layout.setContentsMargins(8, 0, 8, 0)
-    layout.setSpacing(5)
+    layout = ToolbarFlowLayout(row, hspacing=5, vspacing=4)
+    layout.setContentsMargins(*_row_margins(False))
     return row, layout
 
 
@@ -86,15 +95,20 @@ def row_label(text):
 
 
 def row_separator():
+    """A line between two groups of a row's buttons (a group wraps whole)."""
     line = QFrame()
     line.setObjectName("rowSep")
+    line.setProperty("toolbarBreak", True)
     line.setFixedSize(1, 18)
     return line
 
 
 def set_row_compact(row, compact: bool) -> None:
     """Compact: a slimmer row, its buttons' icons alone (text in the tooltip)."""
-    row.setFixedHeight(COMPACT_ROW_HEIGHT if compact else ROW_HEIGHT)
+    layout = row.layout()
+    if isinstance(layout, ToolbarFlowLayout):
+        layout.show_labels()      # the labels it took away first: they are set here
+        layout.setContentsMargins(*_row_margins(compact))
     for button in row.findChildren(QPushButton):
         if button.objectName() in ("rowButton", "quickCmd"):
             button.setFixedHeight(24 if compact else 28)

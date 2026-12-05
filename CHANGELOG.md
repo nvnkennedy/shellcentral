@@ -48,6 +48,12 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   1366 x 728 window); one click on `..` goes up; transfers show their progress
   with Cancel in the toast.
 
+### Changed — GUI
+- **A row of buttons that does not fit its pane** (a split view's) is no longer
+  cut off at its right end: the labels go first (the icon stays, the label goes
+  into its tooltip and comes back when there is room); only if the icons do not
+  fit either do whole groups wrap, never one icon alone on a line.
+
 ### Fixed
 - **Quitting while a worker thread still ran ended the app with Qt's abort**
   (exit code 0xC0000409, a Windows error report) instead of 0: closing the
