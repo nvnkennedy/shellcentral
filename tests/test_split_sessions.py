@@ -254,13 +254,15 @@ def test_each_pane_has_one_slim_header_with_its_pages_buttons_as_icons(two, monk
     assert term.title.text() == "pi · Terminal" and files.title.text() == "router · SFTP"
     # the page's own row of buttons is not over the page: its buttons are icons
     # in the header
-    assert pi.toolbar.isHidden() and sv.own_row(router.sftp_page).isHidden()
+    assert pi.toolbar.isHidden()
+    # an SFTP page has no row above it: its file panes carry their own header rows
+    # (path, folder links, actions), so its pane's header has no page icons
+    assert sv.own_row(router.sftp_page) is None and files.actions.pairs == []
     assert _header(term).height() <= 30
     icons = _icons(term)
     assert {"Ctrl-C", "Paste", "Clear", "Save output"} <= set(icons)
     for button in icons.values():
         assert button.toolButtonStyle() == Qt.ToolButtonIconOnly and not button.icon().isNull()
-    assert {"Home", "Desktop", "Downloads", "/", "/tmp"} <= set(_icons(files))
     # a click is the page's own button's click
     cleared = []
     monkeypatch.setattr(pi.term, "clear", lambda: cleared.append(True))
@@ -286,7 +288,7 @@ def test_each_pane_has_one_slim_header_with_its_pages_buttons_as_icons(two, monk
     assert "connected" in term._tip()
     # back home, the rows are where they were
     window._close_split_tab(split)
-    assert not pi.toolbar.isHidden() and not sv.own_row(router.sftp_page).isHidden()
+    assert not pi.toolbar.isHidden()
 
 
 # --------------------------------------------------------------------------- #

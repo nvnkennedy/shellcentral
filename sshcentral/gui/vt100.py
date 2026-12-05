@@ -1444,10 +1444,13 @@ class Vt100Terminal(QWidget):
             QMessageBox.warning(self, "Save output",
                                 f"Could not save to {path}:\n\n{error}")
         else:
-            # a tooltip, not text fed into the terminal: that would be drawn over
-            # whatever a full-screen program has on screen
-            QToolTip.showText(self.mapToGlobal(self.rect().center()),
-                              f"Output saved to {path}", self)
+            # the "Output saved" card (Open, Show in folder, Copy path); outside
+            # SSH Central's window a tooltip — never text fed into the terminal,
+            # which would be drawn over a full-screen program
+            from . import toast
+            if toast.saved_toast(self, path, "Output") is None:
+                QToolTip.showText(self.mapToGlobal(self.rect().center()),
+                                  f"Output saved to {path}", self)
 
     # ---- misc ----
     def clear(self):

@@ -219,3 +219,5 @@ class LogPanel(QGroupBox):
                 self.append(f"[ERROR] Could not save the log to {path}: {exc}")
                 return
             self.append(f"[OK] Log saved to {path}")
+            from . import toast
+            toast.saved_toast(self, path, "Log")
