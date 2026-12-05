@@ -161,7 +161,7 @@ class SSHCentralProcess:
         fill (an HWND on Windows: ``frame.winfo_id()``, ``int(widget.winId())``,
         ``panel.Handle``); without one it opens as a window of its own. ``hide``
         names parts not to show (menu_bar, ribbon, sidebar, log_dock,
-        status_bar, home); ``theme`` as for SSHCentralWidget."""
+        status_bar, home, settings_entry); ``theme`` as for SSHCentralWidget."""
         argv = list(command or gui_command()) + ["--control", "stdio"]
         if parent:
             argv += ["--embed", str(int(parent))]

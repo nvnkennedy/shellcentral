@@ -939,8 +939,8 @@ class Vt100Terminal(QWidget):
     @staticmethod
     def _claims(event) -> bool:
         """Everything goes to the shell except Ctrl+Shift+<key>, which is the
-        application's own namespace (copy, paste, new session, close tab) —
-        the same split GNOME Terminal and Windows Terminal use."""
+        application's own namespace (copy, paste, new session, close tab), the
+        split terminals commonly use."""
         if event.key() in _MODIFIER_KEYS:
             return False
         mods = event.modifiers()

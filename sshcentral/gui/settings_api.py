@@ -296,8 +296,11 @@ def apply(changes: dict, persist: bool = True, *, window=None) -> dict:
             problem = settings_mod.save(plain, force=tuple(plain))
             if problem is not None:
                 for key in plain:
-                    result["errors"][key] = (f"in effect until SSH Central closes, but "
-                                             f"not saved: {problem}")
+                    # (kept and written by the next save that can read the file)
+                    result["errors"][key] = (f"in effect now, but not saved yet: {problem}. "
+                                             f"A later save writes it if it can read the "
+                                             f"file; otherwise it lasts until SSH Central "
+                                             f"closes")
         else:
             settings_mod.set_for_this_run(plain)
     if window is not None:

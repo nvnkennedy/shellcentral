@@ -138,8 +138,8 @@ def test_local_shell_runs_commands_and_stops_the_running_one(label, console, tmp
         mark = len(out.data)
         shell.interrupt()
         if shell.console:
-            # a console throws away what is typed while it handles Ctrl+C (as
-            # Windows Terminal does): type again once the program has stopped
+            # a console throws away what is typed while it handles Ctrl+C (any
+            # Windows console does): type again once the program has stopped
             # and the prompt is back
             assert out.wait_for(b"KeyboardInterrupt"), out.data[mark:][-300:]
             out.wait_quiet(0.7)

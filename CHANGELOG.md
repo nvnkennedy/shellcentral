@@ -3,59 +3,92 @@
 All notable changes to SSH Central. Dates are ISO-8601. SSH Central carries on
 from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section.
 
-## 1.0.1 — unreleased
+## 1.1.0 — unreleased
 
-### Changed
+### New
 - **A new icon, one family with ADB Central's.** A white hub of six devices,
   the top one amber, around a green ring with the `>_` prompt, on a charcoal
   tile; in the light themes and on a light taskbar the light tile (charcoal
   devices and prompt, a hairline edge). Each size from 16 to 256 px is drawn
   from a master made for it (bolder lines the smaller it gets), and the website
   has it too, as its favicon.
+- **Split view is a tab of its own**: a tab's right-click › Add to split puts any
+  session's page there (one host's Terminal beside another's File transfer);
+  one slim header per pane with the page's buttons as icons. Closing the Split
+  tab gives every page back; closing a session closes its pane. View › Split
+  makes one with every session's terminal.
 - **Logs saved with their colours.** Save output, the Logs tab's and the log's
   Save offer six types: Coloured HTML (the default: opens in any browser looking
   like the terminal, one small style block, about 1.1 times the plain size),
   plain text, a log, ANSI colour text, RTF with the colours darkened for white
   paper, and zipped HTML. The whole history is saved in colour, from what the
-  session wrote to disk, not only the screen; the keyword colouring too. Settings
-  › Defaults › "Save logs as" picks the type offered first.
+  session wrote to disk, not only the screen; the keyword colouring too. A name
+  typed with one of the types' extensions is written in that type. Settings ›
+  Defaults › "Save logs as" picks the type offered first.
 - **Copy all** next to Save output on every terminal (and in its right-click
   menu): the whole history to the clipboard, the part kept on disk too, then
   "Copied all N lines". A history over 20 MB asks first: copy everything, copy
   its last 20 MB, or save it as zipped HTML.
+- **Tab in an SSH terminal opens a list of what the word can become** on shells
+  whose own Tab is poor (BusyBox ash, ksh, dash): folders and files with a
+  coloured mark of their type (📁 📜 🐍 📦 🪟 🖼 🎬 🎵 🗜 🧾 📕 📄, 🔗 links, 🚀 other
+  programs), and on the first word the commands and the current folder's
+  programs as `./name`; arrows choose, Enter or Tab inserts (quoted), typing
+  narrows, Esc closes. One `ls -AF` over the open connection, kept a few
+  seconds per folder; a target slower than 2 s gets the Tab itself. Bash and
+  zsh keep their own; Settings › Defaults › Tab completion (auto, list, shell).
+  Never on Windows targets, serial or local terminals.
+- **ls in colour on targets whose shell does not colour a listing** (BusyBox,
+  toybox): set in the session's shell where its login shell is a minimal one
+  (sh, ash, ksh, dash) and its ls takes `--color=auto`; an ls alias the target
+  has already is kept. Settings › Defaults › Listings turns it off.
 - **A saved session opened again** while it is open opens another session, its
   tab numbered ("board (2)"); a number is not given again until all of that
   session's tabs have closed. Settings › Defaults › "A saved session that is
   open" can bring its open tab to the front instead.
-- **ls in colour on targets whose shell does not colour a listing** (busybox,
-  toybox): set quietly when an SSH session starts, where the login shell is a
-  POSIX one and its ls takes `--color=auto`; an ls alias the target has already
-  is kept. Settings › Defaults › Listings turns it off.
+- **For a program SSH Central is embedded in: its settings on the host's own
+  Settings page.** `SSHCentralWidget.settings_schema()` describes every setting
+  (sections, types, bounds, choices, defaults, whether it applies now or at the
+  next start, whether the host or the user sets it, actions), `settings()`
+  reads them (the jump password only as set or not), `apply_settings(changes,
+  persist=True)` checks every change and applies all or none (saved where SSH
+  Central keeps them, or for this run only), `run_settings_action("test_jump_host")`
+  tests the jump host, the `settings_changed` signal says what changed, and
+  `settings_entry=False` leaves File › Settings… out. The same as commands and
+  an event of the `--control` protocol, and in `sshcentral.embed_client`.
 
 ### Changed — GUI
-- **Split view is a tab of its own**: a tab's right-click › Add to split puts any
-  session's page there (one host's Terminal beside another's SFTP); one slim
-  header per pane, the page's buttons as icons. Closing the Split tab gives
-  every page back; closing a session closes its pane.
-
-### Changed — GUI
+- **The SFTP page is called File transfer** (local | remote, push and pull).
+  Host programs that name it "SFTP" (or "SFTP 2") still find it; its action keeps
+  the name `sftp`.
+- **The line SSH Central types at a session's start** (the ls alias and the Tab
+  list's prompt set-up, on the targets above) goes out only on the first prompt,
+  once the output has gone quiet, and only while nothing has been typed or sent
+  (a host program's first line included); its echo is not shown. It starts with
+  a space, which keeps it out of bash's history; BusyBox ash and ksh keep it in
+  theirs.
 - **Toasts redesigned:** one activity card per window (badge, title, detail,
   progress with Cancel), "<What> saved" cards with Open / Show in folder / Copy
   path and a countdown that waits while pointed at, and a red error card with
   Show log and Copy; none takes the keyboard focus.
 - **Files tab: denser lists.** Folder shortcuts, item count and file buttons
   (as icons) share each pane's header row (27 rows instead of 20 in a
-  1366 x 728 window); one click on `..` goes up; transfers show their progress
+  1366 × 728 window); one click on `..` goes up; transfers show their progress
   with Cancel in the toast.
-
-### Changed — GUI
 - **A row of buttons that does not fit its pane** (a split view's) is no longer
   cut off at its right end: the labels go first (the icon stays, the label goes
   into its tooltip and comes back when there is room); only if the icons do not
   fit either do whole groups wrap, never one icon alone on a line.
-
-### Changed — GUI
-- **Tab in an SSH terminal opens a list of what the word can become** on shells whose own Tab is poor (BusyBox ash, ksh, dash): folders and files with a coloured mark of their type (📁 📜 🐍 📦 🪟 🖼 🎬 🎵 🗜 🧾 📕 📄, 🔗 links, 🚀 other programs), and on the first word the commands and the current folder's programs as `./name`; arrows choose, Enter or Tab inserts (quoted), typing narrows, Esc closes. One `ls -AF` over the open connection, kept a few seconds per folder; a target slower than 2 s gets the Tab itself. Bash and zsh keep their own; Settings › Defaults › Tab completion (`tab_completion`: auto, list, shell). Never on Windows targets, serial or local terminals.
+- **SSH Central opens in seconds**: without PySide6 it ran a single-file exe that
+  unpacked 70 MB to the temporary folder on every start. On Windows `pip install
+  sshcentral` now brings PySide6 (the GUI runs from the package), and the wheel
+  ships the app as a folder, unpacked once per version to
+  `%LOCALAPPDATA%\SSH Central\`. **After updating from 1.0.0:** start
+  `sshcentral-gui` once, or run `sshcentral-shortcut`, to mend the Desktop and
+  Start-menu shortcuts (they pointed at the old exe); an update made from inside
+  1.0.0 cannot start the new version by itself. A 32-bit Python, which cannot
+  install PySide6, installs the library with `pip install --no-deps sshcentral`
+  and its requirements.
 
 ### Fixed
 - **Quitting while a worker thread still ran ended the app with Qt's abort**
@@ -63,26 +96,27 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   window while an SSH tab was still connecting to a machine that does not
   answer, or while a transfer was being cancelled. The same for the process a
   host program starts with `--control`, which reads that exit code. Such a
-  worker now gets up to 3 s, and the process then ends with its own code.
+  worker now gets up to 3 s, and the process then ends with its own code; with
+  none still running, the app ends the ordinary way (text copied in SSH Central
+  stays on the clipboard).
 - **A program with SSH Central in its own window (`SSHCentralWidget`) that quit
   while an SSH tab was still connecting was aborted by Qt** at its end. Closing
   a tab now stops its connect at once (it went on for the whole timeout, every
   retry), and the quit waits a moment for such workers.
+- **A host program's first line, sent as an SSH or serial tab announced it was
+  connected, was dropped**: the tab announced it before it could send.
+- **A window a host program dropped at once could crash it** when settings.json
+  could not be read (its start-up report ran on the deleted window), and a tab
+  closed while it waited to reconnect got its next attempt on a deleted widget.
 - **The start page was not in the middle**: above it, and 5 px left of it with a
   scroll bar. Now in the middle both ways, the Sessions panel pinned or not.
 - **The start page's tiles were cut on small or scaled screens** (1366 × 768 at
   125 %, in a host's window): tiles now grow to their text, titles wrap, the
   tiles stack in one column on a narrow page, and a page too small scrolls.
-- **SSH Central sometimes took long to open**: without PySide6 it ran a
-  single-file exe that unpacked 70 MB to the temporary folder on every start.
-  On Windows pip now installs PySide6 with it (the GUI runs from source), and
-  the wheel ships the app as a folder, unpacked once per version to
-  `%LOCALAPPDATA%\SSH Central\`.
 - **The app showed no icon** on its Desktop and Start-menu shortcuts, the
   taskbar, Alt+Tab and Task Manager: the shortcuts pointed at an icon in a
   deleted temporary folder. They now show the icon, carry the app's ID and
-  start the bundled app; broken ones are mended on the next start (after the
-  update, start `sshcentral-gui` once, or run `sshcentral-shortcut`).
+  start the bundled app; broken ones are mended on the next start.
 
 ### Tests and tools
 - A test run no longer leaves its `sshcentral-tests-*` folder in the temporary
@@ -92,7 +126,9 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   and failed them). The tests that need an address nobody answers use one from
   the documentation range (192.0.2.1), never a private one that may be a real
   machine on a company network.
-- `scripts/draw_icon.py` draws the icon from its masters.
+- `scripts/draw_icon.py` draws the icon from its masters; `scripts/build_exe.py`
+  builds the app folder the wheel ships (`--onefile` the single exe for the
+  GitHub download).
 
 ## 1.0.0 — 2026-12-05
 
@@ -460,8 +496,7 @@ and the local terminal on Windows is a real console with Tab completion.
 
 ### Changed — please read when upgrading
 - **The local terminal on Windows is a real console.** PowerShell and Command
-  Prompt run in a Windows pseudo console (ConPTY, Windows 10 1809 and later), as
-  in Windows Terminal:
+  Prompt run in a Windows pseudo console (ConPTY, Windows 10 1809 and later):
   - Tab completes commands and paths;
   - the shell edits its own line and keeps its own history (PSReadLine in
     PowerShell, with its colours);

@@ -499,9 +499,10 @@ of the host's own.
 | `run_settings_action(key)` | Run one of the schema's actions: `test_jump_host` logs in to the jump host with the saved host, user and password, and logs out. Returns `{"ok", "message", "values"}` (`values`: settings it changed). It blocks until done (up to about 15 s) and touches no widget: run it on a worker thread to keep the window responsive. |
 | `settings_changed` | The signal: the keys of the schema that changed, in SSH Central's own dialog or menus, through `apply_settings`, or saved by another SSH Central process (taken in when SSH Central next reads the file, e.g. when `settings()` is called). Refresh the page from `settings()`. |
 
-The settings of 1.0.1, by section: **Appearance** `theme` (host), `compact_ribbon`
+The settings of 1.1.0, by section: **Appearance** `theme` (host), `compact_ribbon`
 (host), `term_font`, `term_font_size`, `term_scrollback`, `highlight_keywords`;
-**Defaults** `default_baud`, `confirm_multiline_paste`, `tab_completion`; **Jump host** `jump_host`,
+**Defaults** `default_baud`, `confirm_multiline_paste`, `save_format`,
+`duplicate_session_action`, `ls_colors`, `tab_completion`; **Jump host** `jump_host`,
 `jump_user`, `jump_domain`, `jump_password` (secret); **Saved machines** `machines`
 (name, host, user, domain); **Startup** `open_docs_first_run`,
 `make_shortcut_first_run` (both host, next start). What the window remembers by
