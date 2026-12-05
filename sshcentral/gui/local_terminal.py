@@ -67,11 +67,14 @@ class LocalTerminalWidget(QWidget):
         clear = row_button("Clear", "eraser", "amber",
                            "Clear the screen (what was on it stays in the scrollback)")
         clear.clicked.connect(self._clear)
+        copy_all = row_button("Copy all", "copy", "blue",
+                              "Copy all of this terminal's output to the clipboard")
+        copy_all.clicked.connect(lambda: self.term.copy_all())
         save = row_button("Save output", "save", "teal", "Save all of this terminal's output…")
         save.clicked.connect(lambda: self.term._save_output())
         row.addWidget(self.which); row.addWidget(restart)
         row.addWidget(row_separator()); row.addWidget(ctrlc); row.addWidget(row_separator())
-        row.addWidget(clear); row.addWidget(save)
+        row.addWidget(clear); row.addWidget(copy_all); row.addWidget(save)
         row.addStretch(1)
         row.addWidget(self.status)
         body.addWidget(self.toolbar)

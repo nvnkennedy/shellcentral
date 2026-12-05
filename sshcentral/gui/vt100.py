@@ -20,7 +20,7 @@ import pyte
 import shiboken6
 from PySide6.QtCore import QEvent, QObject, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QFontMetricsF, QPainter
-from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QMenu,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QMenu,
                                QMessageBox, QScrollBar, QToolTip, QWidget)
 
 from .. import paths
@@ -43,6 +43,10 @@ _BRIGHT = {
     "default": "#ffffff",
 }
 _BG_DEFAULT = "#000000"
+# the 8 colours in SGR order (30-37 / 90-97), for a coloured save
+_SGR_NAMES = ("black", "red", "green", "brown", "blue", "magenta", "cyan", "white")
+_EIGHT = [_PALETTE[n] for n in _SGR_NAMES]
+_EIGHT_BRIGHT = [_BRIGHT[n] for n in _SGR_NAMES]
 _SELECTION_BG = "#264f78"
 
 # Keyword highlighting: colour these words in OTHERWISE-plain
@@ -63,6 +67,8 @@ _HIGHLIGHTS = [
 # part is dropped when a new one starts, so it always has the LATEST output —
 # it used to stop at the limit, and Save then missed everything after it.
 _CAPTURE_LIMIT = 256 * 1024 * 1024
+# Copy all copies a history up to this size at once; above it, it asks
+_COPY_ALL_MAX = 20 * 1024 * 1024
 _CAPTURE_PARTS = 4
 # capture files untouched this long are a crashed session's: swept at the next
 # start. A live terminal touches its parts far more often than that.
@@ -220,6 +226,7 @@ class Vt100Terminal(QWidget):
 
     resized = Signal(int, int)
     _saved = Signal(str, str)           # path, error ("" = ok); from the save worker
+    _copied = Signal(str, str, str)     # text, error ("" = ok), "all"/"tail"; Copy all
 
     # seconds of escape-sequence parsing allowed per timer tick, for ALL the
     # terminals together (see _Pump): the backlogs are fed in slices until this
@@ -331,6 +338,9 @@ class Vt100Terminal(QWidget):
         self._saved.connect(self._on_saved)
         # the save runs on a thread that can finish after this widget is deleted
         self._saved_gate = SignalGate(self._saved)
+        self._copied.connect(self._on_copied)
+        self._copied_gate = SignalGate(self._copied)
+        self.copied_lines = None         # what the last Copy all put on the clipboard
 
     # ---- wiring -----------------------------------------------------------
     def set_source(self, pull_fn, dropped_fn=None):
@@ -1159,6 +1169,7 @@ class Vt100Terminal(QWidget):
         from . import theme
         m = QMenu(self)
         m.addAction(theme.emoji_icon("📋"), "Copy", self.copy_selection)
+        m.addAction(theme.emoji_icon("📋"), "Copy all", self.copy_all)
         m.addAction(theme.emoji_icon("📥"), "Paste", self.paste_clipboard)
         m.addSeparator()
         m.addAction(theme.emoji_icon("⤓"), "Scroll to bottom (live)", self.scroll_to_bottom)
@@ -1168,46 +1179,106 @@ class Vt100Terminal(QWidget):
         m.exec(event.globalPos())
 
     # ---- save ----
-    def save_output(self):
+    def save_output(self, fmt: str = None):
         """Save the whole session from the disk capture, each line as the
-        terminal showed it (results.terminal_text). The copy runs on a worker
-        thread: a long session is hundreds of MB."""
-        path, _ = QFileDialog.getSaveFileName(self, "Save all terminal output",
-                                              "terminal.txt")
+        terminal showed it (results.terminal_text), in the format picked: plain
+        text, or with its colours (Coloured HTML, ANSI, RTF, zipped HTML; see
+        log_export). *fmt*: the type the dialog offers first (None: the
+        setting's). The copy runs on a worker thread: a long session is
+        hundreds of MB."""
+        from . import log_export
+        path, fmt = log_export.ask_save_path(self, "Save all terminal output", "terminal",
+                                             fmt)
         if not path:
             return
-        self.save_output_to(path)
+        self.save_output_to(path, fmt)
 
-    def save_output_to(self, path: str) -> threading.Thread:
-        """Write the session to *path* on a worker thread; ``_saved`` reports."""
+    def save_output_to(self, path: str, fmt: str = None) -> threading.Thread:
+        """Write the session to *path* on a worker thread, in *fmt* (one of
+        log_export.FORMATS; None: the one *path*'s extension names, plain text
+        for any other); ``_saved`` reports."""
+        if fmt is None:
+            from .log_export import format_for_path
+            fmt = format_for_path(path)
+        sources, rows, trimmed = self._capture_snapshot()
+        worker = threading.Thread(
+            target=self._save_worker,
+            args=(sources, path, rows, trimmed, fmt, self._export_look()), daemon=True)
+        worker.start()
+        return worker
+
+    def copy_all(self):
+        """Copy the whole session to the clipboard, as Save output's plain text
+        has it (the part kept on disk too, not only the scrollback): built on a
+        worker thread, then put on the clipboard and confirmed ("Copied all N
+        lines"). A history over _COPY_ALL_MAX asks first: everything, its
+        last _COPY_ALL_MAX (from a line's start), a zipped HTML file instead,
+        or nothing. Returns the worker (None: nothing copied)."""
+        sources, rows, trimmed = self._capture_snapshot()
+        size = _capture_size(sources)
+        skip = 0
+        if size > _COPY_ALL_MAX:
+            choice = self._ask_big_copy(size, _lines_about(sources, size))
+            if choice == "zip":
+                self.save_output("zip")
+                return None
+            if choice == "tail":
+                skip = size - _COPY_ALL_MAX
+            elif choice != "all":
+                return None
+        worker = threading.Thread(target=self._copy_worker,
+                                  args=(sources, rows, trimmed, skip), daemon=True)
+        worker.start()
+        return worker
+
+    def _ask_big_copy(self, size: int, lines: int):
+        """"all", "tail", "zip" or None (Cancel, the default)."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Question)
+        box.setWindowTitle("Copy all")
+        box.setText(f"This terminal's history is {_size_text(size)} "
+                    f"({lines:,} lines, about).")
+        box.setInformativeText("A clipboard that big is slow to paste anywhere.")
+        everything = box.addButton("Copy everything", QMessageBox.ActionRole)
+        tail = box.addButton(f"Copy the last {_COPY_ALL_MAX // (1024 * 1024)} MB",
+                             QMessageBox.ActionRole)
+        zipped = box.addButton("Save as zipped HTML…", QMessageBox.ActionRole)
+        cancel = box.addButton(QMessageBox.Cancel)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        box.exec()
+        return {everything: "all", tail: "tail", zipped: "zip"}.get(box.clickedButton())
+
+    def _capture_snapshot(self):
+        """What a save or a copy reads, taken on the GUI thread: the capture's
+        parts (flushed), the rows on screen (the fallback without a capture)
+        and whether the oldest output was dropped. Only a cheap snapshot here
+        (the scrollback rows never change, so they are shared; the screen's
+        rows are copied); the text is built on the worker — building it here
+        took 1.7 s of the GUI thread for 50k lines, every time."""
         fh = self._cap_fh
         if fh is not None:
             try:
                 fh.flush()
             except Exception:
                 pass
-        # Only a cheap snapshot here (the scrollback rows never change, so they
-        # are shared; the screen's rows are copied). The text is built on the
-        # worker, and only if there is no capture to save — building it here
-        # took 1.7 s of the GUI thread for 50k lines, every time.
-        rows = self.screen.snapshot()
-        worker = threading.Thread(
-            target=self._save_worker,
-            args=(list(self._cap_parts), path, rows, self._cap_trimmed), daemon=True)
-        worker.start()
-        return worker
+        return list(self._cap_parts), self.screen.snapshot(), self._cap_trimmed
 
-    def _save_worker(self, sources, path, fallback, trimmed=False):
-        """*sources*: the capture's parts in order (or one path, or None);
-        *fallback*: what to write without a capture — text, or rows; *trimmed*:
-        the oldest output was dropped already (the size limit)."""
-        from ..results import terminal_text
+    def _export_look(self):
+        """How the terminal looks, for a coloured save: colours, font, and
+        whether keyword colouring is on (read on the GUI thread)."""
+        from . import settings
+        return {"font": self._font_family, "size": self._font_size,
+                "highlight": bool(settings.get("highlight_keywords"))}
+
+    # the parts are opened, read as one stream and closed by these three
+    def _open_parts(self, sources):
+        """Every part is opened first, so one that is gone (dropped since the
+        snapshot, or deleted) is known before anything is written, and on
+        Windows the others cannot be deleted while they are read. Output that
+        is missing is said so in the file: it used to be left out unsaid."""
         if isinstance(sources, str):
             sources = [sources]
-        # Every part is opened first, so one that is gone — dropped since the
-        # snapshot, or deleted — is known before anything is written (and on
-        # Windows the others cannot be deleted while they are read). Output that
-        # is missing is said so in the file: it used to be left out unsaid.
         parts = []
         for source in sources or ():
             try:
@@ -1215,64 +1286,157 @@ class Vt100Terminal(QWidget):
             except OSError:
                 parts.append(None)
         first = next((i for i, src in enumerate(parts) if src is not None), len(parts))
-        try:
-            wrote = False
-            with open(path, "w", encoding="utf-8", newline="\n") as out:
+        return list(sources or ()), parts, first
 
-                def emit(raw: bytes):
-                    nonlocal wrote
-                    # each line as the screen showed it: a shell's redraw of
-                    # the typed line (Tab completion) used to leave a Tab and
-                    # the overwritten text behind
-                    text = terminal_text(raw.decode("utf-8", "replace"))
-                    if text:
-                        out.write(text if text.endswith("\n") else text + "\n")
-                        wrote = wrote or bool(text.strip())
-
-                if trimmed or first > 0:
-                    out.write(f"[… earlier output is not included: a session keeps "
-                              f"its last {_CAPTURE_LIMIT // (1024 * 1024)} MB …]\n")
-                # the parts are one stream: a line (or a UTF-8 character) cut
-                # where a new part began is joined up again
-                carry = b""
-                for index, src in enumerate(parts):
-                    if src is None:
-                        if index > first:        # a gap in what was written
-                            if carry:
-                                emit(carry)
-                                carry = b""
-                            out.write("[… some output is not included here: part of "
-                                      "the session's capture file was deleted …]\n")
-                        continue
-                    for raw in src:              # line by line: constant memory
-                        if carry:
-                            raw, carry = carry + raw, b""
-                        if raw.endswith(b"\n"):
-                            emit(raw)
-                        else:
-                            carry = raw
+    @staticmethod
+    def _capture_events(parts, first, trimmed, skip=0):
+        """``("notice", text)`` and ``("raw", bytes of one line)`` in order. The
+        parts are one stream: a line (or a UTF-8 character) cut where a new
+        part began is joined up again. *skip*: bytes of the stream left out
+        at its start, up to the start of a line (no notice then)."""
+        if (trimmed or first > 0) and not skip:
+            yield ("notice", f"[… earlier output is not included: a session keeps "
+                             f"its last {_CAPTURE_LIMIT // (1024 * 1024)} MB …]\n")
+        carry = b""
+        for index, src in enumerate(parts):
+            if src is None:
+                if index > first:        # a gap in what was written
+                    if carry:
+                        yield ("raw", carry)
+                        carry = b""
+                    yield ("notice", "[… some output is not included here: part of "
+                                     "the session's capture file was deleted …]\n")
+                continue
+            if skip:
+                size = os.fstat(src.fileno()).st_size
+                if skip >= size:
+                    skip -= size
+                    continue
+                src.seek(skip - 1)
+                if src.read(1) != b"\n":
+                    src.readline()       # the line the start falls in: left out
+                skip = 0
+            for raw in src:              # line by line: constant memory
                 if carry:
-                    emit(carry)
-                if not wrote:                    # no capture: what is on screen
-                    if not isinstance(fallback, str):
-                        fallback = rows_text(fallback)
-                    out.write(fallback)
+                    raw, carry = carry + raw, b""
+                if raw.endswith(b"\n"):
+                    yield ("raw", raw)
+                else:
+                    carry = raw
+        if carry:
+            yield ("raw", carry)
+
+    def _close_parts(self, sources, parts):
+        for src in parts:
+            if src is not None:
+                src.close()
+        # a part dropped (or the terminal closed) while this save read it
+        # could not be removed on Windows: now it can. Parts never come back
+        # into _cap_parts, so one that is not there now is stale for good.
+        for source in sources:
+            if source not in self._cap_parts:
+                try:
+                    os.remove(source)
+                except OSError:
+                    pass
+
+    def _write_plain(self, out, parts, first, trimmed, fallback, skip=0) -> None:
+        """The session as plain text into *out*, each line as the screen
+        showed it: a shell's redraw of the typed line (Tab completion) used
+        to leave a Tab and the overwritten text behind."""
+        from ..results import terminal_text
+        wrote = False
+        for kind, value in self._capture_events(parts, first, trimmed, skip):
+            if kind == "notice":
+                out.write(value)
+                continue
+            text = terminal_text(value.decode("utf-8", "replace"))
+            if text:
+                out.write(text if text.endswith("\n") else text + "\n")
+                wrote = wrote or bool(text.strip())
+        if not wrote:                    # no capture: what is on screen
+            if not isinstance(fallback, str):
+                fallback = rows_text(fallback)
+            out.write(fallback)
+
+    def _coloured_items(self, parts, first, trimmed, fallback, look):
+        """The session as log_export's ``(runs, line break)``, with the colours
+        it was written in (and the keyword colouring the terminal adds)."""
+        from ..results import Sgr, styled_line
+        sgr = Sgr(_EIGHT, _EIGHT_BRIGHT, _PALETTE["default"], _BG_DEFAULT)
+        tint = _tint_keywords if look.get("highlight") else (lambda runs: runs)
+        wrote = False
+        for kind, value in self._capture_events(parts, first, trimmed):
+            if kind == "notice":
+                yield [(value.rstrip("\n"), None)], "\n"
+                continue
+            text = value.decode("utf-8", "replace")
+            lines = text.split("\n")
+            if text.endswith("\n"):
+                lines.pop()
+            for line in lines:
+                runs = tint(styled_line(line, sgr))
+                wrote = wrote or any(t.strip() for t, _style in runs)
+                yield runs, "\n"
+        if not wrote:                    # no capture: what is on screen
+            if isinstance(fallback, str):
+                for line in fallback.split("\n"):
+                    yield [(line, None)], "\n"
+            else:
+                for row in fallback:
+                    yield tint(_row_runs(row)), "\n"
+
+    def _save_worker(self, sources, path, fallback, trimmed=False, fmt="txt", look=None):
+        """*sources*: the capture's parts in order (or one path, or None);
+        *fallback*: what to write without a capture — text, or rows; *trimmed*:
+        the oldest output was dropped already (the size limit); *fmt*: one of
+        log_export.FORMATS; *look*: _export_look()."""
+        sources, parts, first = self._open_parts(sources)
+        try:
+            if fmt in ("txt", "log"):
+                with open(path, "w", encoding="utf-8", newline="\n") as out:
+                    self._write_plain(out, parts, first, trimmed, fallback)
+            else:
+                from . import log_export
+                look = look or {}
+                log_export.export(path, fmt,
+                                  self._coloured_items(parts, first, trimmed, fallback, look),
+                                  _export_page(look))
             self._saved_gate.emit(path, "")
         except Exception as exc:
             self._saved_gate.emit(path, f"{type(exc).__name__}: {exc}")
         finally:
-            for src in parts:
-                if src is not None:
-                    src.close()
-            # a part dropped (or the terminal closed) while this save read it
-            # could not be removed on Windows: now it can. Parts never come back
-            # into _cap_parts, so one that is not there now is stale for good.
-            for source in sources or ():
-                if source not in self._cap_parts:
-                    try:
-                        os.remove(source)
-                    except OSError:
-                        pass
+            self._close_parts(sources, parts)
+
+    def _copy_worker(self, sources, fallback, trimmed, skip=0):
+        import io
+        sources, parts, first = self._open_parts(sources)
+        what = "tail" if skip else "all"
+        try:
+            out = io.StringIO()
+            self._write_plain(out, parts, first, trimmed, fallback, skip)
+            self._copied_gate.emit(out.getvalue(), "", what)
+        except Exception as exc:
+            self._copied_gate.emit("", f"{type(exc).__name__}: {exc}", what)
+        finally:
+            self._close_parts(sources, parts)
+
+    def _on_copied(self, text, error, what="all"):
+        from .qtutil import owner_window
+        if error:
+            QMessageBox.warning(self, "Copy all", f"Could not copy the output:\n\n{error}")
+            return
+        QApplication.clipboard().setText(text)
+        lines = text.count("\n") + (0 if not text or text.endswith("\n") else 1)
+        message = (f"Copied the last {lines:,} lines, the end of the history"
+                   if what == "tail" else f"Copied all {lines:,} lines")
+        window = owner_window(self)
+        notify = getattr(window, "notify", None)
+        if callable(notify):
+            notify(message, "ok", log=False)
+        else:
+            QToolTip.showText(self.mapToGlobal(self.rect().center()), message, self)
+        self.copied_lines = lines
 
     def _on_saved(self, path, error):
         if error:
@@ -1311,6 +1475,7 @@ class Vt100Terminal(QWidget):
     def cleanup(self):
         """Close + delete the disk capture (call when the session closes)."""
         self._saved_gate.close()
+        self._copied_gate.close()
         try:
             self._resize_timer.stop()
             self._blink.stop()
@@ -1340,3 +1505,111 @@ class Vt100Terminal(QWidget):
     _paste = paste_clipboard
     _save_output = save_output
     _to_bottom_update = scroll_to_bottom
+
+
+# ---- a coloured save: the terminal's look as log_export's runs ----------------
+def _export_page(look: dict):
+    from .log_export import Page
+    ansi_fg = {colour: 30 + i for i, colour in enumerate(_EIGHT)}
+    ansi_fg.update({colour: 90 + i for i, colour in enumerate(_EIGHT_BRIGHT)})
+    ansi_bg = {colour: 40 + i for i, colour in enumerate(_EIGHT)}
+    ansi_bg.update({colour: 100 + i for i, colour in enumerate(_EIGHT_BRIGHT)})
+    return Page(_PALETTE["default"], _BG_DEFAULT, look.get("font") or "Cascadia Mono",
+                look.get("size") or 11, ansi_fg, ansi_bg)
+
+
+def _tint_keywords(runs):
+    """The terminal's keyword colouring on the pieces in its default look
+    (never over the server's own colours), as it draws them."""
+    out = []
+    for text, style in runs:
+        if style is not None:
+            out.append((text, style))
+            continue
+        spans = []
+        for regex, colour in _HIGHLIGHTS:
+            spans.extend((m.start(), m.end(), _PALETTE[colour]) for m in regex.finditer(text))
+        if not spans:
+            out.append((text, None))
+            continue
+        spans.sort()
+        pos = 0
+        for begin, end, colour in spans:
+            if begin < pos:
+                continue                 # overlapping matches: the first wins
+            if begin > pos:
+                out.append((text[pos:begin], None))
+            out.append((text[begin:end], (colour, None, False)))
+            pos = end
+        if pos < len(text):
+            out.append((text[pos:], None))
+    return out
+
+
+def _cell_colour(name, bright=False):
+    if not name or name == "default":
+        return None
+    table = _BRIGHT if bright else _PALETTE
+    if name in table:
+        return table[name]
+    if isinstance(name, str) and name[:6] in ("bright", "bfight") and name[6:] in _BRIGHT:
+        return _BRIGHT[name[6:]]
+    if isinstance(name, str) and len(name) == 6:
+        return "#" + name.lower()
+    return None
+
+
+def _row_runs(row):
+    """A screen row's (or scrollback Row's) cells as ``(text, style)`` runs,
+    trailing blanks dropped."""
+    if type(row) is not tuple and not isinstance(row, tuple):
+        cells = [row[x] for x in range(max(row) + 1)] if row else []
+    else:
+        cells = list(row)
+    while cells and cells[-1].data in (" ", "") and cells[-1].bg in (None, "default"):
+        cells.pop()
+    runs = []
+    for cell in cells:
+        fg, bg = _cell_colour(cell.fg), _cell_colour(cell.bg)
+        if getattr(cell, "reverse", False):
+            fg, bg = (bg or _BG_DEFAULT), (fg or _PALETTE["default"])
+        style = None if (fg is None and bg is None and not cell.bold) else (fg, bg, bool(cell.bold))
+        if runs and runs[-1][1] == style:
+            runs[-1] = (runs[-1][0] + cell.data, style)
+        else:
+            runs.append((cell.data, style))
+    return runs
+
+
+# ---- Copy all: how big the history is --------------------------------------
+def _capture_size(sources) -> int:
+    total = 0
+    for source in sources or ():
+        try:
+            total += os.path.getsize(source)
+        except OSError:
+            pass
+    return total
+
+
+def _lines_about(sources, size: int, sample: int = 1024 * 1024) -> int:
+    """About how many lines *size* bytes of the capture hold: counted in its
+    last *sample* bytes (cheap on the GUI thread), scaled up."""
+    for source in reversed(list(sources or ())):
+        try:
+            with open(source, "rb") as fh:
+                fh.seek(max(0, os.path.getsize(source) - sample))
+                chunk = fh.read(sample)
+        except OSError:
+            continue
+        if chunk:
+            return max(1, int(size * chunk.count(b"\n") / len(chunk)))
+    return 0
+
+
+def _size_text(size: int) -> str:
+    for unit in ("bytes", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:,} {unit}" if unit == "bytes" else f"{size:.1f} {unit}"
+        size /= 1024.0
+    return f"{size:.1f} GB"

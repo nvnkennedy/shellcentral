@@ -50,6 +50,12 @@ def _theme_choices():
             for name in theme.THEME_NAMES]
 
 
+def _save_formats():
+    from . import log_export
+    return [{"value": fmt, "label": f"{log_export.LABELS[fmt]} ({log_export.EXTENSIONS[fmt]})"}
+            for fmt in log_export.FORMATS]
+
+
 _NEW_TERMINALS = "Terminals opened from now on use it."
 
 
@@ -86,6 +92,10 @@ def _sections():
                     minimum=300, maximum=4000000, step=None, unit="baud"),
              _field("confirm_multiline_paste", "Ask before pasting several lines", "bool",
                     "A shell runs each line of a paste at once: ask first."),
+             _field("save_format", "Save logs as", "choice",
+                    "The type Save output and the other log saves offer first; "
+                    "the save dialog still lists all six.",
+                    choices=_save_formats()),
          ]},
         {"key": "jump_host", "title": "Jump host",
          "help": "The RDP / Windows machine SSH Central hops through: entered once, "

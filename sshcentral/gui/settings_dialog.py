@@ -181,6 +181,16 @@ class SettingsDialog(QDialog):
         self.baud = QSpinBox(); self.baud.setRange(300, 4000000)
         self.baud.setValue(self.cfg.get("default_baud", 115200))
         f.addRow("Default serial baud", self.baud)
+        from . import log_export
+        self.save_format = QComboBox()
+        for fmt in log_export.FORMATS:
+            self.save_format.addItem(f"{log_export.LABELS[fmt]} "
+                                     f"({log_export.EXTENSIONS[fmt]})", fmt)
+        chosen = self.cfg.get("save_format") or log_export.DEFAULT_FORMAT
+        self.save_format.setCurrentIndex(max(0, self.save_format.findData(chosen)))
+        self.save_format.setToolTip("The type Save output and the other log saves "
+                                    "offer first; the save dialog still lists all six")
+        f.addRow("Save logs as", self.save_format)
         return w
 
     def _page_jump(self):
@@ -287,6 +297,7 @@ class SettingsDialog(QDialog):
             "term_scrollback": self.scrollback.value(),
             "highlight_keywords": self.highlight.isChecked(),
             "default_baud": self.baud.value(),
+            "save_format": self.save_format.currentData(),
         }
         if not self._theme_locked:
             result["theme"] = self.theme.currentText()

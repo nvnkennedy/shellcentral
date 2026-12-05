@@ -12,6 +12,17 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   devices and prompt, a hairline edge). Each size from 16 to 256 px is drawn
   from a master made for it (bolder lines the smaller it gets), and the website
   has it too, as its favicon.
+- **Logs saved with their colours.** Save output, the Logs tab's and the log's
+  Save offer six types: Coloured HTML (the default: opens in any browser looking
+  like the terminal, one small style block, about 1.1 times the plain size),
+  plain text, a log, ANSI colour text, RTF with the colours darkened for white
+  paper, and zipped HTML. The whole history is saved in colour, from what the
+  session wrote to disk, not only the screen; the keyword colouring too. Settings
+  › Defaults › "Save logs as" picks the type offered first.
+- **Copy all** next to Save output on every terminal (and in its right-click
+  menu): the whole history to the clipboard, the part kept on disk too, then
+  "Copied all N lines". A history over 20 MB asks first: copy everything, copy
+  its last 20 MB, or save it as zipped HTML.
 
 ### Fixed
 - **Quitting while a worker thread still ran ended the app with Qt's abort**

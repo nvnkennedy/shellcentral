@@ -40,6 +40,8 @@ DEFAULTS = {
     "default_baud": 115200,
     # ask before pasting several lines into a shell that would run them at once
     "confirm_multiline_paste": True,
+    # the type a log save offers first (log_export.FORMATS): coloured HTML
+    "save_format": "html",
     # where the file browser's local pane opens (remembered from last time)
     "local_browser_dir": "",
     "open_docs_first_run": True,

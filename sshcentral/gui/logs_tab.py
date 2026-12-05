@@ -12,7 +12,7 @@ from PySide6.QtCore import Qt, QThread, Signal, QTimer
 from PySide6.QtGui import (QColor, QFont, QKeySequence, QSyntaxHighlighter,
                            QTextCharFormat, QTextCursor, QTextDocument)
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QLineEdit,
-                               QPushButton, QPlainTextEdit, QFileDialog, QCheckBox)
+                               QPushButton, QPlainTextEdit, QCheckBox)
 from PySide6.QtGui import QShortcut
 
 from ..results import strip_ansi
@@ -50,6 +50,14 @@ _LEVEL_RULES = (
     (re.compile(r"\b(success(ful)?|passed|started|connected|ready|ok)\b", re.I),
      "#5be39a"),
 )
+
+
+def _level_style(line: str):
+    """The look the view gives *line* (the first level rule that matches it)."""
+    for rx, colour in _LEVEL_RULES:
+        if rx.search(line):
+            return (colour, None, False)
+    return None
 
 
 class _Marker(str):
@@ -582,23 +590,44 @@ class LogsTab(QWidget):
         self.view.clear()
 
     def _save(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Save log", "log.txt")
+        from . import log_export
+        path, fmt = log_export.ask_save_path(self, "Save log", "log")
         if path:
-            self._save_to(path)
+            self._save_to(path, fmt)
 
-    def _save_to(self, path: str) -> threading.Thread:
+    def _save_to(self, path: str, fmt: str = None) -> threading.Thread:
         """Write every stored line that passes the filter (not just the view's
-        latest ones) to *path*, on a worker thread."""
+        latest ones) to *path*, on a worker thread: as plain text, or in a
+        format with the colours the view gives each level (log_export;
+        *fmt* None: the one *path*'s extension names)."""
+        from . import log_export
         lines, rx, gate = list(self._lines), self._rx, self._save_gate
+        if fmt is None:
+            fmt = log_export.format_for_path(path)
+
+        def kept():
+            for line in lines:
+                if rx is None or type(line) is _Marker or rx.search(line):
+                    yield line
 
         def work():
             try:
                 count = 0
-                with open(path, "w", encoding="utf-8") as fh:
-                    for line in lines:
-                        if rx is None or type(line) is _Marker or rx.search(line):
+                if fmt in ("txt", "log"):
+                    with open(path, "w", encoding="utf-8") as fh:
+                        for line in kept():
                             fh.write(line + "\n")
                             count += 1
+                else:
+                    counted = []
+
+                    def items():
+                        for line in kept():
+                            counted.append(1)
+                            yield [(line, _level_style(line))], "\n"
+                    log_export.export(path, fmt, items(),
+                                      log_export.Page("#cfe3f7", "#000000", "Consolas", 10))
+                    count = len(counted)
                 gate.emit(f"saved {count} lines to {path}")
             except OSError as exc:
                 gate.emit(f"⚠ could not save: {exc}")

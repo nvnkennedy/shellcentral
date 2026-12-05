@@ -163,6 +163,215 @@ def _edited_line(line: str, tab_size: int) -> str:
     return "".join(out)
 
 
+# ---- the same, with the colours: (text, style) runs ---------------------------
+_SGR_RE = re.compile(r"\x1b\[([0-9;:]*)m")
+
+
+def _xterm_256(index: int, normal, bright) -> str:
+    if index < 8:
+        return normal[index]
+    if index < 16:
+        return bright[index - 8]
+    if index < 232:
+        index -= 16
+        steps = (0, 95, 135, 175, 215, 255)
+        return "#%02x%02x%02x" % (steps[index // 36], steps[index // 6 % 6], steps[index % 6])
+    level = 8 + 10 * (index - 232)
+    return "#%02x%02x%02x" % (level, level, level)
+
+
+class Sgr:
+    """The colours a terminal writes in (its SGR state), carried from one line
+    to the next as a terminal does. *normal* and *bright* are the 8 colours
+    (black, red, green, yellow, blue, magenta, cyan, white) as ``#rrggbb``;
+    *fg* and *bg* the view's own, for reverse video. :meth:`style` is the
+    current look: ``(foreground, background, bold)``, a colour None where it is
+    the view's own; None as a whole for the view's default look."""
+
+    def __init__(self, normal, bright, fg: str, bg: str):
+        self.normal, self.bright, self.view_fg, self.view_bg = normal, bright, fg, bg
+        self.reset()
+
+    def reset(self) -> None:
+        self.fg = self.bg = None
+        self.bold = self.inverse = False
+
+    def apply(self, params: str) -> None:
+        codes = [int(p) if p.isdigit() else 0 for p in params.replace(":", ";").split(";")]
+        i = 0
+        while i < len(codes):
+            code = codes[i]
+            if code == 0:
+                self.reset()
+            elif code == 1:
+                self.bold = True
+            elif code == 22:
+                self.bold = False
+            elif code == 7:
+                self.inverse = True
+            elif code == 27:
+                self.inverse = False
+            elif 30 <= code <= 37:
+                self.fg = self.normal[code - 30]
+            elif code == 39:
+                self.fg = None
+            elif 40 <= code <= 47:
+                self.bg = self.normal[code - 40]
+            elif code == 49:
+                self.bg = None
+            elif 90 <= code <= 97:
+                self.fg = self.bright[code - 90]
+            elif 100 <= code <= 107:
+                self.bg = self.bright[code - 100]
+            elif code in (38, 48) and i + 1 < len(codes):
+                colour = None
+                if codes[i + 1] == 5 and i + 2 < len(codes):
+                    colour = _xterm_256(min(255, codes[i + 2]), self.normal, self.bright)
+                    i += 2
+                elif codes[i + 1] == 2 and i + 4 < len(codes):
+                    colour = "#%02x%02x%02x" % tuple(min(255, c) for c in codes[i + 2:i + 5])
+                    i += 4
+                if colour is not None:
+                    if code == 38:
+                        self.fg = colour
+                    else:
+                        self.bg = colour
+            i += 1
+
+    def style(self):
+        fg, bg = self.fg, self.bg
+        if self.inverse:
+            fg, bg = (bg or self.view_bg), (fg or self.view_fg)
+        if fg is None and bg is None and not self.bold:
+            return None
+        return (fg, bg, self.bold)
+
+
+def styled_line(line: str, sgr: Sgr, tab_size: int = 8) -> list:
+    """One line (no newline in it) as :func:`terminal_text` shows it, in
+    ``(text, style)`` runs with the colours it was written in (*sgr*, the
+    state the previous lines left, is updated). Joined, the runs' text is
+    exactly what terminal_text gives for the line."""
+    if not _EDIT_RE.search(line):
+        runs, pos = [], 0
+        for match in _SGR_RE.finditer(line):
+            piece = strip_ansi(line[pos:match.start()])
+            if piece:
+                runs.append((piece, sgr.style()))
+            sgr.apply(match.group(1))
+            pos = match.end()
+        piece = strip_ansi(line[pos:])
+        if piece:
+            runs.append((piece, sgr.style()))
+        return runs
+    return _edited_runs(line, sgr, tab_size)
+
+
+def _edited_runs(line: str, sgr: Sgr, tab_size: int) -> list:
+    """:func:`_edited_line`, each cell with the look it was written in."""
+    cells: list = []                     # [character, kind, style]
+    gaps: dict = {}
+    cur = 0
+    next_id = 1
+
+    def spoil(lo, hi=None):
+        for cell in cells[lo:hi]:
+            if cell[1] > 0:
+                gaps.pop(cell[1], None)
+
+    def blank():
+        return [" ", -1, None]
+
+    i, end = 0, len(line)
+    while i < end:
+        ch = line[i]
+        if ch == "\x1b":
+            csi = _CSI_RE.match(line, i)
+            if csi is None:
+                other = _ANSI_RE.match(line, i)
+                i = other.end() if other else i + 1
+                continue
+            i = csi.end()
+            params, final = csi.group(1), csi.group(2)
+            if final == "m":
+                sgr.apply(params)
+                continue
+            try:
+                count = int(params.lstrip("?").split(";")[0] or 0)
+            except ValueError:
+                count = 0
+            step = max(1, count)
+            if final == "D":
+                cur = max(0, cur - step)
+            elif final == "C":
+                cur += step
+            elif final in "G`":
+                cur = step - 1
+            elif final in "KJ":
+                if count == 0:
+                    spoil(cur)
+                    del cells[cur:]
+                elif count == 1:
+                    spoil(0, cur + 1)
+                    for k in range(min(cur + 1, len(cells))):
+                        cells[k] = blank()
+                else:
+                    cells.clear()
+                    gaps.clear()
+            elif final == "P":
+                spoil(cur)
+                del cells[cur:cur + step]
+            elif final == "@":
+                if cur < len(cells):
+                    spoil(cur)
+                    cells[cur:cur] = [blank() for _ in range(step)]
+            elif final == "X":
+                spoil(cur, cur + step)
+                for k in range(cur, min(cur + step, len(cells))):
+                    cells[k] = blank()
+            continue
+        if ch == "\r":
+            cur = 0
+        elif ch == "\x08":
+            cur = max(0, cur - 1)
+        elif ch == "\t":
+            stop = (cur // tab_size + 1) * tab_size
+            if cur >= len(cells):
+                cells.extend(blank() for _ in range(cur - len(cells)))
+                look = sgr.style()
+                cells.extend([" ", next_id, look] for _ in range(stop - cur))
+                gaps[next_id] = stop - cur
+                next_id += 1
+            cur = stop
+        elif ch >= " " and ch != "\x7f":
+            if cur > len(cells):
+                cells.extend(blank() for _ in range(cur - len(cells)))
+            if cur == len(cells):
+                cells.append([ch, 0, sgr.style()])
+            else:
+                spoil(cur, cur + 1)
+                cells[cur] = [ch, 0, sgr.style()]
+            cur += 1
+        i += 1
+    last = len(cells)
+    while last and (cells[last - 1][1] < 0
+                    or (cells[last - 1][1] > 0 and cells[last - 1][1] not in gaps)):
+        last -= 1
+    runs: list = []
+    k = 0
+    while k < last:
+        ch, kind, look = cells[k]
+        if kind > 0 and kind in gaps:
+            ch, k = "\t", k + gaps[kind]
+        else:
+            k += 1
+        if runs and runs[-1][1] == look:
+            runs[-1][0].append(ch)
+        else:
+            runs.append(([ch], look))
+    return [("".join(chars), look) for chars, look in runs]
+
+
 def _human_size(num: float) -> str:
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if abs(num) < 1024.0:

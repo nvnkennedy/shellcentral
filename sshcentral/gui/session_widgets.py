@@ -234,9 +234,13 @@ class SshSessionWidget(QWidget):
         clr = row_button("Clear", "eraser", "amber",
                          "Clear the screen (what was on it stays in the scrollback)")
         clr.clicked.connect(lambda: (self.term.clear(), self.term.setFocus()))
+        copy_all = row_button("Copy all", "copy", "blue",
+                              "Copy all of this terminal's output to the clipboard")
+        copy_all.clicked.connect(lambda: self.term.copy_all())
         save = row_button("Save output", "save", "teal", "Save all of this terminal's output…")
         save.clicked.connect(lambda: self.term._save_output())
-        quick.addWidget(paste); quick.addWidget(clr); quick.addWidget(save)
+        quick.addWidget(paste); quick.addWidget(clr); quick.addWidget(copy_all)
+        quick.addWidget(save)
         quick.addStretch(1)
         quick.addWidget(self.status)
         tlay.addWidget(self.toolbar)
@@ -770,9 +774,13 @@ class SerialSessionWidget(QWidget):
         clr = row_button("Clear", "eraser", "amber",
                          "Clear the screen (what was on it stays in the scrollback)")
         clr.clicked.connect(lambda: (self.term.clear(), self.term.setFocus()))
+        copy_all = row_button("Copy all", "copy", "blue",
+                              "Copy all of this terminal's output to the clipboard")
+        copy_all.clicked.connect(lambda: self.term.copy_all())
         save = row_button("Save output", "save", "teal", "Save all of this terminal's output…")
         save.clicked.connect(lambda: self.term._save_output())
-        crow.addWidget(paste); crow.addWidget(clr); crow.addWidget(save)
+        crow.addWidget(paste); crow.addWidget(clr); crow.addWidget(copy_all)
+        crow.addWidget(save)
         cmds = [c.strip() for c in (session.get("quick_cmds") or "").split(",") if c.strip()]
         if cmds:
             crow.addWidget(row_separator())

@@ -9,7 +9,7 @@ import webbrowser
 from PySide6.QtCore import QTimer, Signal
 from PySide6.QtGui import QFont, QTextCursor, QTextCharFormat, QColor
 from PySide6.QtWidgets import (QGroupBox, QVBoxLayout, QHBoxLayout, QPushButton,
-                               QPlainTextEdit, QFileDialog, QComboBox, QLabel)
+                               QPlainTextEdit, QComboBox, QLabel)
 
 from . import theme
 
@@ -130,6 +130,20 @@ class LogPanel(QGroupBox):
             cur.insertText(line, fmt)
         cur.insertText("\n")
 
+    def _coloured_items(self):
+        """What the view shows, as log_export's ``(runs, line break)``: each
+        entry the filter lets through, its timestamp dimmed, its lines in its
+        level's colour."""
+        when = (_TIME_COLOR, None, False)
+        for rank, level, text, ts in list(self._entries):
+            if rank < self._min_rank:
+                continue
+            look = (self._colors.get(level) or self._colors.get("INFO"), None, False)
+            pad = " " * (len(ts) + 1) if ts else ""
+            for i, line in enumerate(text.splitlines() or [""]):
+                head = [(ts + " ", when)] if (ts and not i) else ([(pad, None)] if pad else [])
+                yield head + [(line, look)], "\n"
+
     def _render(self, level: str, text: str, ts: str = ""):
         cur = self.view.textCursor(); cur.movePosition(QTextCursor.End)
         self._insert(cur, self._formats(), level, text, ts)
@@ -177,11 +191,30 @@ class LogPanel(QGroupBox):
         self.view.clear()
 
     def _save(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Save log", "session.log")
+        from . import log_export
+        path, fmt = log_export.ask_save_path(self, "Save log", "session")
+        if path:
+            self.save_to(path, fmt)
+
+    def save_to(self, path: str, fmt: str = None) -> None:
+        """The log as the view shows it (what the filter lets through, with
+        the timestamps): plain text, or with its colours (log_export; *fmt*
+        None: the one *path*'s extension names)."""
+        from . import log_export
+        if fmt is None:
+            fmt = log_export.format_for_path(path)
         if path:
             try:
-                with open(path, "w", encoding="utf-8") as fh:
-                    fh.write(self.view.toPlainText())
+                if fmt in ("txt", "log"):
+                    with open(path, "w", encoding="utf-8") as fh:
+                        fh.write(self.view.toPlainText())
+                else:
+                    palette = self.view.palette()
+                    page = log_export.Page(palette.text().color().name(),
+                                           palette.base().color().name(),
+                                           self.view.font().family(),
+                                           int(self.view.font().pointSizeF() or 9))
+                    log_export.export(path, fmt, self._coloured_items(), page)
             except OSError as exc:
                 self.append(f"[ERROR] Could not save the log to {path}: {exc}")
                 return
