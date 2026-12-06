@@ -648,7 +648,8 @@ sshcentral-gui
   the session (its kind, name, address, OS or USB adapter, jump host). Nothing
   is sent to the target.
 - A **start page** while no session is open: New session, Open session, Local
-  terminal, Set up SSH server (File → Start page brings it back as a tab).
+  terminal, Set up SSH server (File → Start page brings it back as a tab). It fits
+  a small window or an embedding host's slot: a compact card, or the tiles alone.
 - **View → Layout**: Standard (page names under their icons) or Compact (icons
   only, slimmer rows), remembered.
 - **Real terminal** — htop, vim, less render correctly and give the screen back

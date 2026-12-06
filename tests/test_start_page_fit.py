@@ -1,9 +1,11 @@
 """The start page's card: in the middle of what the content area shows, both
-ways, and never cut — at the window sizes of 1366 x 768 and 1920 x 1080 screens
-at 100 % and 125 % Windows scaling, in the desktop app and inside a host
-application's window, with the Sessions panel pinned or not, Standard or
-Compact, the log shown or hidden. A page too small for the card scrolls; the
-tiles stack in one column rather than cut their titles."""
+ways, never cut and with no scroll bar — at the window sizes of 1366 x 768 and
+1920 x 1080 screens at 100 % and 125 % Windows scaling, in the desktop app and
+inside a host application's window, with the Sessions panel pinned or not,
+Standard or Compact, the log shown or hidden; and on its own in the slots an
+embedding host gives it (932 x 567 down to 600 x 250). The richest of its
+layouts that fits shows (full, compact, the tiles alone); the tiles stack
+rather than cut their titles."""
 
 from __future__ import annotations
 
@@ -68,8 +70,8 @@ def cut_text(home):
         if not card.rect().contains(QRect(tile.mapTo(card, QPoint(0, 0)), tile.size())):
             problems.append(f"tile {tile.accessibleName()!r} is not inside the card")
     for label in card.findChildren(QLabel):
-        if label.isHidden() or not label.text():
-            continue
+        if not label.isVisibleTo(card) or not label.text():
+            continue                     # (a part the layout that shows leaves out)
         what = f"{label.objectName()} {label.text()[:24]!r}"
         metrics = label.fontMetrics()
         inner = label.contentsRect()
@@ -90,13 +92,43 @@ def cut_text(home):
     return problems
 
 
+def scroll_bars(page):
+    """Which of the start page's scroll bars show: (across, up and down)."""
+    scroll = page.findChild(QScrollArea, "startScroll")
+    return tuple(bar.maximum() > bar.minimum() for bar in (scroll.horizontalScrollBar(),
+                                                            scroll.verticalScrollBar()))
+
+
+def fitting_layout(page):
+    """A layout that would fit the page without a scroll bar; None if none."""
+    from sshcentral.gui.start_page import LAYOUTS
+    shown = page.layout_name
+    found = None
+    for name in LAYOUTS:
+        page._use_layout(name)
+        need = page._needs(page.width())
+        if need is not None and need <= page.height():
+            found = name
+            break
+    page._use_layout(shown)
+    page._fit_page()
+    settle()
+    return found
+
+
 def check_window(win, top, sizes, label):
-    """Every size: centred (unless the page scrolls up and down) and nothing cut."""
+    """Every size: centred, nothing cut, and no scroll bar while one of the
+    page's layouts fits (a page smaller than even the tiles scrolls)."""
     failures = []
     for width, height in sizes:
         top.resize(width, height)
         dx, dy = centre_offsets(win, top)
         where = f"{label} {width}x{height}"
+        if any(scroll_bars(win._home)):
+            fits = fitting_layout(win._home)
+            if fits:
+                failures.append(f"{where}: a scroll bar, though the {fits} layout fits (page "
+                                f"{win._home.width()}x{win._home.height()})")
         if abs(dx) > 1:
             failures.append(f"{where}: the card is {dx:+.1f} px off the middle across")
         if abs(dy) > 1:
@@ -149,9 +181,79 @@ def pin_sessions(win, pinned):
     win.toggle_sidebar(pinned)
 
 
+# the slots an embedding host gives the page (logical px)
+SLOTS = [(932, 567), (719, 416), (719, 303), (600, 250)]
+
+
+def richer_fits(page):
+    """A layout richer than the one shown that would fit the page too (the
+    page should show that one); None if there is none."""
+    from sshcentral.gui.start_page import LAYOUTS
+    shown = page.layout_name
+    found = None
+    for name in LAYOUTS[:LAYOUTS.index(shown)]:
+        page._use_layout(name)
+        need = page._needs(page.width())
+        if need is not None and need <= page.height():
+            found = name
+            break
+    page._use_layout(shown)
+    page._fit_page()
+    settle()
+    return found
+
+
+def run_slot_checks():
+    """The page on its own in each slot: no scroll bar, nothing cut, the card
+    in the middle, the richest layout that fits; the failures."""
+    from sshcentral.gui.start_page import StartPage
+    failures = []
+    win = desktop_window()
+    try:
+        for width, height in SLOTS + [(1400, 900)]:
+            page = StartPage(win, win.store)
+            page.setStyleSheet(win.styleSheet())
+            page.resize(width, height)
+            page.show()
+            settle()
+            where = f"slot {width}x{height} ({page.layout_name})"
+            try:
+                if any(scroll_bars(page)):
+                    failures.append(f"{where}: a scroll bar")
+                failures += [f"{where}: {p}" for p in cut_text(page)]
+                card = QRect(page.card.mapTo(page, QPoint(0, 0)), page.card.size())
+                dx = (card.left() + card.right()) / 2 - (width - 1) / 2
+                dy = (card.top() + card.bottom()) / 2 - (height - 1) / 2
+                if abs(dx) > 1 or abs(dy) > 1:
+                    failures.append(f"{where}: the card is {dx:+.1f}, {dy:+.1f} px off")
+                tiles = list(page.tiles.values())
+                if sorted(tiles, key=lambda t: (t.y(), t.x())) != tiles:
+                    failures.append(f"{where}: the tiles are out of order")
+                brief = page.layout_name != "full"
+                for tile in tiles:
+                    if tile.text_label.isVisibleTo(tile) == brief:
+                        failures.append(f"{where}: {tile.accessibleName()}'s line shown={not brief}")
+                    if not tile.toolTip():
+                        failures.append(f"{where}: {tile.accessibleName()} has no tooltip")
+                richer = richer_fits(page)
+                if richer:
+                    failures.append(f"{where}: the {richer} layout would fit")
+                if (width, height) == (1400, 900) and page.layout_name != "full":
+                    failures.append(f"{where}: not the full card on a large page")
+            finally:
+                page.hide()
+                page.deleteLater()
+                settle()
+    finally:
+        win.hide()
+        win.deleteLater()
+    settle()
+    return failures
+
+
 def run_checks():
     """Every case, in this process; the failures."""
-    failures = []
+    failures = run_slot_checks()
     win = desktop_window()
     try:
         for compact in (False, True):
@@ -179,6 +281,16 @@ def run_checks():
         host.deleteLater()
     settle()
     return failures
+
+
+def test_the_page_fits_an_embedding_hosts_slot_without_a_scroll_bar(saved_settings):
+    """An embedding host's slot (932 x 567 down to 600 x 250): the card scrolled
+    in it (a fixed 600 x 519 card). Now the richest layout that fits shows —
+    the full card, the compact one (logo, name, the tiles' titles), or the
+    tiles alone — in the middle, nothing cut, no scroll bar. (At 125 %: see
+    the test below, which runs these too.)"""
+    failures = run_slot_checks()
+    assert not failures, "\n".join(failures[:40])
 
 
 def test_the_card_is_centred_and_nothing_is_cut_at_100_percent(saved_settings):
@@ -257,14 +369,22 @@ def test_the_tiles_stack_in_one_column_when_two_would_cut_their_titles(saved_set
 
         seen = set()
         for width, pinned in ((1400, False), (900, False), (700, True), (560, True)):
-            win.resize(width, 800)
+            # tall enough for the full card, also in one column (the rule here
+            # is the full card's; the compact one has its own)
+            win.resize(width, 1300)
             pin_sessions(win, pinned)
-            assert columns() == (2 if two_fit() else 1), (width, pinned)
-            seen.add(columns())
+            settle()
+            if width == 560:             # narrower than the full card can be
+                assert home.layout_name in ("full", "compact"), home.layout_name
+            else:
+                assert home.layout_name == "full", (width, pinned, home.height())
+            if home.layout_name == "full":
+                assert columns() == (2 if two_fit() else 1), (width, pinned)
+                seen.add(columns())
             assert not cut_text(home), (width, pinned)
             # in their order: across, then down
             assert sorted(tiles, key=lambda t: (t.y(), t.x())) == tiles
-        assert 1 in seen                   # the 560 px window with the panel pinned
+        assert 1 in seen                   # a narrow page: one column in the full card
         pin_sessions(win, False)
     finally:
         win.hide()

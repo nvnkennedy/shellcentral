@@ -491,6 +491,7 @@ def _layout_rules(c: dict, name: str) -> str:
     QScrollArea#startScroll QWidget#qt_scrollarea_viewport {{ background: {c['panel']}; }}
     QFrame#startCard {{ background: {c['raised']}; border: 1px solid {c['border']};
         border-radius: 12px; }}
+    QWidget#startPart {{ background: transparent; }}
     QLabel#startName {{ color: {atext}; font-size: 17pt; font-weight: 600; }}
     QLabel#startTagline {{ color: {c['dim']}; font-size: 9.5pt; }}
     QLabel#startSection {{ color: {c['dim']}; font-size: 8pt; font-weight: 600; }}

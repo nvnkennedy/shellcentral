@@ -3,6 +3,21 @@
 All notable changes to SSH Central. Dates are ISO-8601. SSH Central carries on
 from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section.
 
+## 1.1.1 — 2026-12-06
+
+### Changed — GUI
+- **The start page fits the space it is given** — a small window, or the slot an
+  embedding host gives it — without a scroll bar while it can shrink. It was a
+  fixed card of about 600 x 520 in a scroll area, so a host's shorter slot scrolled
+  it. Now the richest of three layouts that fits shows, chosen again on every
+  resize: the full card; a compact card, with the logo and name over the four
+  tiles, each its icon and title (the line under the title becomes the tile's
+  tooltip), four across, else two by two (titles wrapped word by word where
+  needed); or the tiles alone. Only a page smaller than the tiles scrolls. The
+  embedding API is unchanged (`home=True`). Tested at 932 x 567, 719 x 416,
+  719 x 303 and 600 x 250 at 100 % and 125 % scaling, and at the window sizes of
+  1366 x 768 and 1920 x 1080 screens.
+
 ## 1.1.0 — 2026-12-06
 
 ### New
