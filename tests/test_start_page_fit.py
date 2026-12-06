@@ -20,8 +20,8 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtCore import QPoint, QRect  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import (QApplication, QGridLayout, QLabel, QMainWindow,  # noqa: E402
-                               QScrollArea, QStatusBar, QToolBar, QToolButton)
+from PySide6.QtWidgets import (QApplication, QGridLayout, QLabel, QLayout,  # noqa: E402
+                               QMainWindow, QScrollArea, QStatusBar, QToolBar, QToolButton)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -108,7 +108,10 @@ def page_need(page, name):
     for part in (page.header, page.intro, page._gap, page.more, page.card):
         part.updateGeometry()
     inner = page.findChild(QScrollArea, "startScroll").widget()
-    page.card.layout().invalidate()
+    # every layout on the page: a nested one remembers the card's previous
+    # maximum width and height (this measure must not take them over)
+    for layout in inner.findChildren(QLayout):
+        layout.invalidate()
     inner.layout().invalidate()
     if page._card_width(width) < page.card.layout().totalMinimumSize().width():
         return None
@@ -320,11 +323,12 @@ def test_the_card_is_centred_and_nothing_is_cut_at_100_percent(saved_settings):
     assert not failures, "\n".join(failures[:40])
 
 
-def run_scaled(tmp_path, scale, call):
+def run_scaled(tmp_path, scale, call, segoe_only=False):
     """*call* (code returning the failures) in a process of its own at *scale*
     (QT_SCALE_FACTOR, as Qt scales on such a screen), with the system's fonts
-    and, on Windows, its UI font, Segoe UI 9 pt: the text as wide as the user
-    sees it. The failures; skips where Segoe UI is not there."""
+    and, where it is there (Windows), its UI font, Segoe UI 9 pt: the text as
+    wide as the user sees it. The failures. *segoe_only*: skip without Segoe UI
+    (elsewhere the default font is used)."""
     home = tmp_path / "home"
     state = home / ".sshcentral"
     for folder in (state, home / "AppData" / "Roaming", home / "AppData" / "Local",
@@ -346,15 +350,18 @@ def run_scaled(tmp_path, scale, call):
             "from PySide6.QtGui import QFont, QFontInfo\n"
             "from PySide6.QtWidgets import QApplication\n"
             "app = QApplication([])\n"
+            "default = app.font()\n"
             "app.setFont(QFont('Segoe UI', 9))\n"
             "if QFontInfo(app.font()).family() != 'Segoe UI':\n"
-            "    print('NOFONT', flush=True); sys.exit(0)\n"
+            "    print('NOFONT', flush=True)\n"
+            f"    if {segoe_only!r}: sys.exit(0)\n"
+            "    app.setFont(default)\n"
             "import test_start_page_fit as t\n"
             f"assert QApplication.primaryScreen().devicePixelRatio() == {scale}\n"
             f"print('FAILURES' + json.dumps({call}), flush=True)\n")
     done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env,
                           capture_output=True, text=True, timeout=240)
-    if "NOFONT" in done.stdout:
+    if "NOFONT" in done.stdout and segoe_only:
         pytest.skip("no Segoe UI here")
     lines = [line for line in done.stdout.splitlines() if line.startswith("FAILURES")]
     assert lines, f"the check did not run:\n{done.stdout[-2000:]}\n{done.stderr[-3000:]}"
@@ -362,17 +369,18 @@ def run_scaled(tmp_path, scale, call):
 
 
 def test_the_card_is_centred_and_nothing_is_cut_at_125_percent(tmp_path):
-    """The same at 125 % Windows scaling, in Segoe UI."""
+    """The same at 125 % Windows scaling (in Segoe UI where it is there)."""
     failures = run_scaled(tmp_path, 1.25, "t.run_checks()")
     assert not failures, "\n".join(failures[:40])
 
 
 @pytest.mark.parametrize("scale", [1, 1.25])
-def test_a_hosts_932_x_567_slot_shows_the_full_card_in_segoe_ui(tmp_path, scale):
-    """In Segoe UI the full card needs 566 px of the 567 px slot: it shows
-    there (the card's frame was counted twice, and the compact card showed
-    though the full one fitted); the smaller slots as before."""
-    failures = run_scaled(tmp_path, scale, "t.run_slot_checks({(932, 567): 'full'})")
+def test_a_hosts_slots_in_segoe_ui_at_100_and_125_percent(tmp_path, scale):
+    """The slots in Windows' own font: in the 932 x 567 slot the full card
+    needs 566 px, and the compact card showed (its frame was counted twice);
+    measured against Qt's own layout of the page, the richest layout that
+    fits must show."""
+    failures = run_scaled(tmp_path, scale, "t.run_slot_checks()", segoe_only=True)
     assert not failures, "\n".join(failures[:40])
 
 
@@ -443,3 +451,51 @@ def test_the_card_is_centred_right_after_opening_and_after_the_last_tab_closes(
     finally:
         win.hide()
         win.deleteLater()
+
+
+def font_change_failures():
+    """Pages 1000 px wide, 600 to 700 px high: a theme's larger fonts, then a
+    refresh at once (as the window does after a theme change); the pages that
+    kept a scroll bar although a layout fits."""
+    from PySide6.QtTest import QTest
+    from sshcentral.gui.start_page import StartPage
+    failures = []
+    win = desktop_window()
+    base = win.styleSheet()
+    big = base + (" QLabel#startTileTitle { font-size: 12pt; } QLabel#startHint { font-size: 11pt; }"
+                  " QLabel#startTagline { font-size: 12pt; } QLabel#startName { font-size: 22pt; }")
+    try:
+        for height in range(600, 700, 2):
+            page = StartPage(win, win.store)
+            try:
+                page.setStyleSheet(base)
+                page.resize(1000, height)
+                page.show()
+                settle()
+                page.setStyleSheet(big)
+                page.refresh()
+                settle()
+                QTest.qWait(30)
+                settle()
+                if any(scroll_bars(page)):
+                    fits = fitting_layout(page)
+                    if fits:
+                        failures.append(f"1000x{height}: {page.layout_name} with a scroll "
+                                        f"bar, though {fits} fits")
+            finally:
+                page.hide()
+                page.deleteLater()
+                settle()
+    finally:
+        win.hide()
+        win.deleteLater()
+    settle()
+    return failures
+
+
+def test_larger_fonts_then_a_refresh_leave_no_needless_scroll_bar(tmp_path):
+    """The sizes a refresh measured right after a theme's new fonts (before the
+    tiles' and hints' own layouts had them) were kept: at 1000 x 636, in
+    Segoe UI, the compact card showed with a scroll bar though it fits."""
+    failures = run_scaled(tmp_path, 1, "t.font_change_failures()", segoe_only=True)
+    assert not failures, "\n".join(failures[:40])

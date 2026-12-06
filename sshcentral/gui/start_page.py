@@ -29,8 +29,9 @@ import os
 
 from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
-                               QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QLayout,
+                               QPushButton, QScrollArea, QSizePolicy, QToolButton,
+                               QVBoxLayout, QWidget)
 
 from .. import __version__
 from . import glyphs, qtutil, theme
@@ -345,10 +346,14 @@ class StartPage(QWidget):
         narrow without cutting a title."""
         width = self._card_width(page_width)
         self._fit_tiles(width)
+        # every layout in the card measured anew: what was hidden or shown, a
+        # label's new text, a theme's new font (the tiles' own rows, the hints')
         for part in (self.header, self.intro, self._gap, self.more):
-            part.updateGeometry()            # (a label's new text or font counts now)
+            part.updateGeometry()
+        for inner in self.card.findChildren(QLayout):
+            inner.invalidate()
         layout = self.card.layout()
-        layout.invalidate()                  # (what was hidden or shown counts)
+        layout.invalidate()
         if width < layout.totalMinimumSize().width():
             return None
         # (the card's frame is in its contents margins: counted in these)
@@ -403,8 +408,13 @@ class StartPage(QWidget):
         super().changeEvent(event)
         if event.type() in (QEvent.StyleChange, QEvent.FontChange):
             # a theme's fonts: other sizes, once its children have them too
+            # (forgotten again then: a refresh may have measured in between)
             self._forget_sizes()
-            qtutil.single_shot(0, self, self._fit_page)
+            qtutil.single_shot(0, self, self._refit)
+
+    def _refit(self):
+        self._forget_sizes()
+        self._fit_page()
 
     # ---- the tiles ----------------------------------------------------------
     def _place_tiles(self, columns):
