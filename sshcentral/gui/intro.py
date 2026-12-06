@@ -2,7 +2,7 @@
 lines, a frame with SSH Central's name and version in its top edge, the session as
 coloured chips inside it, and what SSH Central is in its bottom edge::
 
-    ┌──────── • SSH Central 1.1.0 • ────────┐
+    ┌──────── • SSH Central 1.1.1 • ────────┐
     │ SSH session  target-ecu  myuser@10.0.0.12:22  Linux │
     └───── SSH / serial / SFTP toolkit ─────┘
 
