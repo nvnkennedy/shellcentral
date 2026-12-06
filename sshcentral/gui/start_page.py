@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushBu
                                QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from .. import __version__
-from . import glyphs, theme
+from . import glyphs, qtutil, theme
 
 CARD_WIDTH = 600            # the full card at its widest
 CARD_WIDE = 880             # the compact card at its widest (four tiles across)
@@ -184,6 +184,7 @@ class StartPage(QWidget):
         self.layout_name = ""                 # which of LAYOUTS shows (see _fit_page)
         self._fitting = False
         self._ready = False                   # built (events can come before)
+        self._sizes = {}                      # (layout, page width) -> need (see _need)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
@@ -344,13 +345,31 @@ class StartPage(QWidget):
         narrow without cutting a title."""
         width = self._card_width(page_width)
         self._fit_tiles(width)
+        for part in (self.header, self.intro, self._gap, self.more):
+            part.updateGeometry()            # (a label's new text or font counts now)
         layout = self.card.layout()
         layout.invalidate()                  # (what was hidden or shown counts)
         if width < layout.totalMinimumSize().width():
             return None
+        # (the card's frame is in its contents margins: counted in these)
         height = layout.totalHeightForWidth(width) if layout.hasHeightForWidth() \
             else layout.totalSizeHint().height()
-        return height + 2 * self.card.frameWidth() + 2 * self._page_margin
+        return height + 2 * self._page_margin
+
+    def _need(self, name, page_width):
+        """_needs for layout *name*, remembered per width: the sizes change only
+        with the text or the theme (see _forget_sizes), and measuring another
+        layout shows and hides parts of the card."""
+        key = (name, page_width)
+        if key not in self._sizes:
+            if len(self._sizes) > 512:
+                self._sizes.clear()
+            self._use_layout(name)
+            self._sizes[key] = self._needs(page_width)
+        return self._sizes[key]
+
+    def _forget_sizes(self):
+        self._sizes.clear()
 
     def _fit_page(self):
         """The richest layout whose card fits the page without a scroll bar;
@@ -360,11 +379,13 @@ class StartPage(QWidget):
         self._fitting = True
         try:
             width, height = self.width(), self.height()
+            chosen = LAYOUTS[-1]
             for name in LAYOUTS:
-                self._use_layout(name)
-                need = self._needs(width)
+                need = self._need(name, width)
                 if need is not None and need <= height:
+                    chosen = name
                     break
+            self._use_layout(chosen)
             self._fit_tiles(self._card_width(width))
         finally:
             self._fitting = False
@@ -374,13 +395,16 @@ class StartPage(QWidget):
         super().resizeEvent(event)
 
     def showEvent(self, event):  # noqa: N802 - Qt API
+        self._forget_sizes()             # (a theme may have changed meanwhile)
         self._fit_page()
         super().showEvent(event)
 
     def changeEvent(self, event):  # noqa: N802 - Qt API
         super().changeEvent(event)
         if event.type() in (QEvent.StyleChange, QEvent.FontChange):
-            self._fit_page()             # a theme's fonts: other sizes
+            # a theme's fonts: other sizes, once its children have them too
+            self._forget_sizes()
+            qtutil.single_shot(0, self, self._fit_page)
 
     # ---- the tiles ----------------------------------------------------------
     def _place_tiles(self, columns):
@@ -462,5 +486,6 @@ class StartPage(QWidget):
                  else f"{open_now} open." if open_now else "New session adds one.")
         self.footer.setText(f"{what}, {state}   ·   SSH Central {__version__}")
         self.tiles["open"].setEnabled(bool(saved))
+        self._forget_sizes()             # (another theme: other sizes; a longer footer)
         if self.isVisible():
-            self._fit_page()             # (another theme: other sizes; a longer footer)
+            self._fit_page()

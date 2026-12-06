@@ -99,21 +99,43 @@ def scroll_bars(page):
                                                             scroll.verticalScrollBar()))
 
 
-def fitting_layout(page):
-    """A layout that would fit the page without a scroll bar; None if none."""
+def page_need(page, name):
+    """The page height layout *name* needs, as Qt's layout of the page says
+    (not the page's own measuring); None if the card cannot be that narrow."""
+    page._use_layout(name)
+    width = page.width()
+    page._fit_tiles(page._card_width(width))
+    for part in (page.header, page.intro, page._gap, page.more, page.card):
+        part.updateGeometry()
+    inner = page.findChild(QScrollArea, "startScroll").widget()
+    page.card.layout().invalidate()
+    inner.layout().invalidate()
+    if page._card_width(width) < page.card.layout().totalMinimumSize().width():
+        return None
+    return inner.heightForWidth(width)
+
+
+def fitting_layouts(page, names=None):
+    """The layouts (of *names*, else all) that fit the page without a scroll
+    bar, richest first; the page as it was after."""
     from sshcentral.gui.start_page import LAYOUTS
     shown = page.layout_name
-    found = None
-    for name in LAYOUTS:
-        page._use_layout(name)
-        need = page._needs(page.width())
+    fits = []
+    for name in (names if names is not None else LAYOUTS):
+        need = page_need(page, name)
         if need is not None and need <= page.height():
-            found = name
-            break
+            fits.append(name)
     page._use_layout(shown)
+    page._forget_sizes()
     page._fit_page()
     settle()
-    return found
+    return fits
+
+
+def fitting_layout(page):
+    """A layout that would fit the page without a scroll bar; None if none."""
+    fits = fitting_layouts(page)
+    return fits[0] if fits else None
 
 
 def check_window(win, top, sizes, label):
@@ -189,23 +211,15 @@ def richer_fits(page):
     """A layout richer than the one shown that would fit the page too (the
     page should show that one); None if there is none."""
     from sshcentral.gui.start_page import LAYOUTS
-    shown = page.layout_name
-    found = None
-    for name in LAYOUTS[:LAYOUTS.index(shown)]:
-        page._use_layout(name)
-        need = page._needs(page.width())
-        if need is not None and need <= page.height():
-            found = name
-            break
-    page._use_layout(shown)
-    page._fit_page()
-    settle()
-    return found
+    richer = LAYOUTS[:LAYOUTS.index(page.layout_name)]
+    fits = fitting_layouts(page, richer) if richer else []
+    return fits[0] if fits else None
 
 
-def run_slot_checks():
+def run_slot_checks(expect=None):
     """The page on its own in each slot: no scroll bar, nothing cut, the card
-    in the middle, the richest layout that fits; the failures."""
+    in the middle, the richest layout that fits (and the layout *expect*
+    names for a slot, ``{(w, h): name}``); the failures."""
     from sshcentral.gui.start_page import StartPage
     failures = []
     win = desktop_window()
@@ -240,6 +254,9 @@ def run_slot_checks():
                     failures.append(f"{where}: the {richer} layout would fit")
                 if (width, height) == (1400, 900) and page.layout_name != "full":
                     failures.append(f"{where}: not the full card on a large page")
+                wanted = (expect or {}).get((width, height))
+                if wanted and page.layout_name != wanted:
+                    failures.append(f"{where}: the {wanted} layout expected")
             finally:
                 page.hide()
                 page.deleteLater()
@@ -303,9 +320,11 @@ def test_the_card_is_centred_and_nothing_is_cut_at_100_percent(saved_settings):
     assert not failures, "\n".join(failures[:40])
 
 
-def test_the_card_is_centred_and_nothing_is_cut_at_125_percent(tmp_path):
-    """The same at 125 % Windows scaling (QT_SCALE_FACTOR, as Qt scales on such
-    a screen), in a process of its own."""
+def run_scaled(tmp_path, scale, call):
+    """*call* (code returning the failures) in a process of its own at *scale*
+    (QT_SCALE_FACTOR, as Qt scales on such a screen), with the system's fonts
+    and, on Windows, its UI font, Segoe UI 9 pt: the text as wide as the user
+    sees it. The failures; skips where Segoe UI is not there."""
     home = tmp_path / "home"
     state = home / ".sshcentral"
     for folder in (state, home / "AppData" / "Roaming", home / "AppData" / "Local",
@@ -318,24 +337,42 @@ def test_the_card_is_centred_and_nothing_is_cut_at_125_percent(tmp_path):
                APPDATA=str(home / "AppData" / "Roaming"),
                LOCALAPPDATA=str(home / "AppData" / "Local"),
                TEMP=str(tmp_path / "temp"), TMP=str(tmp_path / "temp"),
-               QT_QPA_PLATFORM="offscreen", QT_SCALE_FACTOR="1.25",
+               QT_QPA_PLATFORM="offscreen", QT_SCALE_FACTOR=str(scale),
                PYTHONPATH=os.pathsep.join([ROOT, HERE, env.get("PYTHONPATH", "")]))
-    # the system's own fonts where there are (Segoe UI on Windows): the text as
-    # wide as the user sees it
     fonts = os.path.join(os.environ.get("WINDIR", ""), "Fonts")
     if os.name == "nt" and os.path.isdir(fonts):
         env["QT_QPA_FONTDIR"] = fonts
     code = ("import json, sys\n"
+            "from PySide6.QtGui import QFont, QFontInfo\n"
             "from PySide6.QtWidgets import QApplication\n"
             "app = QApplication([])\n"
+            "app.setFont(QFont('Segoe UI', 9))\n"
+            "if QFontInfo(app.font()).family() != 'Segoe UI':\n"
+            "    print('NOFONT', flush=True); sys.exit(0)\n"
             "import test_start_page_fit as t\n"
-            "assert QApplication.primaryScreen().devicePixelRatio() == 1.25\n"
-            "print('FAILURES' + json.dumps(t.run_checks()), flush=True)\n")
+            f"assert QApplication.primaryScreen().devicePixelRatio() == {scale}\n"
+            f"print('FAILURES' + json.dumps({call}), flush=True)\n")
     done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env,
                           capture_output=True, text=True, timeout=240)
+    if "NOFONT" in done.stdout:
+        pytest.skip("no Segoe UI here")
     lines = [line for line in done.stdout.splitlines() if line.startswith("FAILURES")]
     assert lines, f"the check did not run:\n{done.stdout[-2000:]}\n{done.stderr[-3000:]}"
-    failures = json.loads(lines[-1][len("FAILURES"):])
+    return json.loads(lines[-1][len("FAILURES"):])
+
+
+def test_the_card_is_centred_and_nothing_is_cut_at_125_percent(tmp_path):
+    """The same at 125 % Windows scaling, in Segoe UI."""
+    failures = run_scaled(tmp_path, 1.25, "t.run_checks()")
+    assert not failures, "\n".join(failures[:40])
+
+
+@pytest.mark.parametrize("scale", [1, 1.25])
+def test_a_hosts_932_x_567_slot_shows_the_full_card_in_segoe_ui(tmp_path, scale):
+    """In Segoe UI the full card needs 566 px of the 567 px slot: it shows
+    there (the card's frame was counted twice, and the compact card showed
+    though the full one fitted); the smaller slots as before."""
+    failures = run_scaled(tmp_path, scale, "t.run_slot_checks({(932, 567): 'full'})")
     assert not failures, "\n".join(failures[:40])
 
 
