@@ -148,16 +148,21 @@ def test_not_with_a_shell_that_is_not_posix(target, open_tab):
     assert typed_lines(state) == []
 
 
-def test_with_no_mark_in_time_the_output_is_shown_as_it_came(target, open_tab,
-                                                              monkeypatch):
+def test_with_no_mark_in_time_the_output_is_shown_but_not_the_line(target, open_tab,
+                                                                    monkeypatch):
+    """No mark (a shell without printf, a head unit's QNX): the line's echo
+    was shown after the hold, injected line and all."""
     from sshcentral.gui import session_widgets
     monkeypatch.setattr(session_widgets, "_LS_HOLD_MS", 300)
     (server, state) = target
     state["mark"] = False
     tab = open_tab(server.port)
     assert wait_until(lambda: typed_lines(state))
-    assert wait_until(lambda: "alias ls" in screen(tab.term), 5)
+    tab._send(b"after\r")                         # what the shell says next is shown
+    assert wait_until(lambda: "after" in screen(tab.term), 5)
     assert tab._ls_hold is None
+    text = screen(tab.term)
+    assert "alias" not in text and "7719" not in text and "BusyBox" in text
 
 
 def test_the_setting_is_in_settings_and_the_schema():

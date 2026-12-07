@@ -148,6 +148,10 @@ _LS_MARK = b"\x1b]7719;sshcentral\x07"
 # Over it, the line is the Tab list's set-up alone: under 250 by itself.
 _LS_PART = "alias ls >/dev/null 2>&1 || alias ls='ls --color=auto'"
 _LS_END = "printf '\\033]7719;sshcentral\\007'"
+# ksh's own print (-n: no new line after the mark): QNX's sh is a ksh without
+# printf ("sh: printf: cannot execute"), and with no mark the line's echo used
+# to be shown after the hold's 3 s
+_LS_END_KSH = "print -n '\\033]7719;sshcentral\\007'"
 _LINE_MAX = 250
 _ECHO_LEN = 10               # how much of the line's echo identifies it
 # a terminal's own answers to the shell (cursor position, who it is): not typing
@@ -158,6 +162,28 @@ _LS_GIVE_UP_S = 10.0         # no quiet prompt by then: no line for this session
 _LS_PROMPT_END = ("$", "#", ">", "%")
 _LS_HOLD_MS = 3000           # the most the output after the line is held back
 _LS_HOLD_MAX = 64 * 1024     # ... and the most of it
+
+
+def _without_echo(held: bytes, echo: bytes) -> bytes:
+    """*held* without the start line's echo (from where *echo* begins to the
+    end of that line), for output released with no mark: the line typed at
+    the session's start is never shown. The prompt line it was typed on is
+    drawn anew by what follows (the shell's next prompt)."""
+    at = held.find(echo) if echo else -1
+    if at < 0:
+        return held
+    end = held.find(b"\n", at)
+    if end < 0:                      # the echo has not ended: none of it is shown
+        return held[:at]
+    return held[:at] + b"\r\x1b[K" + held[end + 1:]
+
+
+# The server's own line at a login whose home folder does not exist (sshd's
+# "Could not chdir to home directory /root: No such file or directory", a
+# head unit's root): looked for only in a connection's first output, it goes
+# to the log instead of the terminal.
+_START_NOISE = re.compile(rb"(?:^|(?<=\n))Could not chdir to home directory [^\r\n]*\r*\n")
+_START_NOISE_BYTES = 4096
 
 
 def _ls_colours_wanted(handler) -> bool:
@@ -200,6 +226,7 @@ class _SshConnectThread(QThread):
         self._cancel = threading.Event()
         self.ls_colours = False          # the start line sets the ls alias (_LS_PART)
         self.linux = False               # ... and the target's kernel is Linux
+        self.timings = []                # (step, seconds) of this connect, for the log
 
     def cancel(self):
         """The tab closed: stop connecting (within a fraction of a second)."""
@@ -207,13 +234,22 @@ class _SshConnectThread(QThread):
 
     def run(self):
         h = None
+        last = time.monotonic()
+
+        def step(name):
+            nonlocal last
+            now = time.monotonic()
+            self.timings.append((name, now - last))
+            last = now
         try:
             h = SSHHandler(self.cfg, safe=True, quiet=True, log_callback=self._log)
             res = h.connect(cancel=self._cancel)
             if isinstance(res, OperationResult) and not res.success:
                 self.fail.emit(str(res.error)); return
+            step("sign-in")
             sh = h.open_shell()
             shell = sh.value if isinstance(sh, OperationResult) else sh
+            step("shell")
             # Probe the remote OS HERE: it costs one or two round trips, and the
             # welcome banner and the Logs tab then read the cached answer instead
             # of running commands on the GUI thread.
@@ -221,10 +257,12 @@ class _SshConnectThread(QThread):
                 h.detect_os()
             except Exception:
                 pass
+            step("system check")
             try:
                 self.ls_colours, self.linux = _ls_probe(h)
             except Exception:
                 self.ls_colours = self.linux = False
+            step("ls check")
             self.ok.emit(h, shell)
         except Exception as exc:
             if h is not None:
@@ -351,13 +389,25 @@ class SshSessionWidget(QWidget):
         self._ls_linux = False             # the target's kernel is Linux (a long line fits)
         self._line_echo = b""              # how the start line's echo begins
         self._ls_input_seen = False        # typed or sent since this connection opened
+        self._start_noise = 0              # bytes of the first output still looked at
+        self._opened_at = None             # time.monotonic() the connect started
         self._ls_last_output = 0.0
         self._ls_waiting_since = None      # looking for the first prompt since
         self._tabs = None                  # Tab completion (see tab_completion.py)
-        self.term.on_reconnect = self._manual_reconnect   # Ctrl-R when disconnected
+        self.term.on_reconnect = self._manual_reconnect   # Shift+R when disconnected
         self._connect()
 
+    def _log_timings(self, timings):
+        """One line in the log: where the time to open the session went."""
+        if not timings or self._opened_at is None:
+            return
+        total = time.monotonic() - self._opened_at
+        steps = ", ".join(f"{name} {seconds:.2f} s" for name, seconds in timings)
+        self.log.emit(f"[INFO] {self.session.get('name', '')}: open in {total:.2f} s "
+                      f"({steps})")
+
     def _connect(self):
+        self._opened_at = time.monotonic()
         # (the previous attempt has finished; parking is only a safety net)
         qtutil.park_thread(self._ct, orphan={"ok": lambda h, _shell: _close_handler(h)})
         self._ct = _SshConnectThread(self._cfg, self._engine_log)
@@ -392,19 +442,24 @@ class SshSessionWidget(QWidget):
             return
         if now - self._ls_last_output < _LS_QUIET_S or not self._at_first_prompt():
             return
+        if self._opened_at is not None:      # (once per connection: the log's timings)
+            self.log.emit(f"[INFO] {self.session.get('name', '')}: first prompt "
+                          f"{self._ls_last_output - self._opened_at:.2f} s after the start")
+            self._opened_at = None
         tabs = self._tabs
         tab_part = tabs.setup_part() if tabs is not None else ""
         if tab_part is None:
             return                       # the Tab list's probe has not answered yet
         parts = [part for part in ((_LS_PART if self._ls_wanted else ""), tab_part) if part]
-        if (len(" " + "; ".join(parts + [_LS_END]) + "\r") > _LINE_MAX and len(parts) > 1
+        end = _LS_END_KSH if getattr(tabs, "kind", None) == "ksh" else _LS_END
+        if (len(" " + "; ".join(parts + [end]) + "\r") > _LINE_MAX and len(parts) > 1
                 and not self._ls_linux and getattr(tabs, "kind", None) != "bash"):
             parts = [tab_part]           # (the shorter line: the Tab list's set-up)
         self._stop_ls_line()
         if not parts:
             return
         # a leading space: shells that honour it keep the line out of their history
-        line = (" " + "; ".join(parts + [_LS_END]) + "\r").encode()
+        line = (" " + "; ".join(parts + [end]) + "\r").encode()
         self._line_echo = line[:_ECHO_LEN]
         hold = self._ls_hold = (bytearray(), time.monotonic())
         self._writer.send(line)                  # (not _send: that is the user's input)
@@ -433,6 +488,8 @@ class SshSessionWidget(QWidget):
             data = reader.pull(maxn)
             if data:
                 self._ls_last_output = time.monotonic()
+                if self._start_noise > 0 and reader is self.reader:
+                    data = self._drop_start_noise(data)
             if self._ls_hold is None or reader is not self.reader:
                 return data
             held, _since = self._ls_hold
@@ -454,6 +511,18 @@ class SshSessionWidget(QWidget):
             return b""
         return pull
 
+    def _drop_start_noise(self, data: bytes) -> bytes:
+        """*data*, from a connection's first output, without the server's
+        "Could not chdir to home directory" line (see _START_NOISE)."""
+        self._start_noise -= len(data)
+        found = _START_NOISE.search(data)
+        if found is None:
+            return data
+        self._start_noise = 0            # (once per connection)
+        said = found.group().decode("utf-8", "replace").strip()
+        self.log.emit(f"[INFO] {self.session.get('name', '')}: the server said: {said}")
+        return data[:found.start()] + data[found.end():]
+
     def _show_held_output(self):
         """The connection ends or is replaced: what the start line held back is
         shown once the output still on its way has gone through the hold (in
@@ -471,7 +540,8 @@ class SshSessionWidget(QWidget):
             return
         hold, self._ls_hold = self._ls_hold, None
         if hold is not None and hold[0] and not self._closed:
-            self.term.feed_output(bytes(hold[0]))     # (through the Tab list's filter)
+            # (through the Tab list's filter; the line's echo is never shown)
+            self.term.feed_output(_without_echo(bytes(hold[0]), self._line_echo))
 
     def _drop_reader(self):
         """Stop the current reader without waiting on the GUI thread. It is
@@ -493,7 +563,7 @@ class SshSessionWidget(QWidget):
         if self._closed:                   # the tab was closed while connecting
             _close_handler(handler)
             return
-        # re-entrant: this also runs on a successful auto/Ctrl-R reconnect, so
+        # re-entrant: this also runs on a successful auto/Shift+R reconnect, so
         # tear down the previous connection's pieces first.
         was_reconnect = self._reconnecting
         self._reconnecting = False
@@ -534,11 +604,13 @@ class SshSessionWidget(QWidget):
         # the GUI drains on a timer, and is told when output had to be skipped
         self._ls_input_seen = False
         self._ls_last_output = time.monotonic()
+        self._start_noise = _START_NOISE_BYTES
         self._stop_ls_line()
         self.term.set_source(self._shown_output(self.reader), self.reader.take_dropped)
         probe = self.sender() if hasattr(self.sender(), "ls_colours") else self._ct
         self._ls_wanted = bool(getattr(probe, "ls_colours", False))
         self._ls_linux = bool(getattr(probe, "linux", False))
+        self._log_timings(getattr(probe, "timings", None))
         self._start_ls_line()            # (the ls alias, the Tab list's set-up, or nothing)
         # (before connected: what a host sends from that signal counts as typed,
         # and no setup line goes in after it)
@@ -654,7 +726,7 @@ class SshSessionWidget(QWidget):
     def _on_disconnected(self):
         # the reader signals this when the channel ends: either the remote shell
         # ended (exit / logout, or an account whose shell quits at once) — then
-        # it stays down until Ctrl+R — or the link died, and it reconnects
+        # it stays down until Shift+R — or the link died, and it reconnects
         # automatically for ~30 s
         if self._user_closed or self._reconnecting:
             return
@@ -701,7 +773,7 @@ class SshSessionWidget(QWidget):
         self.status.setText(f"Session ended — {host}")
         how = f" (exit status {status})" if status not in (None, -1) else ""
         self.term.notice(f"\r\n\x1b[33m[the remote shell ended{how}]"
-                         f"\x1b[0m  press \x1b[1mCtrl+R\x1b[0m to reconnect\r\n"
+                         f"\x1b[0m  press \x1b[1mShift+R\x1b[0m to reconnect\r\n"
                          .encode("utf-8"))
         self.term.reconnect_armed = True
         self.log.emit(f"[INFO] {self.session.get('name')}: the remote shell ended{how}")
@@ -733,11 +805,11 @@ class SshSessionWidget(QWidget):
             self.term.notice(b".")                       # progress dots
             qtutil.single_shot(3000, self, self._try_reconnect)
             return
-        # window elapsed -> stop and let the user retry with Ctrl+R
+        # window elapsed -> stop and let the user retry with Shift+R
         self._reconnecting = False
         self.status.setText("SSH connection closed")
         self.term.notice("\r\n\x1b[31m[SSH connection closed]\x1b[0m  press "
-                         "\x1b[1mCtrl+R\x1b[0m to reconnect\r\n".encode("utf-8"))
+                         "\x1b[1mShift+R\x1b[0m to reconnect\r\n".encode("utf-8"))
         self.term.reconnect_armed = True
         self.term.setFocus()
         self.connected.emit(False, f"SSH connection closed: {self.session.get('host')}")

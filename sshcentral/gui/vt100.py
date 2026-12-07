@@ -243,8 +243,8 @@ class Vt100Terminal(QWidget):
         # optional filter(data, feed) for the program's output (not our own
         # notices): it calls feed(bytes) with what is shown (see tab_completion)
         self.feed_filter = None
-        self.on_reconnect = None        # optional hook for Ctrl-R when disconnected
-        self.reconnect_armed = False    # when True, Ctrl-R reconnects (not shell search)
+        self.on_reconnect = None        # optional hook for Shift+R when disconnected
+        self.reconnect_armed = False    # when True, Shift+R / Ctrl+R reconnect
         self.cols, self.rows = cols, rows
         from . import settings
         try:
@@ -977,9 +977,9 @@ class Vt100Terminal(QWidget):
             # with text selected, Ctrl+C copies it (what a Windows user expects);
             # with nothing selected it is the interrupt, as always
             self.copy_selection(); self.clear_selection(); return
-        # Ctrl-R reconnects when the session is down (otherwise it's the shell's
-        # reverse-search as usual).
-        if self.reconnect_armed and ctrl and key == Qt.Key_R and self.on_reconnect:
+        # Shift+R (or Ctrl+R) reconnects when the session is down; while it is
+        # up they are the shell's (a capital R, reverse-search) as usual.
+        if self.reconnect_armed and (ctrl or shift) and key == Qt.Key_R and self.on_reconnect:
             try:
                 self.on_reconnect()
             except Exception:

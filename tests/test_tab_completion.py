@@ -781,4 +781,5 @@ def test_ksh_with_the_ls_alias_on_linux_gets_both_in_its_one_line(ssh_server, ss
         assert sw._LS_PART.encode() in line
     else:
         assert sw._LS_PART.encode() not in line and len(line) + 1 <= sw._LINE_MAX
-    assert len(" " + "; ".join([setup_part("ksh"), sw._LS_END]) + "\r") <= sw._LINE_MAX
+    assert line.endswith(sw._LS_END_KSH.encode())         # ksh's print: QNX has no printf
+    assert len(" " + "; ".join([setup_part("ksh"), sw._LS_END_KSH]) + "\r") <= sw._LINE_MAX

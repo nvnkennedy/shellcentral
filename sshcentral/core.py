@@ -784,6 +784,12 @@ class ShellSession:
         self.close()
 
 
+# A Unix shell's answer when uname cannot run (sh, bash, zsh, ksh, tcsh, fish;
+# "cannot execute" on a QNX head unit): the target is a Unix (see detect_os).
+_UNIX_SHELL_SAYS_NO = re.compile(r"uname: (?:command )?not found|uname: cannot execute"
+                                 r"|command not found: uname|unknown command: uname", re.I)
+
+
 # --------------------------------------------------------------------------- #
 # The handler
 # --------------------------------------------------------------------------- #
@@ -2247,6 +2253,9 @@ class SSHHandler:
         as Linux. We now probe ``uname -s`` alone (positively identifying the Unix
         family), and only if that doesn't look Unixy do we run ``cmd /c ver``,
         which reports Windows from cmd *and* PowerShell default shells alike.
+        A Unix shell's own "not found" / "cannot execute" for uname (a QNX head
+        unit whose exec sessions cannot start programs) answers it too: no
+        second probe (each one is a round trip while a session opens).
         """
         if self._remote_os:
             return self._remote_os
@@ -2257,6 +2266,8 @@ class SSHHandler:
         unixy = ("linux", "darwin", "bsd", "qnx", "sunos", "aix", "hp-ux",
                  "cygwin", "msys", "mingw", "unix")
         if probe.ok and any(k in out for k in unixy):
+            self._remote_os = "linux"
+        elif _UNIX_SHELL_SAYS_NO.search((probe.stderr or "") + (probe.stdout or "")):
             self._remote_os = "linux"
         else:
             # uname failed or was unrecognised — probe explicitly for Windows in a
