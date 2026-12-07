@@ -4,15 +4,15 @@ requires = ["setuptools>=77.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sshcentral"
-# single source of truth: sshcentral/__init__.py __version__ (see tool.setuptools.dynamic)
+name = "shellcentral"
+# single source of truth: shellcentral/__init__.py __version__ (see tool.setuptools.dynamic)
 dynamic = ["version"]
 description = "SSH / serial / SFTP toolkit for automotive & embedded work — a Python library, a CLI, and a Qt (PySide6) GUI with a real VT100 terminal. Native serial-over-RDP and offline OpenSSH install included."
 readme = "README.md"
 requires-python = ">=3.8"
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
-authors = [{ name = "SSH Central contributors" }]
+authors = [{ name = "Shell Central contributors" }]
 keywords = ["ssh", "sftp", "scp", "serial", "paramiko", "automation", "pyside6",
             "testing", "embedded", "automotive", "qnx", "rdp", "winrm"]
 classifiers = [
@@ -35,18 +35,18 @@ dependencies = [
     # single-file exe that unpacked itself on every start took 7 s and more.
     # Only where PySide6-Essentials has wheels: CPython on x64 Windows (3.8 to
     # 3.15) and on ARM64 Windows from 3.9 (PySide6 6.9 or later). A Windows
-    # without them (ARM64 with 3.8) runs the bundled app (sshcentral/bundled.py).
+    # without them (ARM64 with 3.8) runs the bundled app (shellcentral/bundled.py).
     # 32-bit Python on 64-bit Windows also says AMD64 here and has no wheels:
-    # there, pip install --no-deps sshcentral and the dependencies above.
+    # there, pip install --no-deps shellcentral and the dependencies above.
     # Other systems: the [gui] extra.
     "PySide6-Essentials>=6.5; sys_platform == 'win32' and platform_python_implementation == 'CPython' and python_version < '3.16' and (platform_machine == 'AMD64' or (platform_machine == 'ARM64' and python_version >= '3.9'))",
 ]
 
 [project.urls]
-Homepage = "https://nvnkennedy.github.io/sshcentral/"
-Repository = "https://github.com/nvnkennedy/sshcentral"
-Documentation = "https://github.com/nvnkennedy/sshcentral#readme"
-Changelog = "https://github.com/nvnkennedy/sshcentral/blob/main/CHANGELOG.md"
+Homepage = "https://nvnkennedy.github.io/shellcentral/"
+Repository = "https://github.com/nvnkennedy/shellcentral"
+Documentation = "https://github.com/nvnkennedy/shellcentral#readme"
+Changelog = "https://github.com/nvnkennedy/shellcentral/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 # PySide6 (Qt for Python, LGPL) for the GUI from source off Windows (Linux,
@@ -60,22 +60,22 @@ all = ["PySide6-Essentials>=6.5"]
 test = ["pytest>=7.0"]       # the test suite (no network / device / display needed)
 
 [project.scripts]
-sshcentral = "sshcentral.cli:main"
-sshcentral-setup = "sshcentral.cli:setup_server_main"
-sshcentral-docs = "sshcentral.cli:open_docs"
-sshcentral-shortcut = "sshcentral.cli:create_shortcut"
+shellcentral = "shellcentral.cli:main"
+shellcentral-setup = "shellcentral.cli:setup_server_main"
+shellcentral-docs = "shellcentral.cli:open_docs"
+shellcentral-shortcut = "shellcentral.cli:create_shortcut"
 
 [project.gui-scripts]
-sshcentral-gui = "sshcentral.cli:launch_gui"
+shellcentral-gui = "shellcentral.cli:launch_gui"
 
 [tool.setuptools]
-packages = ["sshcentral", "sshcentral.gui"]
+packages = ["shellcentral", "shellcentral.gui"]
 
 [tool.setuptools.dynamic]
-version = { attr = "sshcentral.__version__" }
+version = { attr = "shellcentral.__version__" }
 
 [tool.setuptools.package-data]
-sshcentral = ["*.ps1", "*.md", "py.typed", "openssh/*.zip", "assets/*.ico",
+shellcentral = ["*.ps1", "*.md", "py.typed", "openssh/*.zip", "assets/*.ico",
             "assets/*.png", "bin/*.zip"]
 
 [tool.pytest.ini_options]

@@ -9,7 +9,7 @@ import pytest
 
 pyte = pytest.importorskip("pyte")
 
-from sshcentral.gui.termscreen import TermScreen  # noqa: E402
+from shellcentral.gui.termscreen import TermScreen  # noqa: E402
 
 
 def make(cols=40, rows=6, history=100, reply=None):

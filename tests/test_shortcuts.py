@@ -20,11 +20,11 @@ import zipfile
 
 import pytest
 
-from sshcentral import bundled, cli, winlink
+from shellcentral import bundled, cli, winlink
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows shortcuts")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PACKAGE_ICON = os.path.join(ROOT, "sshcentral", "assets", "icon.ico")
+PACKAGE_ICON = os.path.join(ROOT, "shellcentral", "assets", "icon.ico")
 
 
 @pytest.fixture()
@@ -33,8 +33,8 @@ def folders(tmp_path, monkeypatch):
     desktop, programs = tmp_path / "Desktop", tmp_path / "Programs"
     desktop.mkdir()
     programs.mkdir()
-    paths = [str(desktop / "SSH Central.lnk"), str(programs / "SSH Central.lnk")]
-    monkeypatch.setattr(cli, "shortcut_paths", lambda name="SSH Central": list(paths))
+    paths = [str(desktop / "Shell Central.lnk"), str(programs / "Shell Central.lnk")]
+    monkeypatch.setattr(cli, "shortcut_paths", lambda name="Shell Central": list(paths))
     ran = []
 
     def no_powershell(cmd, *args, **kwargs):
@@ -54,16 +54,16 @@ def read(path):
 def single_file_exe(tmp_path, monkeypatch):
     """This process as the single-file exe: frozen, the package in its
     temporary _MEI folder, which goes when it ends."""
-    exe = tmp_path / "Downloads" / "sshcentral-gui.exe"
+    exe = tmp_path / "Downloads" / "shellcentral-gui.exe"
     exe.parent.mkdir()
     exe.write_bytes(b"MZ")
     mei = tmp_path / "Temp" / "_MEI00001a442"
-    (mei / "sshcentral" / "assets").mkdir(parents=True)
-    (mei / "sshcentral" / "assets" / "icon.ico").write_bytes(b"\0\0\1\0")
+    (mei / "shellcentral" / "assets").mkdir(parents=True)
+    (mei / "shellcentral" / "assets" / "icon.ico").write_bytes(b"\0\0\1\0")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "_MEIPASS", str(mei), raising=False)
     monkeypatch.setattr(sys, "executable", str(exe))
-    monkeypatch.setattr(cli, "__file__", str(mei / "sshcentral" / "cli.py"))
+    monkeypatch.setattr(cli, "__file__", str(mei / "shellcentral" / "cli.py"))
     monkeypatch.setattr(bundled, "source_of_running_app", lambda: None)
     return exe, mei
 
@@ -71,7 +71,7 @@ def single_file_exe(tmp_path, monkeypatch):
 def test_a_single_file_exe_makes_shortcuts_with_an_icon_that_lasts(folders, single_file_exe):
     """The user's shortcuts showed no icon: the single-file exe made them with
     the icon of its temporary folder (deleted when it ended), and gave the exe
-    Python's arguments (-m sshcentral.gui)."""
+    Python's arguments (-m shellcentral.gui)."""
     exe, mei = single_file_exe
     assert cli.create_desktop_shortcut()
     for path in folders:
@@ -85,21 +85,21 @@ def test_a_single_file_exe_makes_shortcuts_with_an_icon_that_lasts(folders, sing
 
 def test_a_pip_install_makes_shortcuts_to_the_bundled_app_that_outlive_updates(
         folders, tmp_path, monkeypatch):
-    app_zip = tmp_path / "sshcentral-gui.zip"
+    app_zip = tmp_path / "shellcentral-gui.zip"
     with zipfile.ZipFile(app_zip, "w") as archive:
-        archive.writestr("sshcentral-gui.exe", b"MZ")
+        archive.writestr("shellcentral-gui.exe", b"MZ")
     monkeypatch.setattr(bundled, "zip_path", lambda: str(app_zip))
     assert cli.create_desktop_shortcut()
     pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     for path in folders:
         info = read(path)
         assert os.path.normcase(info["target"]) == os.path.normcase(pyw)
-        assert info["args"] == "-m sshcentral.bundled"         # whichever version is installed
+        assert info["args"] == "-m shellcentral.bundled"         # whichever version is installed
         assert os.path.normcase(info["icon"]) == os.path.normcase(PACKAGE_ICON)
         assert info["app_id"] == bundled.APP_ID
     # a source checkout without the zip: the GUI from source
     monkeypatch.setattr(bundled, "zip_path", lambda: str(tmp_path / "none.zip"))
-    assert cli.shortcut_spec()["args"] == "-m sshcentral.gui"
+    assert cli.shortcut_spec()["args"] == "-m shellcentral.gui"
 
 
 def test_shortcuts_start_outside_site_packages(tmp_path, monkeypatch):
@@ -107,10 +107,10 @@ def test_shortcuts_start_outside_site_packages(tmp_path, monkeypatch):
     site-packages, an old backport there (enum34, typing) broke the start. A
     source checkout that is not installed starts beside its package."""
     pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    site = tmp_path / "Lib" / "site-packages" / "sshcentral" / "cli.py"
+    site = tmp_path / "Lib" / "site-packages" / "shellcentral" / "cli.py"
     monkeypatch.setattr(cli, "__file__", str(site))
     assert cli.shortcut_spec()["workdir"] == os.path.dirname(pyw)
-    checkout = tmp_path / "src" / "sshcentral" / "cli.py"
+    checkout = tmp_path / "src" / "shellcentral" / "cli.py"
     monkeypatch.setattr(cli, "__file__", str(checkout))
     assert cli.shortcut_spec()["workdir"] == str(tmp_path / "src")
 
@@ -119,11 +119,11 @@ def test_the_bundled_app_makes_shortcuts_through_the_python_that_unpacked_it(
         folders, tmp_path, monkeypatch):
     """Not to its own folder: app-<version> is gone after the next update."""
     pyw = tmp_path / "Python311" / "pythonw.exe"
-    package = tmp_path / "Python311" / "Lib" / "site-packages" / "sshcentral"
+    package = tmp_path / "Python311" / "Lib" / "site-packages" / "shellcentral"
     (package / "assets").mkdir(parents=True)
     pyw.write_bytes(b"MZ")
     (package / "assets" / "icon.ico").write_bytes(b"\0\0\1\0")
-    app_exe = tmp_path / "LocalAppData" / "SSH Central" / "app-1.0.1" / "sshcentral-gui.exe"
+    app_exe = tmp_path / "LocalAppData" / "Shell Central" / "app-1.0.1" / "shellcentral-gui.exe"
     app_exe.parent.mkdir(parents=True)
     app_exe.write_bytes(b"MZ")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
@@ -132,19 +132,19 @@ def test_the_bundled_app_makes_shortcuts_through_the_python_that_unpacked_it(
                         lambda: {"pythonw": str(pyw), "package": str(package)})
     assert cli.create_desktop_shortcut()
     info = read(folders[0])
-    assert (info["target"], info["args"]) == (str(pyw), "-m sshcentral.bundled")
+    assert (info["target"], info["args"]) == (str(pyw), "-m shellcentral.bundled")
     assert info["icon"] == str(package / "assets" / "icon.ico")
 
 
 def test_the_source_of_the_running_bundled_app(tmp_path, monkeypatch):
     app = tmp_path / "app-1.0.1"
     app.mkdir()
-    (app / "sshcentral-gui.exe").write_bytes(b"MZ")
+    (app / "shellcentral-gui.exe").write_bytes(b"MZ")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "executable", str(app / "sshcentral-gui.exe"))
+    monkeypatch.setattr(sys, "executable", str(app / "shellcentral-gui.exe"))
     assert bundled.source_of_running_app() is None          # not unpacked by us
     (app / bundled.STAMP).write_text("{}")
-    pyw, package = tmp_path / "pythonw.exe", tmp_path / "sshcentral"
+    pyw, package = tmp_path / "pythonw.exe", tmp_path / "shellcentral"
     (app / bundled.SOURCE).write_text(json.dumps({"pythonw": str(pyw), "package": str(package)}))
     assert bundled.source_of_running_app() is None          # that Python is gone
     pyw.write_bytes(b"MZ")
@@ -158,9 +158,9 @@ def test_broken_shortcuts_are_written_again_and_deleted_ones_stay_deleted(
     """The user's: the program an update took away, the icon in a deleted
     temporary folder, Python's arguments for an exe, no app ID."""
     desktop, programs = folders
-    gone = tmp_path / "site-packages" / "sshcentral" / "bin" / "sshcentral-gui.exe"
-    winlink.write(desktop, str(gone), "-m sshcentral.gui", str(gone.parent),
-                  str(tmp_path / "Temp" / "_MEI00001a442" / "sshcentral" / "assets" / "icon.ico"))
+    gone = tmp_path / "site-packages" / "shellcentral" / "bin" / "shellcentral-gui.exe"
+    winlink.write(desktop, str(gone), "-m shellcentral.gui", str(gone.parent),
+                  str(tmp_path / "Temp" / "_MEI00001a442" / "shellcentral" / "assets" / "icon.ico"))
     assert cli.refresh_shortcuts() == [desktop]
     info = read(desktop)
     assert info["args"] == cli.shortcut_spec()["args"] and info["app_id"] == bundled.APP_ID
@@ -178,25 +178,25 @@ def test_a_working_shortcut_without_the_app_id_gets_it_and_keeps_the_rest(folder
     other = tmp_path / "Python312" / "pythonw.exe"
     other.parent.mkdir()
     other.write_bytes(b"MZ")
-    winlink.write(folders[1], str(other), "-m sshcentral.gui", str(other.parent), PACKAGE_ICON)
+    winlink.write(folders[1], str(other), "-m shellcentral.gui", str(other.parent), PACKAGE_ICON)
     assert cli.refresh_shortcuts() == [folders[1]]
     info = read(folders[1])
     assert info["app_id"] == bundled.APP_ID
     assert (info["target"], info["args"], info["workdir"], info["icon"]) == (
-        str(other), "-m sshcentral.gui", str(other.parent), PACKAGE_ICON)
+        str(other), "-m shellcentral.gui", str(other.parent), PACKAGE_ICON)
 
 
 def test_this_pythons_gui_from_source_moves_to_the_bundled_app(folders, tmp_path, monkeypatch):
     """Task Manager shows Python's icon for a GUI in pythonw.exe; the bundled
     app shows its own."""
-    app_zip = tmp_path / "sshcentral-gui.zip"
+    app_zip = tmp_path / "shellcentral-gui.zip"
     app_zip.write_bytes(b"PK")
     monkeypatch.setattr(bundled, "zip_path", lambda: str(app_zip))
     pyw = cli.shortcut_spec()["target"]
-    winlink.write(folders[0], pyw, "-m sshcentral.gui", os.path.dirname(pyw), PACKAGE_ICON,
+    winlink.write(folders[0], pyw, "-m shellcentral.gui", os.path.dirname(pyw), PACKAGE_ICON,
                   app_id=bundled.APP_ID)
     assert cli.refresh_shortcuts() == [folders[0]]
-    assert read(folders[0])["args"] == "-m sshcentral.bundled"
+    assert read(folders[0])["args"] == "-m shellcentral.bundled"
     assert cli.refresh_shortcuts() == []
 
 
@@ -208,11 +208,11 @@ def test_someone_elses_shortcut_of_that_name_is_left_alone(folders):
 
 
 def test_a_shortcut_reads_back_as_written(tmp_path):
-    path = str(tmp_path / "Ünïcode folder" / "SSH Central.lnk")
+    path = str(tmp_path / "Ünïcode folder" / "Shell Central.lnk")
     os.makedirs(os.path.dirname(path))
-    winlink.write(path, sys.executable, '-m sshcentral.bundled --x "a b"', str(tmp_path),
+    winlink.write(path, sys.executable, '-m shellcentral.bundled --x "a b"', str(tmp_path),
                   PACKAGE_ICON, "note", app_id="Some.App.1")
-    assert read(path) == {"target": sys.executable, "args": '-m sshcentral.bundled --x "a b"',
+    assert read(path) == {"target": sys.executable, "args": '-m shellcentral.bundled --x "a b"',
                           "workdir": str(tmp_path), "icon": PACKAGE_ICON,
                           "app_id": "Some.App.1"}
     assert winlink.read(str(tmp_path / "missing.lnk")) is None
@@ -231,7 +231,7 @@ def test_the_window_has_the_apps_icons_and_id_on_its_real_handle(tmp_path):
         import ctypes, json, sys
         from ctypes import wintypes
         from PySide6.QtCore import Qt, QTimer
-        from sshcentral.gui import app, main_window
+        from shellcentral.gui import app, main_window
 
         shown = main_window.MainWindow.show
 
@@ -280,17 +280,17 @@ def test_the_window_has_the_apps_icons_and_id_on_its_real_handle(tmp_path):
 
 
 def test_options_the_user_added_to_a_shortcut_stay_on_it(folders, tmp_path, monkeypatch):
-    """Arguments compared as a whole: '-m sshcentral.bundled --theme light' was
+    """Arguments compared as a whole: '-m shellcentral.bundled --theme light' was
     written again on every start, without the user's option."""
-    app_zip = tmp_path / "sshcentral-gui.zip"
+    app_zip = tmp_path / "shellcentral-gui.zip"
     app_zip.write_bytes(b"PK")
     monkeypatch.setattr(bundled, "zip_path", lambda: str(app_zip))
     pyw = cli.shortcut_spec()["target"]
-    winlink.write(folders[0], pyw, "-m sshcentral.bundled --theme light", os.path.dirname(pyw),
+    winlink.write(folders[0], pyw, "-m shellcentral.bundled --theme light", os.path.dirname(pyw),
                   PACKAGE_ICON, app_id=bundled.APP_ID)
     assert cli.refresh_shortcuts() == []
-    assert read(folders[0])["args"] == "-m sshcentral.bundled --theme light"
-    winlink.write(folders[0], pyw, "-m sshcentral.gui --theme dark", os.path.dirname(pyw),
+    assert read(folders[0])["args"] == "-m shellcentral.bundled --theme light"
+    winlink.write(folders[0], pyw, "-m shellcentral.gui --theme dark", os.path.dirname(pyw),
                   PACKAGE_ICON, app_id=bundled.APP_ID)
     assert cli.refresh_shortcuts() == [folders[0]]
-    assert read(folders[0])["args"] == "-m sshcentral.bundled --theme dark"
+    assert read(folders[0])["args"] == "-m shellcentral.bundled --theme dark"

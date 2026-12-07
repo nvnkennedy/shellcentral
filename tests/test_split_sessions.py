@@ -22,7 +22,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QLabel, QMenu, QPushButton,  # noqa: E402
                                QSplitter, QToolButton)
 
-from sshcentral.gui import split_view as sv  # noqa: E402
+from shellcentral.gui import split_view as sv  # noqa: E402
 
 
 def wait_until(predicate, timeout=20.0):
@@ -36,8 +36,8 @@ def wait_until(predicate, timeout=20.0):
 
 @pytest.fixture()
 def window(qapp):
-    from sshcentral.gui import qtutil
-    from sshcentral.gui.main_window import MainWindow
+    from shellcentral.gui import qtutil
+    from shellcentral.gui.main_window import MainWindow
 
     class Window(MainWindow):
         def closeEvent(self, event):
@@ -140,7 +140,7 @@ def test_split_unsplit_all_makes_a_split_tab_of_every_terminal(two):
     assert window.tabs.indexOf(pi) >= 0 and window.tabs.indexOf(router) >= 0
     # the sessions stay listed where they were
     assert "2 sessions open" in window._summary.text()
-    from sshcentral.gui.sessions_panel import ROLE_KIND
+    from shellcentral.gui.sessions_panel import ROLE_KIND
     rows = [window.session_list.item(i) for i in range(window.session_list.count())]
     assert len([r for r in rows if r.data(ROLE_KIND) == "open"]) == 2
     window.toggle_split()                             # and back
@@ -418,8 +418,8 @@ def test_the_current_session_is_the_focused_panes(two, monkeypatch):
 
 
 def test_embedding_keeps_listing_the_sessions_of_a_split(ssh_server, qapp):
-    from sshcentral.gui import SSHCentralWidget, qtutil
-    widget = SSHCentralWidget(home=False)
+    from shellcentral.gui import ShellCentralWidget, qtutil
+    widget = ShellCentralWidget(home=False)
     widget.resize(1200, 700)
     widget.show()
     try:
@@ -482,7 +482,7 @@ def test_a_page_with_its_terminal_alone_can_be_lent(window, qapp):
     """A session widget with only a terminal (no list of pages, no Terminal
     page around it) lends the terminal itself."""
     from PySide6.QtWidgets import QWidget
-    from sshcentral.gui.vt100 import Vt100Terminal
+    from shellcentral.gui.vt100 import Vt100Terminal
 
     class Page(QWidget):
         session_kind = "ssh"

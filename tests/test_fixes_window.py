@@ -1,5 +1,5 @@
 """Regressions for the 2.1.0 review of the window and its hosts: the desktop
-window, SSHCentralWidget, the JSON control channel and its Python client, and the
+window, ShellCentralWidget, the JSON control channel and its Python client, and the
 settings / sessions files they share. Each test names what used to go wrong."""
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ def flush_deletes():
 @pytest.fixture(autouse=True)
 def _restore_settings():
     """Every test leaves the settings (and a host-chosen theme) as it found them."""
-    from sshcentral.gui import settings, theme
+    from shellcentral.gui import settings, theme
     before = settings.load()
     yield
     theme.set_active(None)
@@ -53,7 +53,7 @@ def _restore_settings():
 def window(qapp):
     """The desktop app's window."""
     pytest.importorskip("pyte")
-    from sshcentral.gui.main_window import MainWindow
+    from shellcentral.gui.main_window import MainWindow
 
     class Window(MainWindow):
         def closeEvent(self, event):
@@ -71,10 +71,10 @@ def window(qapp):
 
 @pytest.fixture()
 def embed(qapp):
-    """SSHCentralWidgets on a host window's page, shut down afterwards."""
+    """ShellCentralWidgets on a host window's page, shut down afterwards."""
     pytest.importorskip("pyte")
     from PySide6.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget
-    from sshcentral.gui import SSHCentralWidget, qtutil
+    from shellcentral.gui import ShellCentralWidget, qtutil
     host = QMainWindow()
     page = QWidget()
     QVBoxLayout(page)
@@ -84,7 +84,7 @@ def embed(qapp):
     made = []
 
     def make(**options):
-        widget = SSHCentralWidget(page, **options)
+        widget = ShellCentralWidget(page, **options)
         page.layout().addWidget(widget)
         made.append(widget)
         QApplication.processEvents()     # its start-up report runs now, not mid-test
@@ -100,7 +100,7 @@ def embed(qapp):
 
 
 class _Out(io.RawIOBase):
-    """The host's end of stdout: every JSON line SSH Central wrote."""
+    """The host's end of stdout: every JSON line Shell Central wrote."""
 
     def __init__(self):
         self.lines = []
@@ -134,10 +134,10 @@ def _requester(b):
 @pytest.fixture()
 def bridge(qapp):
     pytest.importorskip("pyte")
-    from sshcentral.gui import qtutil
-    from sshcentral.gui.control import ControlBridge
-    from sshcentral.gui.embed import SSHCentralWidget
-    widget = SSHCentralWidget()
+    from shellcentral.gui import qtutil
+    from shellcentral.gui.control import ControlBridge
+    from shellcentral.gui.embed import ShellCentralWidget
+    widget = ShellCentralWidget()
     out = _Out()
     b = ControlBridge(widget, out)
     b.request, b.out = _requester(b), out
@@ -152,7 +152,7 @@ def bridge(qapp):
 def hosted(qapp, monkeypatch):
     """What run_hosted builds (``build_hosted``), short of the event loop."""
     pytest.importorskip("pyte")
-    from sshcentral.gui import control, options, qtutil
+    from shellcentral.gui import control, options, qtutil
     monkeypatch.setattr(sys, "excepthook", sys.excepthook)          # it installs its own
     monkeypatch.setattr(threading, "excepthook", threading.excepthook)
     quit_rule = qapp.quitOnLastWindowClosed()
@@ -213,7 +213,7 @@ def test_a_setup_result_written_with_a_bom_reads_as_success(window, tmp_path, mo
 @pytest.mark.skipif(os.name != "nt", reason="the setup is Windows-only")
 def test_a_second_setup_asks_and_still_reports_once(window, tmp_path, monkeypatch):
     from PySide6.QtWidgets import QMessageBox
-    from sshcentral import cli
+    from shellcentral import cli
     asked, shown, launched = [], [], []
     result = tmp_path / "sshd-setup-result.txt"
     monkeypatch.setattr(cli, "launch_setup_server", lambda: launched.append(1) or True)
@@ -238,7 +238,7 @@ def test_a_second_setup_asks_and_still_reports_once(window, tmp_path, monkeypatc
 @pytest.fixture()
 def settings_file():
     """settings.json, its .corrupt copies and the module's state, as they were."""
-    from sshcentral.gui import settings
+    from shellcentral.gui import settings
     path = settings._FILE
     folder = os.path.dirname(path)
     before = open(path, "rb").read() if os.path.exists(path) else None
@@ -267,8 +267,8 @@ def _on_disk(settings):
 
 def test_a_save_keeps_what_another_process_saved_meanwhile(settings_file):
     """Each process wrote its whole in-memory copy: the desktop app and a hosted
-    SSH Central wiped out each other's saved machines and jump host."""
-    from sshcentral._jsonstore import atomic_write_json
+    Shell Central wiped out each other's saved machines and jump host."""
+    from shellcentral._jsonstore import atomic_write_json
     s = settings_file
     s.save({"compact_ribbon": not s.get("compact_ribbon")})   # the file exists
     mine = s.load()                                           # this process's view
@@ -308,7 +308,7 @@ def test_a_file_that_cannot_be_read_is_not_written_over(settings_file, monkeypat
 
 
 def test_a_damaged_file_is_replaced_once_a_copy_is_kept(settings_file, monkeypatch):
-    from sshcentral import _jsonstore
+    from shellcentral import _jsonstore
     s = settings_file
     copies = []
     real = _jsonstore.set_aside
@@ -365,7 +365,7 @@ def test_sessions_a_file_in_use_is_never_written_over(window, monkeypatch):
     """_commit wrote its own list when it could not read the file: the user's
     saved sessions were replaced by the one being saved."""
     from PySide6.QtWidgets import QMessageBox
-    from sshcentral.gui import sessions
+    from shellcentral.gui import sessions
     store = sessions.SessionStore()
     store.save({"name": "busy-keep", "type": "ssh", "host": "k"})
     before = open(sessions._FILE, "rb").read()
@@ -392,8 +392,8 @@ def test_sessions_a_file_in_use_is_never_written_over(window, monkeypatch):
 # ------------------------------------------------------------------ 3: the log panel
 def test_a_theme_change_redraws_the_log_once_and_fast(qapp):
     """Every theme step re-drew all 50,000 lines one insert at a time: 10.7 s."""
-    from sshcentral.gui import theme
-    from sshcentral.gui.log_panel import LogPanel
+    from shellcentral.gui import theme
+    from shellcentral.gui.log_panel import LogPanel
     panel = LogPanel()
     panel.resize(800, 300)
     panel.show()
@@ -421,7 +421,7 @@ def test_a_theme_change_redraws_the_log_once_and_fast(qapp):
 
 
 def test_the_settings_theme_list_applies_once_it_rests(window, monkeypatch):
-    from sshcentral.gui.settings_dialog import SettingsDialog
+    from shellcentral.gui.settings_dialog import SettingsDialog
     applied = []
     monkeypatch.setattr(window, "apply_theme", applied.append)
     dlg = SettingsDialog(window)
@@ -440,7 +440,7 @@ def test_the_settings_theme_list_applies_once_it_rests(window, monkeypatch):
 # ------------------------------------------------------------------ 4, 9: hosted ends
 def test_hosted_only_an_explicit_end_quits(hosted, qapp):
     """Without --embed, Qt's "last window closed" stayed on: after set_visible
-    (false), closing any SSH Central dialog quit and closed every session."""
+    (false), closing any Shell Central dialog quit and closed every session."""
     hosted(["--control", "stdio"])
     assert qapp.quitOnLastWindowClosed() is False
 
@@ -545,9 +545,9 @@ def test_closing_the_window_during_an_update_check_does_not_abort(qapp, monkeypa
     check destroyed it running, and Qt aborts the process for that."""
     pytest.importorskip("pyte")
     import shiboken6
-    from sshcentral import update
-    from sshcentral.gui import qtutil, updater
-    from sshcentral.gui.main_window import MainWindow
+    from shellcentral import update
+    from shellcentral.gui import qtutil, updater
+    from shellcentral.gui.main_window import MainWindow
     release = threading.Event()
     monkeypatch.setattr(update, "latest_version", lambda: release.wait(20) and "0.0.1")
     win = MainWindow()
@@ -570,7 +570,7 @@ def test_the_end_runs_once_and_waits_as_long_as_the_host_said(bridge, monkeypatc
     """finish() blocked for the host's wait, then quitting blocked 6 s more; the
     reader, the writer and the window going away could each start it again."""
     from PySide6.QtWidgets import QApplication
-    from sshcentral.gui import embed, qtutil
+    from shellcentral.gui import embed, qtutil
     assert all(w is bridge.widget for w in embed._LIVE.values())
     waits, quits = [], []
     monkeypatch.setattr(qtutil, "wait_for_teardowns", lambda t=6.0: waits.append(t) or True)
@@ -624,7 +624,7 @@ def test_deeply_nested_json_is_answered(bridge):
 
 def test_an_unknown_theme_is_refused_on_the_command_line():
     """It raised ValueError while building the window, after stdio was claimed."""
-    from sshcentral.gui import options
+    from shellcentral.gui import options
     with pytest.raises(SystemExit):
         options.parse(["--control", "stdio", "--theme", "bogus"])
     for name in ("inherit", "light"):
@@ -635,10 +635,10 @@ def test_an_unknown_theme_is_refused_on_the_command_line():
 def test_a_session_keeps_its_own_jump_password_only_when_it_differs(window, monkeypatch):
     """The dialog filled in the shared jump password even with the jump host off,
     and every saved session kept a copy: stale after a change (AD lockouts)."""
-    import sshcentral.gui.main_window as module
-    from sshcentral.gui import settings
-    from sshcentral.gui.session_dialog import SessionDialog
-    from sshcentral.gui.sessions import SessionStore
+    import shellcentral.gui.main_window as module
+    from shellcentral.gui import settings
+    from shellcentral.gui.session_dialog import SessionDialog
+    from shellcentral.gui.sessions import SessionStore
     settings.set_jump_password("shared-pw")
     settings.save({"jump_host": "j", "jump_user": ""})   # the sessions' jump host
     names = ("jt-plain", "jt-hop", "jt-own")
@@ -694,9 +694,9 @@ def test_a_session_keeps_its_own_jump_password_only_when_it_differs(window, monk
 
 
 def test_changing_the_shared_jump_password_drops_old_copies(window):
-    from sshcentral.gui import settings
-    from sshcentral.gui.sessions import SessionStore
-    from sshcentral.gui.settings_dialog import SettingsDialog
+    from shellcentral.gui import settings
+    from shellcentral.gui.sessions import SessionStore
+    from shellcentral.gui.settings_dialog import SettingsDialog
     store = SessionStore()
     hop = {"use_jump": True, "jhost": "rdp-box", "juser": "me"}   # the Settings one
     store.save(dict(hop, name="jc-copy", type="ssh", host="h"),
@@ -751,7 +751,7 @@ def _selected(widget):
 def test_polling_saved_names_rebuilds_nothing_until_the_file_changes(embed, monkeypatch):
     """Each poll re-read the file and rebuilt the Sessions list, so a host
     polling the names cleared the user's selection under Edit / Delete."""
-    from sshcentral.gui.sessions import SessionStore
+    from shellcentral.gui.sessions import SessionStore
     turbo = embed()
     win = turbo.main_window
     other = SessionStore()                           # e.g. the desktop app
@@ -775,8 +775,8 @@ def test_polling_saved_names_rebuilds_nothing_until_the_file_changes(embed, monk
 
 
 def test_an_unreadable_sessions_file_is_set_aside_once_not_per_poll(embed, monkeypatch):
-    from sshcentral import _jsonstore
-    from sshcentral.gui import sessions
+    from shellcentral import _jsonstore
+    from shellcentral.gui import sessions
     turbo = embed()
     path = sessions._FILE
     folder = os.path.dirname(path)
@@ -805,8 +805,8 @@ def test_an_unreadable_sessions_file_is_set_aside_once_not_per_poll(embed, monke
 
 
 # ------------------------------------------------------------------ 14: the Python client
-class _FakeSSHCentral:
-    """Just enough of an SSH Central process for SSHCentralProcess: it answers ping at
+class _FakeShellCentral:
+    """Just enough of an Shell Central process for ShellCentralProcess: it answers ping at
     once and stays silent to anything else; the test sends its events."""
 
     def __init__(self):
@@ -847,12 +847,12 @@ class _FakeSSHCentral:
         return 0
 
 
-def test_a_callback_can_call_sshcentral():
+def test_a_callback_can_call_shellcentral():
     """Callbacks ran on the reader thread, which alone delivers answers: a call()
     from an on_event or call_async callback waited the whole timeout, then failed."""
-    from sshcentral.embed_client import SSHCentralError, SSHCentralProcess
-    fake = _FakeSSHCentral()
-    gui = SSHCentralProcess(fake)
+    from shellcentral.embed_client import ShellCentralError, ShellCentralProcess
+    fake = _FakeShellCentral()
+    gui = ShellCentralProcess(fake)
     got, order, from_async, after_exit = [], [], [], []
 
     def on_event(event):
@@ -871,12 +871,12 @@ def test_a_callback_can_call_sshcentral():
     assert from_async == [{"pong": True}]
     assert order[:2] == ["session_opened", "session_connected"]    # in order
     gui.call_async("never_answered", after_exit.append)
-    fake.end()                                       # SSH Central exits first
+    fake.end()                                       # Shell Central exits first
     assert gui.wait_for("exited", timeout=5)
     deadline = time.monotonic() + 5
     while not after_exit and time.monotonic() < deadline:
         time.sleep(0.02)
-    assert after_exit and isinstance(after_exit[0], SSHCentralError)
+    assert after_exit and isinstance(after_exit[0], ShellCentralError)
 
 
 # ------------------------------------------------------------------ quitting with unsaved edits
@@ -886,10 +886,10 @@ def test_quitting_asks_about_remote_editors_with_unsaved_changes(qapp, monkeypat
     import sys as _sys
     import types
     from PySide6.QtWidgets import QMessageBox
-    from sshcentral.gui import main_window
-    assert main_window.unsaved_editor_count() == 0 or "sshcentral.gui.remote_edit" in _sys.modules
+    from shellcentral.gui import main_window
+    assert main_window.unsaved_editor_count() == 0 or "shellcentral.gui.remote_edit" in _sys.modules
     fake = types.SimpleNamespace(unsaved_editors=lambda: ["editor"])
-    monkeypatch.setitem(_sys.modules, "sshcentral.gui.remote_edit", fake)
+    monkeypatch.setitem(_sys.modules, "shellcentral.gui.remote_edit", fake)
     asked = []
 
     def answer(*args, **_kwargs):
@@ -907,11 +907,11 @@ def test_confirm_close_for_hosts_includes_unsaved_editors(qapp, monkeypatch):
     import sys as _sys
     import types
     from PySide6.QtWidgets import QMessageBox
-    from sshcentral.gui import SSHCentralWidget
-    monkeypatch.setitem(_sys.modules, "sshcentral.gui.remote_edit",
+    from shellcentral.gui import ShellCentralWidget
+    monkeypatch.setitem(_sys.modules, "shellcentral.gui.remote_edit",
                         types.SimpleNamespace(unsaved_editors=lambda: ["editor"]))
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.No)
-    turbo = SSHCentralWidget()
+    turbo = ShellCentralWidget()
     try:
         assert turbo.confirm_close() is False          # no session, but an edit
     finally:

@@ -1,9 +1,9 @@
 """
-Copy-paste recipes for sshcentral. Edit credentials and call the one you need.
+Copy-paste recipes for shellcentral. Edit credentials and call the one you need.
 Run `python examples/examples.py` to print this list.
 """
 
-from sshcentral import (SSHHandler, SSHConfig, FTPHandler, FTPConfig, SSHPool,
+from shellcentral import (SSHHandler, SSHConfig, FTPHandler, FTPConfig, SSHPool,
                          Secret, CredentialStore, prompt_password)
 
 
@@ -105,7 +105,7 @@ def ftp_transfer():
 def pytest_fixture_example():
     """
         import pytest
-        from sshcentral import SSHHandler, SSHConfig, CredentialStore
+        from shellcentral import SSHHandler, SSHConfig, CredentialStore
 
         @pytest.fixture(scope="session")
         def dut():

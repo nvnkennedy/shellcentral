@@ -1,4 +1,4 @@
-"""SSH Central for any application: the GUI's hosting options, the JSON-lines control
+"""Shell Central for any application: the GUI's hosting options, the JSON-lines control
 channel (in-process and through a real child process), and — opt-in, on a real
 Windows desktop — living inside a foreign (Tk) window."""
 
@@ -32,7 +32,7 @@ def wait_until(predicate, timeout=20.0):
 
 # ------------------------------------------------------------------ options (no Qt)
 def test_hosting_options_parse():
-    from sshcentral.gui import options
+    from shellcentral.gui import options
     args = options.parse(["--embed", "0x1A", "--control", "stdio",
                           "--hide", "ribbon,log-dock", "--theme", "light",
                           "-platform", "offscreen"])
@@ -47,13 +47,13 @@ def test_hosting_options_parse():
                                   ["--embed", "nope"], ["--embed", "0"],
                                   ["--control", "stdio", "--hide", "wings"]])
 def test_hosting_options_refuse_nonsense(argv):
-    from sshcentral.gui import options
+    from shellcentral.gui import options
     with pytest.raises(SystemExit):
         options.parse(argv)
 
 
-def test_sshcentral_gui_passes_the_hosting_options_on(monkeypatch):
-    from sshcentral import cli
+def test_shellcentral_gui_passes_the_hosting_options_on(monkeypatch):
+    from shellcentral import cli
     seen = []
     monkeypatch.setattr(cli, "launch_gui", lambda argv=None: seen.append(argv) or 0)
     assert cli.main(["gui", "--embed", "123", "--control", "stdio",
@@ -65,11 +65,11 @@ def test_sshcentral_gui_passes_the_hosting_options_on(monkeypatch):
 
 
 def test_gui_help_prints_on_any_console():
-    """`sshcentral gui --help` piped on Windows is cp1252: a non-ASCII character in
+    """`shellcentral gui --help` piped on Windows is cp1252: a non-ASCII character in
     the help text made it crash with UnicodeEncodeError."""
     import argparse
-    from sshcentral import cli
-    from sshcentral.gui import options
+    from shellcentral import cli
+    from shellcentral.gui import options
     sub = next(a for a in cli.build_parser()._actions
                if isinstance(a, argparse._SubParsersAction)).choices["gui"]
     for text in (options.build_parser().format_help(), sub.format_help()):
@@ -79,7 +79,7 @@ def test_gui_help_prints_on_any_console():
 
 def test_the_client_imports_without_qt():
     import subprocess
-    code = ("import sys, sshcentral.embed_client as c; assert 'PySide6' not in sys.modules;"
+    code = ("import sys, shellcentral.embed_client as c; assert 'PySide6' not in sys.modules;"
             " print(c.PROTOCOL)")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True,
                          text=True, timeout=60)
@@ -115,11 +115,11 @@ class _Out(io.RawIOBase):
 @pytest.fixture()
 def bridge(qapp):
     pytest.importorskip("pyte")
-    from sshcentral.gui import qtutil, settings, theme
-    from sshcentral.gui.control import ControlBridge
-    from sshcentral.gui.embed import SSHCentralWidget
+    from shellcentral.gui import qtutil, settings, theme
+    from shellcentral.gui.control import ControlBridge
+    from shellcentral.gui.embed import ShellCentralWidget
     before = settings.load()
-    widget = SSHCentralWidget()
+    widget = ShellCentralWidget()
     out = _Out()
     b = ControlBridge(widget, out)
     counter = iter(range(1, 10_000))
@@ -170,7 +170,7 @@ def test_bad_requests_are_answered_not_fatal(bridge):
 
 
 def test_ping_and_queries(bridge):
-    from sshcentral import __version__
+    from shellcentral import __version__
     rid = bridge.request("ping")
     assert bridge.out.reply(rid)["result"]["version"] == __version__
     rid = bridge.request("action_names")
@@ -304,14 +304,14 @@ def test_every_command_event_and_client_method_is_in_the_reference():
     Read from the source, not imported: this check also runs where PySide6 is not
     installed (the library and Python 3.8 CI jobs)."""
     import re
-    from sshcentral.embed_client import SSHCentralProcess
+    from shellcentral.embed_client import ShellCentralProcess
     with open(os.path.join(ROOT, "EMBEDDING.md"), encoding="utf-8") as fh:
         text = fh.read()
-    with open(os.path.join(ROOT, "sshcentral", "gui", "control.py"), encoding="utf-8") as fh:
+    with open(os.path.join(ROOT, "shellcentral", "gui", "control.py"), encoding="utf-8") as fh:
         source = fh.read()
     commands = re.findall(r"^    def cmd_([a-z_]+)\(", source, flags=re.M)
     events = set(re.findall(r'send_event\("([a-z_]+)"', source))
-    methods = [n for n, v in vars(SSHCentralProcess).items()
+    methods = [n for n, v in vars(ShellCentralProcess).items()
                if not n.startswith("_") and (callable(v) or isinstance(v, (property, classmethod)))]
     assert len(commands) > 25 and len(events) > 10
     missing = [n for n in commands + sorted(events) + methods if f"`{n}" not in text]
@@ -327,15 +327,15 @@ def _child_env():
 
 
 def _launch(**kwargs):
-    from sshcentral.embed_client import SSHCentralProcess
-    command = os.environ.get("SSHCENTRAL_TEST_EXE")
-    return SSHCentralProcess.launch(command=[command] if command else None,
+    from shellcentral.embed_client import ShellCentralProcess
+    command = os.environ.get("SHELLCENTRAL_TEST_EXE")
+    return ShellCentralProcess.launch(command=[command] if command else None,
                                   env=_child_env(), cwd=ROOT, **kwargs)
 
 
 def test_child_process_end_to_end(ssh_server):
     pytest.importorskip("PySide6")
-    from sshcentral.embed_client import SSHCentralError
+    from shellcentral.embed_client import ShellCentralError
     gui = _launch(hide=["log_dock"], theme="light")
     try:
         assert gui.ready["protocol"] == 1 and gui.window
@@ -351,7 +351,7 @@ def test_child_process_end_to_end(ssh_server):
         assert "from-the-host" in gui.screen_text(sid)
         assert gui.run(sid, "uname -s")["stdout"].strip() == "Linux"
         assert gui.sessions()[0]["session"] == sid
-        with pytest.raises(SSHCentralError, match="unknown theme") as info:
+        with pytest.raises(ShellCentralError, match="unknown theme") as info:
             gui.set_theme("neon")
         assert info.value.type == "ProtocolError"
         events = []
@@ -363,7 +363,7 @@ def test_child_process_end_to_end(ssh_server):
         code = gui.close(wait=3)
     assert code == 0
     assert gui.wait_for("exited", timeout=5)
-    with pytest.raises(SSHCentralError, match="not running"):
+    with pytest.raises(ShellCentralError, match="not running"):
         gui.call("ping")
 
 
@@ -378,14 +378,14 @@ def test_a_window_handle_that_does_not_exist_is_reported():
     pytest.importorskip("PySide6")
     if os.name != "nt":
         pytest.skip("handle checking is Windows-only")
-    from sshcentral.embed_client import SSHCentralError
-    with pytest.raises(SSHCentralError, match="no window with handle 1234567"):
+    from shellcentral.embed_client import ShellCentralError
+    with pytest.raises(ShellCentralError, match="no window with handle 1234567"):
         _launch(parent=1234567)
 
 
 def test_a_host_that_reads_slowly_never_blocks_the_ui(bridge):
-    """Writes go through a queue: a full pipe must not freeze SSH Central."""
-    from sshcentral.gui import control
+    """Writes go through a queue: a full pipe must not freeze Shell Central."""
+    from shellcentral.gui import control
     import threading
     gate = threading.Event()
     written = []
@@ -411,17 +411,17 @@ def test_a_host_that_reads_slowly_never_blocks_the_ui(bridge):
 
 
 def test_a_child_that_cannot_start_is_reported():
-    from sshcentral.embed_client import SSHCentralError, SSHCentralProcess
-    with pytest.raises(SSHCentralError, match="exited"):
-        SSHCentralProcess.launch(command=[sys.executable, "-c", "import sys; "
+    from shellcentral.embed_client import ShellCentralError, ShellCentralProcess
+    with pytest.raises(ShellCentralError, match="exited"):
+        ShellCentralProcess.launch(command=[sys.executable, "-c", "import sys; "
                                         "sys.stderr.write('broken install'); sys.exit(3)"],
                                timeout=20)
 
 
 # ------------------------------------------------------------------ a real desktop (opt-in)
 desktop = pytest.mark.skipif(
-    os.name != "nt" or os.environ.get("SSHCENTRAL_DESKTOP_TESTS") != "1",
-    reason="opens real windows: set SSHCENTRAL_DESKTOP_TESTS=1 on a Windows desktop")
+    os.name != "nt" or os.environ.get("SHELLCENTRAL_DESKTOP_TESTS") != "1",
+    reason="opens real windows: set SHELLCENTRAL_DESKTOP_TESTS=1 on a Windows desktop")
 
 
 @desktop
@@ -429,7 +429,7 @@ def test_lives_inside_a_tk_window_and_follows_it(tmp_path):
     import ctypes
     import tkinter as tk
     from ctypes import wintypes
-    from sshcentral.embed_client import SSHCentralProcess
+    from shellcentral.embed_client import ShellCentralProcess
     user32 = ctypes.WinDLL("user32")
     user32.GetParent.argtypes = [wintypes.HWND]
     user32.GetParent.restype = wintypes.HWND
@@ -454,8 +454,8 @@ def test_lives_inside_a_tk_window_and_follows_it(tmp_path):
     env = dict(os.environ)
     env.pop("QT_QPA_PLATFORM", None)
     env["PYTHONPATH"] = ROOT
-    command = os.environ.get("SSHCENTRAL_TEST_EXE")
-    gui = SSHCentralProcess.launch(parent=box.winfo_id(), env=env, cwd=ROOT,
+    command = os.environ.get("SHELLCENTRAL_TEST_EXE")
+    gui = ShellCentralProcess.launch(parent=box.winfo_id(), env=env, cwd=ROOT,
                                  command=[command] if command else None)
     try:
         pump(1.0)
@@ -482,7 +482,7 @@ def test_lives_inside_a_tk_window_and_follows_it(tmp_path):
         assert "inside-tk" in gui.screen_text(sid).split("echo inside-tk")[-1]
     finally:
         root.destroy()                              # the host just closes its window
-    assert gui.process.wait(timeout=30) == 0        # SSH Central notices and ends cleanly
+    assert gui.process.wait(timeout=30) == 0        # Shell Central notices and ends cleanly
     assert gui.wait_for("parent_closed", timeout=5)
 
 
@@ -491,7 +491,7 @@ def test_open_saved_answers_with_the_open_session_when_set_to_go_to_it(bridge, s
     answers with the open session's id: it comes to the front, nothing new
     opens, and nothing is reported failed or closed (it answered a new id,
     then session_failed and session_closed for it)."""
-    from sshcentral.gui import settings
+    from shellcentral.gui import settings
     out, win = bridge.out, bridge.widget.main_window
     win.store.save({"name": "board", "type": "ssh", "host": "127.0.0.1",
                     "port": ssh_server.port, "user": "u", "ignore_hostkey": True},

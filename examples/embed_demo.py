@@ -1,11 +1,11 @@
 """
-The whole SSH Central GUI inside your own PySide6 application.
+The whole Shell Central GUI inside your own PySide6 application.
 
-    pip install "sshcentral[gui]"
+    pip install "shellcentral[gui]"
     python examples/embed_demo.py
 
-A small host window with a page of its own and SSH Central on a second tab. It shows
-the parts you would normally use: SSH Central's commands on the host's toolbar, its
+A small host window with a page of its own and Shell Central on a second tab. It shows
+the parts you would normally use: Shell Central's commands on the host's toolbar, its
 menus in the host's menu bar, a connection opened from code, and a clean shutdown.
 EMBEDDING.md is the full reference.
 """
@@ -15,7 +15,7 @@ import sys
 from PySide6.QtWidgets import (QApplication, QFormLayout, QLabel, QLineEdit, QMainWindow,
                                QPushButton, QTabWidget, QWidget)
 
-from sshcentral.gui import SSHCentralWidget
+from shellcentral.gui import ShellCentralWidget
 
 
 class HostWindow(QMainWindow):
@@ -24,17 +24,17 @@ class HostWindow(QMainWindow):
         self.setWindowTitle("My test bench")
         self.resize(1200, 800)
 
-        # SSH Central's menus go in OUR menu bar, so it does not need its own.
-        self.central = SSHCentralWidget(self, menu_bar=False)
+        # Shell Central's menus go in OUR menu bar, so it does not need its own.
+        self.central = ShellCentralWidget(self, menu_bar=False)
         for menu in self.central.menus():
             self.menuBar().addMenu(menu)
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self._bench_page(), "Bench")
-        self.tabs.addTab(self.central, "SSH Central")
+        self.tabs.addTab(self.central, "Shell Central")
         self.setCentralWidget(self.tabs)
 
-        # Any SSH Central command can sit on our toolbar. action_names() lists them.
+        # Any Shell Central command can sit on our toolbar. action_names() lists them.
         toolbar = self.addToolBar("Bench")
         for name in ("session", "local", "split", "settings"):
             toolbar.addAction(self.central.action(name))
@@ -51,7 +51,7 @@ class HostWindow(QMainWindow):
         self.user = QLineEdit("root")
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.Password)
-        go = QPushButton("Connect in the SSH Central tab")
+        go = QPushButton("Connect in the Shell Central tab")
         go.clicked.connect(self.connect_target)
         form.addRow(QLabel("A page of the host application."))
         form.addRow("Host", self.host)

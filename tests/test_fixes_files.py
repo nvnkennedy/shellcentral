@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from sshcentral.gui import transfer_log as tl
+from shellcentral.gui import transfer_log as tl
 
 
 class Clock:
@@ -61,8 +61,8 @@ from PySide6.QtGui import QDragEnterEvent, QDropEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QHeaderView, QMessageBox  # noqa: E402
 
-from sshcentral.gui import qtutil  # noqa: E402
-from sshcentral.gui import sftp_browser as sb  # noqa: E402
+from shellcentral.gui import qtutil  # noqa: E402
+from shellcentral.gui import sftp_browser as sb  # noqa: E402
 
 
 def wait_until(predicate, timeout=20.0):
@@ -76,7 +76,7 @@ def wait_until(predicate, timeout=20.0):
 
 def parts(folder):
     """Temporary transfer files left in *folder*."""
-    return [n for n in os.listdir(folder) if n.endswith((sb._PART, ".sshcentral-old"))]
+    return [n for n in os.listdir(folder) if n.endswith((sb._PART, ".shellcentral-old"))]
 
 
 def select(widget, *names):
@@ -125,7 +125,7 @@ def open_editor(widget, name):
 
 # ------------------------------------------------------------ 1: the panel
 def test_transfer_table_repaints_only_what_changed(qapp):
-    from sshcentral.gui.transfer_panel import TransferPanel
+    from shellcentral.gui.transfer_panel import TransferPanel
     log = tl.TransferLog(limit=50)
     for n in range(60):
         item_id = log.add("download", f"/r/{n}", f"C:/{n}")
@@ -231,13 +231,13 @@ def test_replacing_without_posix_rename_never_loses_the_old_file():
     with pytest.raises(IOError, match="refused"):
         sb.replace_remote(Server(), "/d/.new", "/d/f.txt")
     aside = calls[0][1]
-    assert calls[0][0] == "/d/f.txt" and aside.endswith(".sshcentral-old")
+    assert calls[0][0] == "/d/f.txt" and aside.endswith(".shellcentral-old")
     assert calls[-1] == (aside, "/d/f.txt"), "the old file was not put back"
 
 
 # ------------------------------------------------------------ 3: what the editor opens
 def test_the_editor_opens_only_regular_files_and_reads_a_bounded_amount(monkeypatch):
-    from sshcentral.gui import remote_edit
+    from shellcentral.gui import remote_edit
 
     class Attr:
         st_mode, st_size, st_mtime = 0o100644, 0, 1
@@ -287,7 +287,7 @@ def test_double_clicking_a_device_does_not_open_the_editor(remote):
 # ------------------------------------------------------------ 4: closing with edits
 def test_closing_the_browser_keeps_a_modified_editor_open_offline(remote, ssh_server,
                                                                  tmp_path):
-    from sshcentral.gui.remote_edit import unsaved_editors
+    from shellcentral.gui.remote_edit import unsaved_editors
     changed = open_editor(remote, "alpha.txt")
     untouched = open_editor(remote, "beta.txt")
     changed.edit.setPlainText("my edit\n")
@@ -393,7 +393,7 @@ def test_a_legacy_8_bit_file_is_edited_byte_for_byte(remote, ssh_server):
 
 
 def test_decoding_keeps_damaged_utf8_apart_from_legacy_files():
-    from sshcentral.gui.remote_edit import _decode
+    from shellcentral.gui.remote_edit import _decode
     assert _decode("ok €".encode("utf-8")) == ("ok €", "utf-8", "")
     text, encoding, problem = _decode("é".encode("utf-8") + b"\xa0")
     assert encoding == "utf-8" and problem and "\ufffd" in text
@@ -536,7 +536,7 @@ def test_an_upload_asks_about_a_name_that_differs_only_in_case(remote, tmp_path,
 
 # ------------------------------------------------------------ 8: drags between browsers
 def test_a_drop_from_another_browser_or_folder_is_refused(qapp, ssh, ssh_server, tmp_path):
-    from sshcentral.gui.file_browser import FileBrowser
+    from shellcentral.gui.file_browser import FileBrowser
     (ssh_server.root / "docs").mkdir()
     (ssh_server.root / "alpha.txt").write_bytes(b"alpha")
     browser = FileBrowser(ssh)
@@ -587,7 +587,7 @@ def test_a_drop_from_another_browser_or_folder_is_refused(qapp, ssh, ssh_server,
 # ------------------------------------------------------------ 10: the recycle bin
 @pytest.mark.skipif(not hasattr(QFile, "moveToTrash"), reason="needs Qt 5.15")
 def test_a_delete_that_cannot_use_the_recycle_bin_asks_first(qapp, tmp_path, monkeypatch):
-    from sshcentral.gui.file_browser import LocalPane
+    from shellcentral.gui.file_browser import LocalPane
     keep = tmp_path / "keep.txt"
     keep.write_text("x")
     threads, asked, gone = [], [], []
@@ -617,7 +617,7 @@ def test_a_delete_that_cannot_use_the_recycle_bin_asks_first(qapp, tmp_path, mon
 
 # ------------------------------------------------------------ 11: the saved folder
 def test_the_saved_local_folder_is_checked_off_the_gui_thread(qapp, tmp_path, monkeypatch):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     saved = tmp_path / "saved"
     saved.mkdir()
     checks, real = [], os.path.isdir
@@ -690,8 +690,8 @@ def test_cancel_frees_a_transfer_stuck_on_a_dead_link(remote, tmp_path, monkeypa
 # ------------------------------------------------------------ rebind (reconnect)
 def test_rebind_keeps_the_queue_history_and_unsaved_edits(qapp, ssh, ssh_server, make_config,
                                                         tmp_path, monkeypatch):
-    from sshcentral import SSHHandler
-    from sshcentral.gui.file_browser import FileBrowser
+    from shellcentral import SSHHandler
+    from shellcentral.gui.file_browser import FileBrowser
     root = ssh_server.root
     (root / "alpha.txt").write_bytes(b"alpha\n")
     data = os.urandom(3 * 1024 * 1024)

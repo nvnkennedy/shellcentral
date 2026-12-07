@@ -121,7 +121,7 @@ def page_need(page, name):
 def fitting_layouts(page, names=None):
     """The layouts (of *names*, else all) that fit the page without a scroll
     bar, richest first; the page as it was after."""
-    from sshcentral.gui.start_page import LAYOUTS
+    from shellcentral.gui.start_page import LAYOUTS
     shown = page.layout_name
     fits = []
     for name in (names if names is not None else LAYOUTS):
@@ -164,7 +164,7 @@ def check_window(win, top, sizes, label):
 
 @pytest.fixture()
 def saved_settings(qapp):
-    from sshcentral.gui import settings, theme
+    from shellcentral.gui import settings, theme
     before = settings.load()
     settings.save({"sessions_pinned": False, "compact_ribbon": False, "theme": "dark"})
     yield
@@ -173,7 +173,7 @@ def saved_settings(qapp):
 
 
 def desktop_window():
-    from sshcentral.gui.main_window import MainWindow
+    from shellcentral.gui.main_window import MainWindow
 
     class Window(MainWindow):
         def closeEvent(self, event):
@@ -187,14 +187,14 @@ def desktop_window():
 def host_window():
     """A host application's window: menu bar, tool bar, status bar, and SSH
     Central in the middle."""
-    from sshcentral.gui import SSHCentralWidget
+    from shellcentral.gui import ShellCentralWidget
     host = QMainWindow()
     host.menuBar().addMenu("File")
     tools = QToolBar("tools")
     tools.addAction("Run")
     host.addToolBar(tools)
     host.setStatusBar(QStatusBar())
-    widget = SSHCentralWidget(host)
+    widget = ShellCentralWidget(host)
     host.setCentralWidget(widget)
     host.show()
     QTest.qWait(20)
@@ -216,7 +216,7 @@ LARGE = (1600, 1000)
 def richer_fits(page):
     """A layout richer than the one shown that would fit the page too (the
     page should show that one); None if there is none."""
-    from sshcentral.gui.start_page import LAYOUTS
+    from shellcentral.gui.start_page import LAYOUTS
     richer = LAYOUTS[:LAYOUTS.index(page.layout_name)]
     fits = fitting_layouts(page, richer) if richer else []
     return fits[0] if fits else None
@@ -226,7 +226,7 @@ def run_slot_checks(expect=None):
     """The page on its own in each slot: no scroll bar, nothing cut, the card
     in the middle, the richest layout that fits (and the layout *expect*
     names for a slot, ``{(w, h): name}``); the failures."""
-    from sshcentral.gui.start_page import StartPage
+    from shellcentral.gui.start_page import StartPage
     failures = []
     win = desktop_window()
     try:
@@ -333,14 +333,14 @@ def run_scaled(tmp_path, scale, call, segoe_only=False):
     wide as the user sees it. The failures. *segoe_only*: skip without Segoe UI
     (elsewhere the default font is used)."""
     home = tmp_path / "home"
-    state = home / ".sshcentral"
+    state = home / ".shellcentral"
     for folder in (state, home / "AppData" / "Roaming", home / "AppData" / "Local",
                    tmp_path / "temp"):
         folder.mkdir(parents=True, exist_ok=True)
     (state / "settings.json").write_text(json.dumps(
         {"make_shortcut_first_run": False, "open_docs_first_run": False}), encoding="utf-8")
     env = dict(os.environ)
-    env.update(HOME=str(home), USERPROFILE=str(home), SSHCENTRAL_HOME=str(state),
+    env.update(HOME=str(home), USERPROFILE=str(home), SHELLCENTRAL_HOME=str(state),
                APPDATA=str(home / "AppData" / "Roaming"),
                LOCALAPPDATA=str(home / "AppData" / "Local"),
                TEMP=str(tmp_path / "temp"), TMP=str(tmp_path / "temp"),
@@ -461,7 +461,7 @@ def font_change_failures():
     refresh at once (as the window does after a theme change); the pages that
     kept a scroll bar although a layout fits."""
     from PySide6.QtTest import QTest
-    from sshcentral.gui.start_page import StartPage
+    from shellcentral.gui.start_page import StartPage
     failures = []
     win = desktop_window()
     base = win.styleSheet()

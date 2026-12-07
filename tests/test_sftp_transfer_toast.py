@@ -19,9 +19,9 @@ pytest.importorskip("PySide6")
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QFileDialog, QMainWindow, QStatusBar  # noqa: E402
 
-from sshcentral.gui import sftp_browser as sb  # noqa: E402
-from sshcentral.gui import toast  # noqa: E402
-from sshcentral.gui import transfer_log as tl  # noqa: E402
+from shellcentral.gui import sftp_browser as sb  # noqa: E402
+from shellcentral.gui import toast  # noqa: E402
+from shellcentral.gui import transfer_log as tl  # noqa: E402
 
 
 def wait_until(predicate, timeout=15.0):
@@ -37,7 +37,7 @@ def wait_until(predicate, timeout=15.0):
 def window(qapp, ssh, ssh_server, monkeypatch):
     """A main window with toasts and the Files tab, its notify wired as
     MainWindow wires it."""
-    from sshcentral.gui.file_browser import FileBrowser
+    from shellcentral.gui.file_browser import FileBrowser
     monkeypatch.setattr(toast, "open_path", lambda path: None)
     monkeypatch.setattr(toast, "reveal_path", lambda path: None)
     for name in ("a.txt", "b.txt", "c.txt"):

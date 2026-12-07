@@ -1,25 +1,23 @@
-<p align="center"><img src="https://raw.githubusercontent.com/nvnkennedy/sshcentral/main/sshcentral/assets/icon.png" width="112" height="112" alt="SSH Central icon"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/nvnkennedy/shellcentral/main/shellcentral/assets/icon.png" width="112" height="112" alt="Shell Central icon"></p>
 
-# SSH Central
+# Shell Central
 
-[![PyPI](https://img.shields.io/pypi/v/sshcentral?label=PyPI)](https://pypi.org/project/sshcentral/)
-[![Python](https://img.shields.io/badge/Python-3.8%2B-blue)](https://pypi.org/project/sshcentral/)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/nvnkennedy/sshcentral/blob/main/LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/shellcentral?label=PyPI)](https://pypi.org/project/shellcentral/)
+[![Python](https://img.shields.io/badge/Python-3.8%2B-blue)](https://pypi.org/project/shellcentral/)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/nvnkennedy/shellcentral/blob/main/LICENSE)
 
-> **SSH Central is the successor of TurboSSH.** It carries on from TurboSSH 2.7.0
-> under a new name, as a new project: `pip install sshcentral`. TurboSSH
-> ([github.com/nvnkennedy/turbossh](https://github.com/nvnkennedy/turbossh),
-> `pip install turbossh`) is archived and gets no more updates. Moving over:
-> `import turbossh` becomes `import sshcentral`, the `turbossh…` commands become
-> `sshcentral…`, `TurboSSHWidget` / `TurboSSHProcess` become `SSHCentralWidget` /
-> `SSHCentralProcess`, and `TURBOSSH_…` environment variables become
-> `SSHCENTRAL_…`. SSH Central keeps its own settings and saved sessions (in
-> `~/.sshcentral`), so it starts empty and both can be installed side by side.
+> **Shell Central is SSH Central under a new name**, as a new project:
+> `pip install shellcentral` (SSH Central carried on from TurboSSH). Moving
+> over: `import sshcentral` becomes `import shellcentral`, the `sshcentral…`
+> commands become `shellcentral…`, `SSHCentralWidget` / `SSHCentralProcess`
+> become `ShellCentralWidget` / `ShellCentralProcess`, and `SSHCENTRAL_…`
+> environment variables become `SHELLCENTRAL_…`. Shell Central keeps its own
+> settings and saved sessions (in `~/.shellcentral`), so it starts empty.
 
 SSH, serial, and SFTP for people who work on embedded and automotive boxes all
 day. One toolkit, three ways to drive it: a **Python library** for your test
 framework, a **command-line tool** for scripts, and a **desktop GUI** with a
-real VT100 terminal. On Windows `pip install sshcentral` brings Qt (PySide6)
+real VT100 terminal. On Windows `pip install shellcentral` brings Qt (PySide6)
 along, and a self-contained build of the GUI ships in the package too, so you
 don't have to fight a Qt install to use it.
 
@@ -29,8 +27,8 @@ COM port on that same box, and pulling logs off the target — without juggling
 three tools to do it.
 
 ```bash
-pip install sshcentral          # library + CLI + the GUI launcher
-sshcentral-gui                  # launch the GUI
+pip install shellcentral          # library + CLI + the GUI launcher
+shellcentral-gui                  # launch the GUI
 ```
 
 Every feature below shows you all three ways to use it: **in a script**, **in
@@ -51,30 +49,30 @@ the GUI**, and **on the command line**.
   [Embedding the GUI](#embedding-the-gui-in-your-own-application) ·
   [CLI reference](#cli-reference) ·
   [Results & errors](#results--errors)
-- [Architecture](https://github.com/nvnkennedy/sshcentral/blob/main/ARCHITECTURE.md) · [Changelog](https://github.com/nvnkennedy/sshcentral/blob/main/CHANGELOG.md)
+- [Architecture](https://github.com/nvnkennedy/shellcentral/blob/main/ARCHITECTURE.md) · [Changelog](https://github.com/nvnkennedy/shellcentral/blob/main/CHANGELOG.md)
 
 ---
 
 ## Install
 
 ```bash
-pip install sshcentral
+pip install shellcentral
 ```
 
-That gives you the `sshcentral` library, the `sshcentral` CLI, and `sshcentral-gui`.
+That gives you the `shellcentral` library, the `shellcentral` CLI, and `shellcentral-gui`.
 On Windows pip installs PySide6 (its Essentials wheel) with it, and the GUI runs
 from source. The Desktop and Start-menu shortcuts start the GUI's own Windows
 build, which ships in the package: it is unpacked once per version, the first
-time, to `%LOCALAPPDATA%\SSH Central\`. Where PySide6 has no wheel for your
-Python (ARM64 Windows with Python 3.8) `sshcentral-gui` runs that build too. On
+time, to `%LOCALAPPDATA%\Shell Central\`. Where PySide6 has no wheel for your
+Python (ARM64 Windows with Python 3.8) `shellcentral-gui` runs that build too. On
 32-bit Python and on a free-threaded Python (3.13t, 3.14t), which have no
-PySide6 wheels either, a plain `pip install sshcentral` quietly picks 1.0.0, the
-last version without PySide6: install with `pip install --no-deps sshcentral`
+PySide6 wheels either, a plain `pip install shellcentral` quietly picks 1.0.0, the
+last version without PySide6: install with `pip install --no-deps shellcentral`
 and the dependencies in `requirements.txt` but PySide6 (the shortcuts and
-`sshcentral-gui` then run the bundled build). On Linux and macOS, for the GUI:
+`shellcentral-gui` then run the bundled build). On Linux and macOS, for the GUI:
 
 ```bash
-pip install "sshcentral[gui]"
+pip install "shellcentral[gui]"
 ```
 
 Python 3.8 or newer. Paramiko, scp, pyserial, keyring, pywinrm and pyte come
@@ -88,13 +86,13 @@ object instead (what the GUI uses so a dropped socket logs a line instead of
 crashing the window).
 
 ```python
-from sshcentral import SSHHandler, SSHConfig
+from shellcentral import SSHHandler, SSHConfig
 
 with SSHHandler(SSHConfig(host="192.168.1.50", username="root", password="…")) as ssh:
     print(ssh.run("uname -a").text)
 ```
 
-The CLI wraps the same calls behind `sshcentral <command> --host … --user …`. The
+The CLI wraps the same calls behind `shellcentral <command> --host … --user …`. The
 GUI wraps them behind tabs and buttons. Nothing is GUI-only.
 
 ---
@@ -108,7 +106,7 @@ that needs deprecated crypto.
 through an RDP/Windows box first.
 
 ```python
-from sshcentral import SSHHandler, SSHConfig
+from shellcentral import SSHHandler, SSHConfig
 
 # direct
 cfg = SSHConfig(host="10.0.0.5", username="root", password="…")
@@ -131,7 +129,7 @@ with SSHHandler(cfg) as ssh:
 
 **Head units that log in without a password.** A QNX or RichOS head unit often
 takes SSH's `none` login: no password and no key. Give no password (or
-`password=""`) and no key file, and SSH Central tries `none` first, then a blank
+`password=""`) and no key file, and Shell Central tries `none` first, then a blank
 password and your keys and agent, all on one connection. When you have keys
 (`~/.ssh/id_*`, or an agent holding some), they go before the blank password: a
 blank password is a "Failed password" line a fail2ban counts, and a strict
@@ -206,7 +204,7 @@ every session reuses it.
 **On the command line.** The connection flags are shared by every command:
 
 ```bash
-sshcentral run --host 10.0.0.5 --user root --password uname -a
+shellcentral run --host 10.0.0.5 --user root --password uname -a
 #   --domain CORP     for CORP\user logins
 #   --key id_rsa      key-based auth
 #   --use-stored      pull the password from the OS vault (see Credentials)
@@ -299,8 +297,8 @@ interrupt; **Clear** wipes the screen.
 **On the command line.**
 
 ```bash
-sshcentral run --host H --user U uname -a
-sshcentral run --host H --user U --json systemctl status sshd   # machine-readable
+shellcentral run --host H --user U uname -a
+shellcentral run --host H --user U --json systemctl status sshd   # machine-readable
 ```
 
 The CLI exits with the remote command's exit code, so it drops into shell
@@ -337,8 +335,8 @@ The log runs on a pseudo-terminal with the login PATH, so QNX tools like
 **On the command line.**
 
 ```bash
-sshcentral stream --host H --user U slog2info -w
-sshcentral stream --host H --user U --match "panic" --save boot.log journalctl -f
+shellcentral stream --host H --user U slog2info -w
+shellcentral stream --host H --user U --match "panic" --save boot.log journalctl -f
 ```
 
 Ctrl-C stops it.
@@ -401,8 +399,8 @@ never freezes the terminal.
 **On the command line.**
 
 ```bash
-sshcentral push --host H --user U ./build /opt/app --recursive
-sshcentral pull --host H --user U /var/log ./logs --recursive
+shellcentral push --host H --user U ./build /opt/app --recursive
+shellcentral pull --host H --user U /var/log ./logs --recursive
 ```
 
 ---
@@ -414,7 +412,7 @@ A serial port on the machine you're sitting at.
 **In a script.**
 
 ```python
-from sshcentral import SerialHandler, list_serial_ports
+from shellcentral import SerialHandler, list_serial_ports
 
 print(list_serial_ports())                        # what's plugged in
 
@@ -451,7 +449,7 @@ never waits behind a read that is waiting for data, and `close()` is safe from
 any thread. `write_bytes` keeps its write timeout.
 
 ```python
-from sshcentral import SerialHandler, SerialBusyError, SerialMissingError
+from shellcentral import SerialHandler, SerialBusyError, SerialMissingError
 
 def gap(started, ended):
     print(f"console was gone for {ended - started:.1f} s")
@@ -479,8 +477,8 @@ flow control while the device is busy. Pass `write_timeout=None` to wait there.
 **On the command line.**
 
 ```bash
-sshcentral list-serial                              # list local ports
-sshcentral serial-monitor --port COM5 --baud 115200 --match "login:"
+shellcentral list-serial                              # list local ports
+shellcentral serial-monitor --port COM5 --baud 115200 --match "login:"
 ```
 
 ---
@@ -488,7 +486,7 @@ sshcentral serial-monitor --port COM5 --baud 115200 --match "login:"
 ## Serial over RDP
 
 The automotive bread-and-butter: the debug board is plugged into the Windows
-RDP box, not your laptop. SSH Central runs the serial bridge *on that box* and pipes
+RDP box, not your laptop. Shell Central runs the serial bridge *on that box* and pipes
 it back over SSH, as a native terminal.
 
 **In a script.** Read the remote port with `serial_stream` (auto-detects COM vs
@@ -520,14 +518,14 @@ For a fully interactive, character-by-character session there's `serial_bridge()
 **On the command line.**
 
 ```bash
-sshcentral serial-ssh --host 10.0.0.20 --user "CORP\\myuser" \
+shellcentral serial-ssh --host 10.0.0.20 --user "CORP\\myuser" \
     --device COM4 --baud 115200 --save console.log
 #   --send "reboot"      write a line first
 #   --match "login:"     flag matching lines
-#   --force              first stop a stale SSH Central reader holding the port
+#   --force              first stop a stale Shell Central reader holding the port
 ```
 
-A port that another program, or an SSH Central session in the GUI, holds is never
+A port that another program, or an Shell Central session in the GUI, holds is never
 taken from it. The command says it cannot open the port.
 
 ---
@@ -550,7 +548,7 @@ it fills the device dropdown for you.
 **On the command line.**
 
 ```bash
-sshcentral scan-ports --host H --user U
+shellcentral scan-ports --host H --user U
 ```
 
 ---
@@ -573,7 +571,7 @@ ssh.forward_remote(9000, "127.0.0.1", 3000)                 # -R
 **On the command line.** Runs until you Ctrl-C:
 
 ```bash
-sshcentral forward --host H --user U --local-port 8080 --to-host 10.0.0.9 --to-port 80
+shellcentral forward --host H --user U --local-port 8080 --to-host 10.0.0.9 --to-port 80
 ```
 
 (The GUI doesn't expose forwarding yet — use the library or CLI.)
@@ -584,7 +582,7 @@ sshcentral forward --host H --user U --local-port 8080 --to-host 10.0.0.9 --to-p
 
 The catch with the RDP-jump-box workflow is that the box often doesn't have SSH
 yet, and corporate networks block the Windows-Update path that would install it.
-So SSH Central bundles the OpenSSH binaries (ARM64 / x64 / x86) and installs them
+So Shell Central bundles the OpenSSH binaries (ARM64 / x64 / x86) and installs them
 with zero downloads. It's a **one-time** install — `sshd` is registered as an
 automatic service, so it's back on every reboot and listening at the login
 screen. You don't re-run it.
@@ -592,9 +590,9 @@ screen. You don't re-run it.
 **On the machine itself.**
 
 ```bash
-sshcentral-setup                         # self-elevates, installs + starts sshd,
+shellcentral-setup                         # self-elevates, installs + starts sshd,
                                        # opens the firewall, fixes host keys
-sshcentral-setup --install-pip --port 22 # also pip-install sshcentral; custom port
+shellcentral-setup --install-pip --port 22 # also pip-install shellcentral; custom port
 ```
 
 Or in the GUI: the **SSH server** button → **This PC**. A window shows progress,
@@ -605,7 +603,7 @@ and a local-admin account on it) — pushes the bundled OpenSSH over WinRM and
 installs it there:
 
 ```bash
-sshcentral install-ssh-remote --host 10.0.0.20 --user "CORP\\myuser"
+shellcentral install-ssh-remote --host 10.0.0.20 --user "CORP\\myuser"
 ```
 
 Or in the GUI: the **SSH server** button → **A remote machine (WinRM)**.
@@ -613,10 +611,10 @@ Or in the GUI: the **SSH server** button → **A remote machine (WinRM)**.
 **In a script** (the remote, WinRM path):
 
 ```python
-from sshcentral import enable_openssh_via_winrm_offline
+from shellcentral import enable_openssh_via_winrm_offline
 enable_openssh_via_winrm_offline(
     "10.0.0.20", "CORP\\myuser", "password",
-    openssh_dir="…/sshcentral/openssh", log=print)
+    openssh_dir="…/shellcentral/openssh", log=print)
 ```
 
 ---
@@ -628,7 +626,7 @@ Passwords belong in the OS vault, not in a script.
 **In a script.**
 
 ```python
-from sshcentral import CredentialStore, SSHHandler, SSHConfig
+from shellcentral import CredentialStore, SSHHandler, SSHConfig
 
 CredentialStore("my_lab").set("CORP\\myuser", "the-password")   # store once
 pw = CredentialStore("my_lab").get("CORP\\myuser")              # later
@@ -642,7 +640,7 @@ don't bleed into your test output.
 plaintext on disk. Show/hide them with the eye icon in the dialog.
 
 > **Terminal captures.** So *Save all output* can cover a whole session, the GUI
-> tees each terminal to a temporary file under `~/.sshcentral/captures/`. These are
+> tees each terminal to a temporary file under `~/.shellcentral/captures/`. These are
 > deleted when the session closes cleanly and any strays older than a day are
 > swept on startup — but a hard crash can leave a session's output on disk until
 > the next launch. Don't type secrets into a terminal on a shared machine, or
@@ -651,8 +649,8 @@ plaintext on disk. Show/hide them with the eye icon in the dialog.
 **On the command line.**
 
 ```bash
-sshcentral store-credential --user myuser --domain CORP --host H --service my_lab
-sshcentral run --host H --user myuser --domain CORP --use-stored --service my_lab uname -a
+shellcentral store-credential --user myuser --domain CORP --host H --service my_lab
+shellcentral run --host H --user myuser --domain CORP --use-stored --service my_lab uname -a
 ```
 
 ---
@@ -660,7 +658,7 @@ sshcentral run --host H --user myuser --domain CORP --use-stored --service my_la
 ## The GUI tour
 
 ```bash
-sshcentral-gui
+shellcentral-gui
 ```
 
 - **One tab row** under the menu bar: the **Sessions** icon, the session tabs
@@ -678,7 +676,7 @@ sshcentral-gui
 - **Tabbed sessions**: each tab has its pages down its left edge — **Terminal**,
   **File transfer** and **Logs** for SSH, **Terminal** for a serial or local terminal —
   with **Split** and **More** at the foot; the page's own buttons sit in one row
-  above it. A new terminal starts with a three-line intro: SSH Central's name, then
+  above it. A new terminal starts with a three-line intro: Shell Central's name, then
   the session (its kind, name, address, OS or USB adapter, jump host). Nothing
   is sent to the target.
 - A **start page** while no session is open: New session, Open session, Local
@@ -707,8 +705,8 @@ sshcentral-gui
   clipboard: pasted in the same pane it copies (on the remote host itself for
   remote files), pasted in the other pane it uploads or downloads. **Open** on a
   remote file opens a copy in this PC's app for it, and each save goes back to
-  the remote (programs are never started; scripts open in SSH Central's editor);
-  **Edit** (F4) opens a text file in SSH Central's editor, local or remote. The
+  the remote (programs are never started; scripts open in Shell Central's editor);
+  **Edit** (F4) opens a text file in Shell Central's editor, local or remote. The
   **Transfers** panel underneath appears with the first transfer and keeps the
   history with progress, speed, time left, cancel and retry.
 - **Logs** tab — follow `journalctl -f` / `slog2info -w`, filter by regex, lines
@@ -740,11 +738,11 @@ whatever that application is written in. It looks and works exactly like the
 desktop app, because it is the desktop app, running as a guest.
 
 **Any toolkit, any language** (C# WinForms / WPF, C++, Electron, Java, Tk,
-wxPython, PySide6 …): start SSH Central inside one of your windows and talk to it
+wxPython, PySide6 …): start Shell Central inside one of your windows and talk to it
 over JSON lines on its stdin / stdout.
 
 ```text
-sshcentral-gui.exe --embed <window handle> --control stdio
+shellcentral-gui.exe --embed <window handle> --control stdio
 ```
 
 It fills that window and follows its size; you send `{"id": 1, "cmd":
@@ -752,27 +750,27 @@ It fills that window and follows its size; you send `{"id": 1, "cmd":
 From Python there is a ready-made client, no Qt needed:
 
 ```python
-from sshcentral.embed_client import SSHCentralProcess
+from shellcentral.embed_client import ShellCentralProcess
 
-gui = SSHCentralProcess.launch(parent=frame.winfo_id())     # a Tk frame, a wx panel …
+gui = ShellCentralProcess.launch(parent=frame.winfo_id())     # a Tk frame, a wx panel …
 session = gui.connect_ssh("10.0.0.5", username="root", password="…")
 gui.wait_for("session_connected", session)
 gui.send_line(session, "uname -a")
 ```
 
 Tested on Windows with Tk and C# WinForms hosts, using both the Python
-package and the bundled exe; [examples/embed_host_tk.py](https://github.com/nvnkennedy/sshcentral/blob/main/examples/embed_host_tk.py)
-and [examples/embed_host_winforms.cs](https://github.com/nvnkennedy/sshcentral/blob/main/examples/embed_host_winforms.cs) are complete
+package and the bundled exe; [examples/embed_host_tk.py](https://github.com/nvnkennedy/shellcentral/blob/main/examples/embed_host_tk.py)
+and [examples/embed_host_winforms.cs](https://github.com/nvnkennedy/shellcentral/blob/main/examples/embed_host_winforms.cs) are complete
 host applications.
 
 **PySide6 applications** can also take the whole GUI as a plain `QWidget`, in
-their own process (a PyQt5 or PyQt6 application embeds the SSH Central process
+their own process (a PyQt5 or PyQt6 application embeds the Shell Central process
 above instead: two Qt bindings cannot share one process):
 
 ```python
-from sshcentral.gui import SSHCentralWidget
+from shellcentral.gui import ShellCentralWidget
 
-central = SSHCentralWidget(parent=self, log_dock=False)
+central = ShellCentralWidget(parent=self, log_dock=False)
 tabs.addTab(central, "SSH")
 
 session = central.connect_ssh("10.0.0.5", username="root", password="…")
@@ -788,47 +786,47 @@ log, the status bar), can
 put its commands on your own toolbar and its menus in your own menu bar, and get
 signals for every session that opens, connects, drops or closes.
 
-[EMBEDDING.md](https://github.com/nvnkennedy/sshcentral/blob/main/EMBEDDING.md) is the full reference, and
-[examples/embed_demo.py](https://github.com/nvnkennedy/sshcentral/blob/main/examples/embed_demo.py) a complete host application.
+[EMBEDDING.md](https://github.com/nvnkennedy/shellcentral/blob/main/EMBEDDING.md) is the full reference, and
+[examples/embed_demo.py](https://github.com/nvnkennedy/shellcentral/blob/main/examples/embed_demo.py) a complete host application.
 
 ## CLI reference
 
 The full reference — every command, every option, exit codes — is in
-[CLI.md](https://github.com/nvnkennedy/sshcentral/blob/main/CLI.md). In short:
+[CLI.md](https://github.com/nvnkennedy/shellcentral/blob/main/CLI.md). In short:
 
 Connection flags (`--host --user [--domain] [--key] [--password|--password-stdin|--use-stored]`)
 are shared, and `--session NAME` (`-s`) uses a session saved in the GUI instead.
 
 ```bash
-sshcentral run     --host H --user U uname -a
-sshcentral stream  --host H --user U --match "panic" slog2info -w
-sshcentral push    --host H --user U ./build /opt/app --recursive
-sshcentral pull    --host H --user U /var/log ./logs --recursive
-sshcentral info    --host H --user U --json
+shellcentral run     --host H --user U uname -a
+shellcentral stream  --host H --user U --match "panic" slog2info -w
+shellcentral push    --host H --user U ./build /opt/app --recursive
+shellcentral pull    --host H --user U /var/log ./logs --recursive
+shellcentral info    --host H --user U --json
 
-sshcentral serial-ssh  --host H --user U --device COM4 --baud 115200 --save log.txt
-sshcentral scan-ports  --host H --user U
-sshcentral forward     --host H --user U --local-port 8080 --to-host 10.0.0.9 --to-port 80
+shellcentral serial-ssh  --host H --user U --device COM4 --baud 115200 --save log.txt
+shellcentral scan-ports  --host H --user U
+shellcentral forward     --host H --user U --local-port 8080 --to-host 10.0.0.9 --to-port 80
 
-sshcentral list-serial
-sshcentral serial-monitor --port COM5 --baud 115200
+shellcentral list-serial
+shellcentral serial-monitor --port COM5 --baud 115200
 
-sshcentral sudo    --host H --user U --password mount -o remount,rw /
-sshcentral ls      --host H --user U /var/log
-sshcentral run     -s my-saved-session uname -a      # a session saved in the GUI
-sshcentral sessions                                  # list those sessions
+shellcentral sudo    --host H --user U --password mount -o remount,rw /
+shellcentral ls      --host H --user U /var/log
+shellcentral run     -s my-saved-session uname -a      # a session saved in the GUI
+shellcentral sessions                                  # list those sessions
 
-sshcentral install-ssh-remote --host H --user "DOMAIN\\admin"
-sshcentral store-credential --user U --host H
-sshcentral keygen ~/.ssh/lab && sshcentral copy-id --host H --user U --password --public-key ~/.ssh/lab.pub
-sshcentral diagnose --host H                         # is the SSH port reachable?
-sshcentral check-update
+shellcentral install-ssh-remote --host H --user "DOMAIN\\admin"
+shellcentral store-credential --user U --host H
+shellcentral keygen ~/.ssh/lab && shellcentral copy-id --host H --user U --password --public-key ~/.ssh/lab.pub
+shellcentral diagnose --host H                         # is the SSH port reachable?
+shellcentral check-update
 
-sshcentral-gui          # the GUI
-sshcentral-gui --embed <window handle> --control stdio   # the GUI inside another app
-sshcentral-setup        # install OpenSSH Server on THIS machine (offline)
-sshcentral-shortcut     # (re)create the desktop / Start-menu shortcut
-sshcentral-docs         # open the documentation
+shellcentral-gui          # the GUI
+shellcentral-gui --embed <window handle> --control stdio   # the GUI inside another app
+shellcentral-setup        # install OpenSSH Server on THIS machine (offline)
+shellcentral-shortcut     # (re)create the desktop / Start-menu shortcut
+shellcentral-docs         # open the documentation
 ```
 
 ## Results & errors
@@ -851,7 +849,7 @@ A hardware-in-the-loop check that reboots a target through the RDP box's serial
 port and waits for it to come back:
 
 ```python
-from sshcentral import SSHHandler, SSHConfig
+from shellcentral import SSHHandler, SSHConfig
 
 def test_target_boots_clean(rdp_box, target):
     jump = SSHConfig(host=rdp_box.ip, username=rdp_box.user, password=rdp_box.pw)
@@ -866,12 +864,12 @@ def test_target_boots_clean(rdp_box, target):
 
 ## License
 
-Copyright (C) 2026 SSH Central contributors
+Copyright (C) 2026 Shell Central contributors
 
-SSH Central is free software: you can redistribute it and/or modify it under the
+Shell Central is free software: you can redistribute it and/or modify it under the
 terms of the GNU General Public License version 3 (GPL-3.0-only) as published by
 the Free Software Foundation. It is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](https://github.com/nvnkennedy/sshcentral/blob/main/LICENSE) for
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](https://github.com/nvnkennedy/shellcentral/blob/main/LICENSE) for
 the full text.
 

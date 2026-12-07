@@ -23,8 +23,8 @@ import paramiko
 import pytest
 
 import sshserver
-from sshcentral import SSHConfig, SSHHandler, SSHNotConnectedError, SSHTransferError
-from sshcentral import _transfer, core
+from shellcentral import SSHConfig, SSHHandler, SSHNotConnectedError, SSHTransferError
+from shellcentral import _transfer, core
 
 
 def decode_ps(cmd: str) -> str:
@@ -36,7 +36,7 @@ def leftovers(folder):
     """Temporary transfer files left in *folder* — any naming scheme."""
     return sorted(n for n in os.listdir(folder)
                   if n.endswith((_transfer.TEMP_SUFFIX, _transfer.ASIDE_SUFFIX,
-                                 ".sshcentral-part")) or ".part-" in n)
+                                 ".shellcentral-part")) or ".part-" in n)
 
 
 @pytest.fixture()
@@ -141,7 +141,7 @@ def test_a_folder_push_reads_link_counts_from_its_one_listing(ssh, ssh_server, t
 def test_browser_upload_over_a_hard_linked_file_writes_it_in_place(
         ssh, ssh_server, sftp, tmp_path, monkeypatch):
     pytest.importorskip("PySide6")
-    from sshcentral.gui import sftp_browser as sb
+    from shellcentral.gui import sftp_browser as sb
     _report_link_counts(monkeypatch)
     _hard_link_pair(ssh_server.root)
     src = tmp_path / "app.conf"
@@ -154,7 +154,7 @@ def test_browser_upload_over_a_hard_linked_file_writes_it_in_place(
 def test_editor_save_of_a_hard_linked_file_writes_it_in_place(ssh, ssh_server, sftp,
                                                               monkeypatch):
     pytest.importorskip("PySide6")
-    from sshcentral.gui import remote_edit
+    from shellcentral.gui import remote_edit
     _report_link_counts(monkeypatch)
     _hard_link_pair(ssh_server.root)
     size, _stamp, how = remote_edit.write_remote_text(sftp, "/cfg/app.conf", b"EDITED")
@@ -246,7 +246,7 @@ def _refuse_new_files(monkeypatch, allowed):
 def test_browser_upload_into_a_read_only_folder_writes_the_file_in_place(
         ssh, ssh_server, sftp, tmp_path, monkeypatch):
     pytest.importorskip("PySide6")
-    from sshcentral.gui import sftp_browser as sb
+    from shellcentral.gui import sftp_browser as sb
     (ssh_server.root / "etc").mkdir()
     (ssh_server.root / "etc" / "hosts").write_bytes(b"OLD")
     _refuse_new_files(monkeypatch, "/etc/hosts")
@@ -289,7 +289,7 @@ def test_browser_upload_through_a_link_in_a_linked_folder(ssh, ssh_server, sftp,
     """/lnk -> a/b and a/b/f -> ../t.txt: f is a/t.txt. A lexical join of the
     link text made it /t.txt."""
     pytest.importorskip("PySide6")
-    from sshcentral.gui import sftp_browser as sb
+    from shellcentral.gui import sftp_browser as sb
     monkeypatch.setattr(sshserver.StubSFTP, "readlink", lambda self, path: os.readlink(
         self._real(path)).replace("\\", "/"), raising=False)
     root = ssh_server.root
@@ -325,7 +325,7 @@ def test_browser_download_saves_a_folder_under_its_own_name_whatever_the_order(
     """A folder is copied once; which of its names it was saved under (the
     folder's, or a link's to it) hung on the order the server listed them in."""
     pytest.importorskip("PySide6")
-    from sshcentral.gui import sftp_browser as sb
+    from shellcentral.gui import sftp_browser as sb
     ssh_server.server.listing_order = order
     _linked_folders(ssh_server.root / "data")
     dest = tmp_path / "data"
@@ -482,7 +482,7 @@ def test_browser_download_bounds_prefetch(ssh, ssh_server, sftp, tmp_path, monke
     """Unlimited prefetch of a multi-GB file over a slow VPN outlasted the 30 s
     SFTP timeout of the browser's client."""
     pytest.importorskip("PySide6")
-    from sshcentral.gui import sftp_browser as sb
+    from shellcentral.gui import sftp_browser as sb
     (ssh_server.root / "big.log").write_bytes(b"x" * 100_000)
     seen = []
     original_get = paramiko.SFTPClient.get
@@ -507,7 +507,7 @@ def test_browser_download_over_a_held_file_writes_it_in_place(ssh, ssh_server, s
     without delete sharing (a log viewer): core.pull copied in place, the browser
     failed."""
     pytest.importorskip("PySide6")
-    from sshcentral.gui import sftp_browser as sb
+    from shellcentral.gui import sftp_browser as sb
     (ssh_server.root / "log.txt").write_bytes(b"remote log")
     local = tmp_path / "local"
     local.mkdir()
@@ -546,7 +546,7 @@ def test_gui_teardown_disposes_of_a_handler_for_good(make_config, ssh_server):
     """A worker still running after its tab closed must not resurrect the
     connection the teardown closed."""
     pytest.importorskip("PySide6")
-    from sshcentral.gui import qtutil, session_widgets
+    from shellcentral.gui import qtutil, session_widgets
     handler = SSHHandler(make_config(auto_reconnect=True), quiet=True)
     handler.connect()
     session_widgets._close_handler(handler)
@@ -723,8 +723,8 @@ def test_posix_pid_file_lives_in_a_private_folder(monkeypatch):
     handler, sent = _offline_handler(monkeypatch)
     handler.serial_bridge("/dev/ttyUSB0")
     cmd = sent[-1]
-    assert "/tmp/sshcentral_ser_" not in cmd
-    assert '"${TMPDIR:-/tmp}/sshcentral-$(id -u)"' in cmd
+    assert "/tmp/shellcentral_ser_" not in cmd
+    assert '"${TMPDIR:-/tmp}/shellcentral-$(id -u)"' in cmd
     assert 'mkdir -m 700 "$__d"' in cmd
     assert '[ ! -L "$__d" ] && [ -O "$__d" ]' in cmd
     assert '[ -n "$__pf" ] && echo' in cmd
@@ -735,7 +735,7 @@ def test_posix_pid_folder_refuses_a_planted_link(monkeypatch, tmp_path):
     handler = SSHHandler(SSHConfig(host="x"), quiet=True)
     victim = tmp_path / "victim"
     victim.mkdir()
-    planted = tmp_path / f"sshcentral-{os.getuid()}"
+    planted = tmp_path / f"shellcentral-{os.getuid()}"
     os.symlink(str(victim), str(planted))
     script = handler._posix_pid_setup("/dev/ttyUSB0") + 'printf %s "$__pf"'
     out = subprocess.run(["sh", "-c", script], capture_output=True,
@@ -744,7 +744,7 @@ def test_posix_pid_folder_refuses_a_planted_link(monkeypatch, tmp_path):
     os.unlink(str(planted))
     out = subprocess.run(["sh", "-c", script], capture_output=True,
                          env=dict(os.environ, TMPDIR=str(tmp_path)), timeout=20)
-    assert out.stdout.decode().endswith("sshcentral_ser_devttyUSB0.pid")
+    assert out.stdout.decode().endswith("shellcentral_ser_devttyUSB0.pid")
     assert stat.S_IMODE(os.stat(str(planted)).st_mode) == 0o700
 
 

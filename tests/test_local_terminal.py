@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from sshcentral.gui.localshell import LineEditor, LocalShell, available_shells
+from shellcentral.gui.localshell import LineEditor, LocalShell, available_shells
 
 
 # ------------------------------------------------------------------ line editor
@@ -116,7 +116,7 @@ def test_local_shell_runs_commands_and_stops_the_running_one(label, console, tmp
     shell = LocalShell(label, cwd=str(tmp_path), console=console)
     shell.start()
     if os.name == "nt":
-        from sshcentral.gui import conpty
+        from shellcentral.gui import conpty
         assert shell.console == (console is None and conpty.available())
     out = Collector(shell)
     # Enter: what a terminal sends to a console is CR (LF there is Ctrl+J: a
@@ -157,7 +157,7 @@ def test_local_shell_runs_commands_and_stops_the_running_one(label, console, tmp
 @pytest.mark.skipif(os.name != "nt", reason="Windows process-tree helper")
 def test_descendants_excludes_the_console_host():
     import subprocess
-    from sshcentral.gui.localshell import _descendants
+    from shellcentral.gui.localshell import _descendants
     parent = subprocess.Popen(
         ["cmd.exe", "/c", sys.executable, "-c", "import time; time.sleep(30)"],
         creationflags=0x08000000)
@@ -174,8 +174,8 @@ def test_descendants_excludes_the_console_host():
 def test_local_terminal_tab_types_runs_and_closes(qapp):
     pytest.importorskip("pyte")
     from PySide6.QtTest import QTest
-    from sshcentral.gui import qtutil
-    from sshcentral.gui.local_terminal import LocalTerminalWidget
+    from shellcentral.gui import qtutil
+    from shellcentral.gui.local_terminal import LocalTerminalWidget
 
     def wait_until(predicate, timeout=30.0):
         deadline = time.monotonic() + timeout

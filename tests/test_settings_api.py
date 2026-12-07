@@ -1,4 +1,4 @@
-"""The settings API for a host program that shows SSH Central's settings on a
+"""The settings API for a host program that shows Shell Central's settings on a
 page of its own: the schema, reading, checked all-or-nothing writing, values for
 this run only, the change signal, the action, the protocol, settings_entry."""
 
@@ -18,7 +18,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 @pytest.fixture()
 def store(monkeypatch, tmp_path):
     """settings.py on a settings.json of this test's own, from the defaults."""
-    from sshcentral.gui import settings
+    from shellcentral.gui import settings
     monkeypatch.setattr(settings, "_FILE", str(tmp_path / "settings.json"))
     for name, value in (("_cache", None), ("_unsaved", {}), ("_run_only", {}),
                         ("_run_only_jump_password", None), ("load_problem", None),
@@ -35,8 +35,8 @@ def on_disk(store):
 
 # ------------------------------------------------------------------ the schema
 def test_the_schema_describes_every_setting(store):
-    from sshcentral import __version__
-    from sshcentral.gui import settings_api
+    from shellcentral import __version__
+    from shellcentral.gui import settings_api
     schema = settings_api.schema()
     assert schema["schema_version"] == 1 and schema["tool_version"] == __version__
     fields = [f for s in schema["sections"] for f in s["fields"]]
@@ -66,7 +66,7 @@ def test_the_schema_describes_every_setting(store):
 
 
 def test_values_read_every_setting_and_never_a_password(store):
-    from sshcentral.gui import settings_api
+    from shellcentral.gui import settings_api
     store.save({"term_font_size": 13, "machines": [{"name": "rig", "host": "10.0.0.9"}]})
     assert store.set_shared_jump("jump", "me", "LAB", "pw-123") is None
     got = settings_api.values()
@@ -81,7 +81,7 @@ def test_values_read_every_setting_and_never_a_password(store):
 
 # ------------------------------------------------------------------ writing
 def test_one_wrong_change_applies_none(store):
-    from sshcentral.gui import settings_api
+    from shellcentral.gui import settings_api
     result = settings_api.apply({"term_font_size": 99, "highlight_keywords": False,
                                  "theme": "neon", "nonsense": 1, "default_baud": "fast"})
     assert result["ok"] is False and result["applied"] == []
@@ -93,7 +93,7 @@ def test_one_wrong_change_applies_none(store):
 
 
 def test_changes_are_saved_together_and_reported(store):
-    from sshcentral.gui import settings_api
+    from shellcentral.gui import settings_api
     result = settings_api.apply({"term_font_size": 14, "highlight_keywords": False,
                                  "open_docs_first_run": False})
     assert result == {"ok": True, "errors": {}, "next_start": ["open_docs_first_run"],
@@ -105,7 +105,7 @@ def test_changes_are_saved_together_and_reported(store):
 
 
 def test_machines_are_checked_entry_by_entry(store):
-    from sshcentral.gui import settings_api
+    from shellcentral.gui import settings_api
     bad = settings_api.apply({"machines": [{"name": "a", "host": " "}]})
     assert bad["ok"] is False and "entry 1 needs a host" in bad["errors"]["machines"]
     bad = settings_api.apply({"machines": [{"host": "h", "port": "22"}]})
@@ -117,7 +117,7 @@ def test_machines_are_checked_entry_by_entry(store):
 
 
 def test_the_jump_password_goes_to_the_vault_with_its_host(store):
-    from sshcentral.gui import settings_api
+    from shellcentral.gui import settings_api
     result = settings_api.apply({"jump_host": "jump", "jump_user": "me",
                                  "jump_password": "s3cret"})
     assert result["ok"], result
@@ -132,7 +132,7 @@ def test_the_jump_password_goes_to_the_vault_with_its_host(store):
 
 
 def test_values_for_this_run_only_are_never_written(store):
-    from sshcentral.gui import settings_api
+    from shellcentral.gui import settings_api
     store.save({"term_font_size": 12})
     result = settings_api.apply({"term_font_size": 20, "jump_host": "tmp-jump",
                                  "jump_password": "run-only"}, persist=False)
@@ -148,7 +148,7 @@ def test_values_for_this_run_only_are_never_written(store):
 
 
 def test_a_settings_file_that_cannot_be_read_is_reported_not_written(store):
-    from sshcentral.gui import settings_api
+    from shellcentral.gui import settings_api
     with open(store._FILE, "w", encoding="utf-8") as fh:
         fh.write('{"term_font_size": 12}')
     original = store._read_for_save
@@ -164,8 +164,8 @@ def test_a_settings_file_that_cannot_be_read_is_reported_not_written(store):
 
 # ------------------------------------------------------------------ the widget
 def test_the_widget_offers_the_api_and_says_what_changed(qapp, store):
-    from sshcentral.gui.embed import SSHCentralWidget
-    widget = SSHCentralWidget()
+    from shellcentral.gui.embed import ShellCentralWidget
+    widget = ShellCentralWidget()
     heard = []
     widget.settings_changed.connect(heard.append)
     try:
@@ -174,7 +174,7 @@ def test_the_widget_offers_the_api_and_says_what_changed(qapp, store):
         result = widget.apply_settings({"compact_ribbon": True, "term_font_size": 13})
         assert result["ok"] and widget.main_window.compact_layout() is True
         assert heard == [["compact_ribbon", "term_font_size"]]
-        # changed in SSH Central's own UI: the host hears it too
+        # changed in Shell Central's own UI: the host hears it too
         widget.main_window.set_compact_layout(False)
         store.save({"confirm_multiline_paste": False})
         store.save({"local_browser_dir": "C:/x"})            # not a setting: no signal
@@ -187,9 +187,9 @@ def test_the_widget_offers_the_api_and_says_what_changed(qapp, store):
 
 
 def test_the_widget_applies_the_theme_it_is_given(qapp, store):
-    from sshcentral.gui import theme
-    from sshcentral.gui.embed import SSHCentralWidget
-    widget = SSHCentralWidget()
+    from shellcentral.gui import theme
+    from shellcentral.gui.embed import ShellCentralWidget
+    widget = ShellCentralWidget()
     try:
         assert widget.apply_settings({"theme": "light"})["ok"]
         assert widget.current_theme() == "light" and on_disk(store)["theme"] == "light"
@@ -201,8 +201,8 @@ def test_the_widget_applies_the_theme_it_is_given(qapp, store):
 
 
 def test_settings_entry_false_leaves_the_menu_item_out(qapp, store):
-    from sshcentral.gui.embed import SSHCentralWidget
-    widget = SSHCentralWidget(settings_entry=False)
+    from shellcentral.gui.embed import ShellCentralWidget
+    widget = ShellCentralWidget(settings_entry=False)
     try:
         entry = widget.action("settings")
         assert not entry.isVisible()
@@ -213,7 +213,7 @@ def test_settings_entry_false_leaves_the_menu_item_out(qapp, store):
     finally:
         widget.shutdown()
         widget.deleteLater()
-    shown = SSHCentralWidget()
+    shown = ShellCentralWidget()
     try:
         assert shown.action("settings").isVisible()          # the default: as before
     finally:
@@ -223,12 +223,12 @@ def test_settings_entry_false_leaves_the_menu_item_out(qapp, store):
 
 # ------------------------------------------------------------------ the action
 def test_the_jump_host_test_logs_in_and_out(store, ssh_server, monkeypatch):
-    from sshcentral.gui import settings_api
+    from shellcentral.gui import settings_api
     assert settings_api.run_action("fly")["ok"] is False
     assert settings_api.run_action("test_jump_host") == {
         "ok": False, "message": "No jump host is set.", "values": {}}
     # the loopback server on its port: the test goes through the saved jump host
-    import sshcentral.config as config
+    import shellcentral.config as config
     real = config.SSHConfig
 
     def on_its_port(**kw):
@@ -249,9 +249,9 @@ def test_the_jump_host_test_logs_in_and_out(store, ssh_server, monkeypatch):
 # ------------------------------------------------------------------ the protocol
 def test_the_protocol_has_the_same_calls_and_the_event(qapp, store):
     pytest.importorskip("pyte")
-    from sshcentral.gui import qtutil
-    from sshcentral.gui.control import ControlBridge
-    from sshcentral.gui.embed import SSHCentralWidget
+    from shellcentral.gui import qtutil
+    from shellcentral.gui.control import ControlBridge
+    from shellcentral.gui.embed import ShellCentralWidget
 
     class Out:
         def __init__(self):
@@ -265,7 +265,7 @@ def test_the_protocol_has_the_same_calls_and_the_event(qapp, store):
         def flush(self):
             pass
 
-    widget = SSHCentralWidget()
+    widget = ShellCentralWidget()
     out = Out()
     bridge = ControlBridge(widget, out)
     rids = iter(range(1, 100))
@@ -303,7 +303,7 @@ def test_the_protocol_has_the_same_calls_and_the_event(qapp, store):
 
 # ------------------------------------------------------------------ run-only, reviewed
 def test_a_run_only_value_saved_for_good_is_written(store):
-    from sshcentral.gui import settings_api
+    from shellcentral.gui import settings_api
     store.save({"term_font_size": 12})
     assert settings_api.apply({"term_font_size": 20}, persist=False)["ok"]
     assert settings_api.apply({"term_font_size": 20})["ok"]    # now for good
@@ -313,7 +313,7 @@ def test_a_run_only_value_saved_for_good_is_written(store):
 def test_a_run_only_value_passed_back_unchanged_stays_run_only(store):
     """The Settings dialog's OK saves every value it shows: one set for this run
     only was undone (or, the theme, written)."""
-    from sshcentral.gui import settings_api
+    from shellcentral.gui import settings_api
     store.save({"term_font_size": 12, "theme": "dark"})
     assert settings_api.apply({"term_font_size": 20, "theme": "light"}, persist=False)["ok"]
     store.save(store.load())                                   # OK, nothing touched
@@ -323,8 +323,8 @@ def test_a_run_only_value_passed_back_unchanged_stays_run_only(store):
 
 
 def test_the_layout_for_this_run_only_is_not_written(qapp, store):
-    from sshcentral.gui.embed import SSHCentralWidget
-    widget = SSHCentralWidget()
+    from shellcentral.gui.embed import ShellCentralWidget
+    widget = ShellCentralWidget()
     try:
         assert widget.apply_settings({"compact_ribbon": True}, persist=False)["ok"]
         assert widget.main_window.compact_layout() is True
@@ -337,7 +337,7 @@ def test_the_layout_for_this_run_only_is_not_written(qapp, store):
 
 
 def test_a_saved_jump_host_change_keeps_what_is_saved_not_the_runs(store):
-    from sshcentral.gui import settings_api
+    from shellcentral.gui import settings_api
     assert store.set_shared_jump("saved-host", "me", "", "savedpw") is None
     assert settings_api.apply({"jump_host": "temp-host", "jump_password": "temppw"},
                               persist=False)["ok"]
@@ -348,9 +348,9 @@ def test_a_saved_jump_host_change_keeps_what_is_saved_not_the_runs(store):
 
 
 def test_the_hosts_theme_changes_only_once_everything_is_written(qapp, store):
-    from sshcentral.gui import theme
-    from sshcentral.gui.embed import SSHCentralWidget
-    widget = SSHCentralWidget(theme="light")                    # the host decides it
+    from shellcentral.gui import theme
+    from shellcentral.gui.embed import ShellCentralWidget
+    widget = ShellCentralWidget(theme="light")                    # the host decides it
     original = store._read_for_save
     store._read_for_save = lambda: (None, "settings.json could not be read (locked)")
     try:
@@ -365,7 +365,7 @@ def test_the_hosts_theme_changes_only_once_everything_is_written(qapp, store):
 
 
 def test_a_save_inside_a_listener_does_not_hide_a_failed_save(store):
-    from sshcentral.gui import settings_api
+    from shellcentral.gui import settings_api
     calls = []
     original = store._read_for_save
 

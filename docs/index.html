@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SSH Central — SSH, serial &amp; SFTP for embedded work</title>
+<title>Shell Central — SSH, serial &amp; SFTP for embedded work</title>
 <meta name="description" content="A Paramiko-based SSH / serial / SFTP toolkit you can use as a Python library, a CLI, or a desktop GUI. Native serial-over-RDP, offline OpenSSH install, and a real VT100 terminal with keyword highlighting.">
 <link rel="icon" href="favicon.ico" sizes="16x16 24x24 32x32 48x48">
 <link rel="apple-touch-icon" href="logo.png">
@@ -172,26 +172,26 @@
 <body>
 
 <header><div class="wrap">
-  <img src="logo.png" alt="SSH Central logo">
-  <span class="name">SSH Central</span>
+  <img src="logo.png" alt="Shell Central logo">
+  <span class="name">Shell Central</span>
   <nav>
     <a href="#features">Features</a>
     <a href="#cli">CLI reference</a>
     <a href="#gui">Desktop app</a>
     <a href="#python">Python API</a>
-    <a href="https://pypi.org/project/sshcentral/">PyPI</a>
-    <a href="https://github.com/nvnkennedy/sshcentral">GitHub</a>
+    <a href="https://pypi.org/project/shellcentral/">PyPI</a>
+    <a href="https://github.com/nvnkennedy/shellcentral">GitHub</a>
   </nav>
 </div></header>
 
 <div class="hero"><div class="wrap">
-  <img src="logo.png" alt="SSH Central">
-  <h1>SSH Central</h1>
+  <img src="logo.png" alt="Shell Central">
+  <h1>Shell Central</h1>
   <p class="tag">SSH, serial and SFTP for people who live on
     <b>embedded and automotive</b> boxes. One toolkit — a <b>Python library</b>,
     a <b>CLI</b>, and a <b>desktop GUI</b> with a real VT100 terminal.</p>
-  <p class="tag">The successor of TurboSSH: it carries on from TurboSSH 2.7.0 under a
-    new name (<code>pip install sshcentral</code>). TurboSSH is archived.</p>
+  <p class="tag">SSH Central under a new name: it carries on from SSH Central 1.2
+    (<code>pip install shellcentral</code>).</p>
 
   <div class="pills">
     <span class="pill">Direct &amp; jump-host SSH</span>
@@ -202,12 +202,12 @@
   </div>
 
   <div class="install">
-    <span><span class="dollar">$</span> pip install sshcentral</span>
-    <button onclick="navigator.clipboard.writeText('pip install sshcentral');this.textContent='Copied'">Copy</button>
+    <span><span class="dollar">$</span> pip install shellcentral</span>
+    <button onclick="navigator.clipboard.writeText('pip install shellcentral');this.textContent='Copied'">Copy</button>
   </div>
 
   <div class="cta">
-    <a class="btn primary" href="https://github.com/nvnkennedy/sshcentral/releases/latest">Download the GUI (Windows)</a>
+    <a class="btn primary" href="https://github.com/nvnkennedy/shellcentral/releases/latest">Download the GUI (Windows)</a>
     <a class="btn ghost" href="#cli">See the CLI reference</a>
   </div>
 </div></div>
@@ -262,7 +262,7 @@
     as a one-off command in a shell script.</p>
   <div class="two">
     <pre><span class="c"># Python — in a test framework</span>
-<span class="k">from</span> sshcentral <span class="k">import</span> SSHHandler, SSHConfig
+<span class="k">from</span> shellcentral <span class="k">import</span> SSHHandler, SSHConfig
 
 <span class="k">with</span> SSHHandler(SSHConfig(
         host=<span class="s">"192.168.1.50"</span>,
@@ -271,20 +271,20 @@
     ssh.push(<span class="s">"build/app"</span>, <span class="s">"/tmp/app"</span>)
     ssh.stream(<span class="s">"slog2info -w"</span>, on_line=print)</pre>
     <pre><span class="c"># CLI — in a shell script</span>
-$ sshcentral run    <span class="o">--host</span> H <span class="o">--user</span> U uname -a
-$ sshcentral stream <span class="o">--host</span> H <span class="o">--user</span> U slog2info -w
-$ sshcentral serial-ssh <span class="o">--host</span> H <span class="o">--user</span> U \
+$ shellcentral run    <span class="o">--host</span> H <span class="o">--user</span> U uname -a
+$ shellcentral stream <span class="o">--host</span> H <span class="o">--user</span> U slog2info -w
+$ shellcentral serial-ssh <span class="o">--host</span> H <span class="o">--user</span> U \
       <span class="o">--device</span> COM4 <span class="o">--baud</span> 115200 <span class="o">--save</span> log.txt
 
 <span class="c"># or just launch the desktop app</span>
-$ sshcentral-gui</pre>
+$ shellcentral-gui</pre>
   </div>
 </div></section>
 
 <!-- ============ CLI REFERENCE ============ -->
 <section id="cli"><div class="wrap">
   <h2>Complete <span class="em">CLI</span> reference</h2>
-  <p class="sub">Every command the <code>sshcentral</code> tool ships with. Run any
+  <p class="sub">Every command the <code>shellcentral</code> tool ships with. Run any
     of them with <code>--help</code> for the full list of options.</p>
 
   <div class="toc">
@@ -302,20 +302,20 @@ $ sshcentral-gui</pre>
   <div class="grouptitle">Run &amp; inspect</div>
 
   <div class="cmd" id="cmd-run">
-    <div class="cmd-head"><span class="cn">sshcentral run</span><span class="badge ssh">SSH</span></div>
+    <div class="cmd-head"><span class="cn">shellcentral run</span><span class="badge ssh">SSH</span></div>
     <p class="cmd-d">Execute one command on the target and print the result. Returns the
       remote exit code; add <code>--json</code> for a machine-readable object.</p>
-    <pre>sshcentral run <span class="o">--host</span> 192.168.1.50 <span class="o">--user</span> root <span class="o">--password</span> uname -a
-sshcentral run <span class="o">--host</span> ecu <span class="o">--user</span> root <span class="o">--use-stored</span> <span class="o">--json</span> -- systemctl is-active sshd</pre>
+    <pre>shellcentral run <span class="o">--host</span> 192.168.1.50 <span class="o">--user</span> root <span class="o">--password</span> uname -a
+shellcentral run <span class="o">--host</span> ecu <span class="o">--user</span> root <span class="o">--use-stored</span> <span class="o">--json</span> -- systemctl is-active sshd</pre>
     <p class="opts"><b>Args:</b> positional <code>command…</code> &nbsp;·&nbsp; plus the
       <a href="#flags">common connection flags</a>.</p>
   </div>
 
   <div class="cmd" id="cmd-info">
-    <div class="cmd-head"><span class="cn">sshcentral info</span><span class="badge ssh">SSH</span></div>
+    <div class="cmd-head"><span class="cn">shellcentral info</span><span class="badge ssh">SSH</span></div>
     <p class="cmd-d">Connect and report what the remote box is — OS family, kernel,
       architecture. A quick "can I reach it and who is it?" probe.</p>
-    <pre>sshcentral info <span class="o">--host</span> 10.0.0.7 <span class="o">--user</span> root <span class="o">--password</span></pre>
+    <pre>shellcentral info <span class="o">--host</span> 10.0.0.7 <span class="o">--user</span> root <span class="o">--password</span></pre>
     <p class="opts"><b>Args:</b> the <a href="#flags">common connection flags</a>.</p>
   </div>
 
@@ -323,19 +323,19 @@ sshcentral run <span class="o">--host</span> ecu <span class="o">--user</span> r
   <div class="grouptitle">Files — SFTP / SCP</div>
 
   <div class="cmd" id="cmd-push">
-    <div class="cmd-head"><span class="cn">sshcentral push</span><span class="badge ssh">SSH</span></div>
+    <div class="cmd-head"><span class="cn">shellcentral push</span><span class="badge ssh">SSH</span></div>
     <p class="cmd-d">Upload a file or directory to the target over SFTP.</p>
-    <pre>sshcentral push <span class="o">--host</span> H <span class="o">--user</span> root <span class="o">--recursive</span> ./build /opt/app</pre>
+    <pre>shellcentral push <span class="o">--host</span> H <span class="o">--user</span> root <span class="o">--recursive</span> ./build /opt/app</pre>
     <p class="opts"><b>Args:</b> positional <code>local</code> <code>remote</code> &nbsp;·&nbsp;
       <code>--recursive</code> for directories &nbsp;·&nbsp; plus the
       <a href="#flags">common flags</a>.</p>
   </div>
 
   <div class="cmd" id="cmd-pull">
-    <div class="cmd-head"><span class="cn">sshcentral pull</span><span class="badge ssh">SSH</span></div>
+    <div class="cmd-head"><span class="cn">shellcentral pull</span><span class="badge ssh">SSH</span></div>
     <p class="cmd-d">Download a file or directory from the target.</p>
-    <pre>sshcentral pull <span class="o">--host</span> H <span class="o">--user</span> root /var/log/messages ./messages.log
-sshcentral pull <span class="o">--host</span> H <span class="o">--user</span> root <span class="o">--recursive</span> /var/log ./logs</pre>
+    <pre>shellcentral pull <span class="o">--host</span> H <span class="o">--user</span> root /var/log/messages ./messages.log
+shellcentral pull <span class="o">--host</span> H <span class="o">--user</span> root <span class="o">--recursive</span> /var/log ./logs</pre>
     <p class="opts"><b>Args:</b> positional <code>remote</code> <code>local</code> &nbsp;·&nbsp;
       <code>--recursive</code> &nbsp;·&nbsp; plus the <a href="#flags">common flags</a>.</p>
   </div>
@@ -344,11 +344,11 @@ sshcentral pull <span class="o">--host</span> H <span class="o">--user</span> ro
   <div class="grouptitle">Live logs</div>
 
   <div class="cmd" id="cmd-stream">
-    <div class="cmd-head"><span class="cn">sshcentral stream</span><span class="badge ssh">SSH</span></div>
+    <div class="cmd-head"><span class="cn">shellcentral stream</span><span class="badge ssh">SSH</span></div>
     <p class="cmd-d">Run a never-ending command (<code>tail -f</code>,
       <code>slog2info -w</code>, <code>journalctl -f</code>) and print lines live.
       Flag matches with a regex, tee to a file, and optionally stop on the first hit.</p>
-    <pre>sshcentral stream <span class="o">--host</span> H <span class="o">--user</span> root \
+    <pre>shellcentral stream <span class="o">--host</span> H <span class="o">--user</span> root \
    <span class="o">--match</span> <span class="s">"panic|oops|segfault"</span> <span class="o">--save</span> boot.log slog2info -w</pre>
     <p class="opts"><b>Args:</b> positional <code>command…</code> &nbsp;·&nbsp;
       <code>--match REGEX</code> &nbsp;·&nbsp; <code>--save FILE</code> &nbsp;·&nbsp;
@@ -359,17 +359,17 @@ sshcentral pull <span class="o">--host</span> H <span class="o">--user</span> ro
   <div class="grouptitle">Serial</div>
 
   <div class="cmd" id="cmd-list-serial">
-    <div class="cmd-head"><span class="cn">sshcentral list-serial</span><span class="badge local">local</span></div>
+    <div class="cmd-head"><span class="cn">shellcentral list-serial</span><span class="badge local">local</span></div>
     <p class="cmd-d">List the serial / COM ports on <b>this</b> machine.</p>
-    <pre>sshcentral list-serial</pre>
+    <pre>shellcentral list-serial</pre>
     <p class="opts"><b>Args:</b> none.</p>
   </div>
 
   <div class="cmd" id="cmd-serial-monitor">
-    <div class="cmd-head"><span class="cn">sshcentral serial-monitor</span><span class="badge local">local</span></div>
+    <div class="cmd-head"><span class="cn">shellcentral serial-monitor</span><span class="badge local">local</span></div>
     <p class="cmd-d">Monitor a serial port wired to <b>this</b> machine, live, with match
       and save. Optionally send a line before listening.</p>
-    <pre>sshcentral serial-monitor <span class="o">--port</span> COM5 <span class="o">--baud</span> 115200 <span class="o">--save</span> console.log</pre>
+    <pre>shellcentral serial-monitor <span class="o">--port</span> COM5 <span class="o">--baud</span> 115200 <span class="o">--save</span> console.log</pre>
     <p class="opts"><b>Args:</b> <code>--port</code> (e.g. <code>COM5</code> or
       <code>/dev/ttyUSB0</code>) &nbsp;·&nbsp; <code>--baud</code> &nbsp;·&nbsp;
       <code>--match</code> &nbsp;·&nbsp; <code>--save</code> &nbsp;·&nbsp;
@@ -377,10 +377,10 @@ sshcentral pull <span class="o">--host</span> H <span class="o">--user</span> ro
   </div>
 
   <div class="cmd" id="cmd-serial-ssh">
-    <div class="cmd-head"><span class="cn">sshcentral serial-ssh</span><span class="badge ssh">SSH</span></div>
+    <div class="cmd-head"><span class="cn">shellcentral serial-ssh</span><span class="badge ssh">SSH</span></div>
     <p class="cmd-d">Monitor a serial port that is plugged into the <b>remote</b> host,
       tunnelled over SSH — the headline trick for COM ports on an RDP jump box.</p>
-    <pre>sshcentral serial-ssh <span class="o">--host</span> rdpbox <span class="o">--domain</span> CORP <span class="o">--user</span> me <span class="o">--password</span> \
+    <pre>shellcentral serial-ssh <span class="o">--host</span> rdpbox <span class="o">--domain</span> CORP <span class="o">--user</span> me <span class="o">--password</span> \
    <span class="o">--device</span> COM4 <span class="o">--baud</span> 115200 <span class="o">--send</span> <span class="s">"reboot"</span> <span class="o">--save</span> uart.log</pre>
     <p class="opts"><b>Args:</b> <code>--device</code> (remote port, e.g.
       <code>COM4</code> or <code>/dev/ser1</code>) &nbsp;·&nbsp; <code>--baud</code>
@@ -390,10 +390,10 @@ sshcentral pull <span class="o">--host</span> H <span class="o">--user</span> ro
   </div>
 
   <div class="cmd" id="cmd-scan-ports">
-    <div class="cmd-head"><span class="cn">sshcentral scan-ports</span><span class="badge ssh">SSH</span></div>
+    <div class="cmd-head"><span class="cn">shellcentral scan-ports</span><span class="badge ssh">SSH</span></div>
     <p class="cmd-d">List the serial ports on the <b>remote</b> host over SSH, with friendly
       device names — so you know what to pass to <code>serial-ssh --device</code>.</p>
-    <pre>sshcentral scan-ports <span class="o">--host</span> rdpbox <span class="o">--domain</span> CORP <span class="o">--user</span> me <span class="o">--password</span></pre>
+    <pre>shellcentral scan-ports <span class="o">--host</span> rdpbox <span class="o">--domain</span> CORP <span class="o">--user</span> me <span class="o">--password</span></pre>
     <p class="opts"><b>Args:</b> the <a href="#flags">common connection flags</a>.</p>
   </div>
 
@@ -401,29 +401,29 @@ sshcentral pull <span class="o">--host</span> H <span class="o">--user</span> ro
   <div class="grouptitle">Server, tunnels &amp; credentials</div>
 
   <div class="cmd" id="cmd-setup-server">
-    <div class="cmd-head"><span class="cn">sshcentral setup-server</span><span class="badge win">Windows</span></div>
+    <div class="cmd-head"><span class="cn">shellcentral setup-server</span><span class="badge win">Windows</span></div>
     <p class="cmd-d">Install and start OpenSSH Server on <b>this</b> Windows machine, fully
       offline from the bundled package. Self-elevates to Administrator. Also available
-      as the standalone command <code>sshcentral-setup</code>.</p>
-    <pre>sshcentral setup-server     <span class="c"># or:  sshcentral-setup</span></pre>
+      as the standalone command <code>shellcentral-setup</code>.</p>
+    <pre>shellcentral setup-server     <span class="c"># or:  shellcentral-setup</span></pre>
     <p class="opts"><b>Args:</b> none — it prompts for the UAC elevation and reports back.</p>
   </div>
 
   <div class="cmd" id="cmd-install-ssh-remote">
-    <div class="cmd-head"><span class="cn">sshcentral install-ssh-remote</span><span class="badge win">WinRM</span></div>
+    <div class="cmd-head"><span class="cn">shellcentral install-ssh-remote</span><span class="badge win">WinRM</span></div>
     <p class="cmd-d">Push the bundled OpenSSH to a <b>remote</b> Windows host over WinRM and
       install it there — no downloads on the target.</p>
-    <pre>sshcentral install-ssh-remote <span class="o">--host</span> rdpbox <span class="o">--domain</span> CORP <span class="o">--user</span> Administrator</pre>
+    <pre>shellcentral install-ssh-remote <span class="o">--host</span> rdpbox <span class="o">--domain</span> CORP <span class="o">--user</span> Administrator</pre>
     <p class="opts"><b>Args:</b> <code>--host</code> &nbsp;·&nbsp; <code>--user</code>
       (a local admin on the target) &nbsp;·&nbsp; <code>--domain</code> &nbsp;·&nbsp;
       <code>--ssh-port</code> &nbsp;·&nbsp; <code>--winrm-port</code>.</p>
   </div>
 
   <div class="cmd" id="cmd-forward">
-    <div class="cmd-head"><span class="cn">sshcentral forward</span><span class="badge ssh">SSH</span></div>
+    <div class="cmd-head"><span class="cn">shellcentral forward</span><span class="badge ssh">SSH</span></div>
     <p class="cmd-d">Open a local port-forward (<code>ssh -L</code>) through the connection
       or jump host — reach a service that's only visible from the SSH server.</p>
-    <pre>sshcentral forward <span class="o">--host</span> jump <span class="o">--user</span> me <span class="o">--password</span> \
+    <pre>shellcentral forward <span class="o">--host</span> jump <span class="o">--user</span> me <span class="o">--password</span> \
    <span class="o">--local-port</span> 8080 <span class="o">--to-host</span> 10.0.0.9 <span class="o">--to-port</span> 80</pre>
     <p class="opts"><b>Args:</b> <code>--local-port</code> &nbsp;·&nbsp;
       <code>--to-host</code> (reachable from the SSH server) &nbsp;·&nbsp;
@@ -431,10 +431,10 @@ sshcentral pull <span class="o">--host</span> H <span class="o">--user</span> ro
   </div>
 
   <div class="cmd" id="cmd-store-credential">
-    <div class="cmd-head"><span class="cn">sshcentral store-credential</span><span class="badge local">vault</span></div>
+    <div class="cmd-head"><span class="cn">shellcentral store-credential</span><span class="badge local">vault</span></div>
     <p class="cmd-d">Save a password into the OS credential vault once, then use
       <code>--use-stored</code> on any command instead of typing it.</p>
-    <pre>sshcentral store-credential <span class="o">--user</span> root <span class="o">--service</span> sshcentral-sessions</pre>
+    <pre>shellcentral store-credential <span class="o">--user</span> root <span class="o">--service</span> shellcentral-sessions</pre>
     <p class="opts"><b>Args:</b> <code>--user</code> &nbsp;·&nbsp; <code>--domain</code>
       &nbsp;·&nbsp; <code>--service</code> (vault namespace).</p>
   </div>
@@ -464,10 +464,10 @@ sshcentral pull <span class="o">--host</span> H <span class="o">--user</span> ro
   <div class="grouptitle" id="entrypoints">Other installed commands</div>
   <table>
     <tr><th>Command</th><th>What it does</th></tr>
-    <tr><td><code>sshcentral-gui</code></td><td>Launch the desktop app.</td></tr>
-    <tr><td><code>sshcentral-setup</code></td><td>Install OpenSSH Server on this Windows machine (same as <code>setup-server</code>).</td></tr>
-    <tr><td><code>sshcentral-shortcut</code></td><td>Create a Desktop / Start-Menu shortcut for the GUI.</td></tr>
-    <tr><td><code>sshcentral-docs</code></td><td>Open this documentation in your browser.</td></tr>
+    <tr><td><code>shellcentral-gui</code></td><td>Launch the desktop app.</td></tr>
+    <tr><td><code>shellcentral-setup</code></td><td>Install OpenSSH Server on this Windows machine (same as <code>setup-server</code>).</td></tr>
+    <tr><td><code>shellcentral-shortcut</code></td><td>Create a Desktop / Start-Menu shortcut for the GUI.</td></tr>
+    <tr><td><code>shellcentral-docs</code></td><td>Open this documentation in your browser.</td></tr>
   </table>
 </div></section>
 
@@ -475,7 +475,7 @@ sshcentral pull <span class="o">--host</span> H <span class="o">--user</span> ro
 <section id="gui"><div class="wrap">
   <h2>The <span class="em">desktop app</span></h2>
   <p class="sub">A real terminal, not a text box. Launch it with
-    <code>sshcentral-gui</code>, or grab the single-file Windows&nbsp;<code>.exe</code>
+    <code>shellcentral-gui</code>, or grab the single-file Windows&nbsp;<code>.exe</code>
     from the releases page — no Python required.</p>
 
   <div class="split">
@@ -501,12 +501,12 @@ sshcentral pull <span class="o">--host</span> H <span class="o">--user</span> ro
         <div class="card"><h3>🧩 Embeddable in any application</h3><p>Put the
           whole app inside a window of your own program — C# WinForms / WPF, C++,
           Electron, Java, Tk, PySide6 …:
-          <code>sshcentral-gui.exe --embed &lt;window handle&gt; --control stdio</code>
+          <code>shellcentral-gui.exe --embed &lt;window handle&gt; --control stdio</code>
           fills that window, and you drive it with JSON lines on its stdin / stdout
           (open sessions, type, read the screen, run commands, get connected /
           dropped events). PySide6 tools can also take it as a widget:
-          <code>from sshcentral.gui import SSHCentralWidget</code>. See
-          <a href="https://github.com/nvnkennedy/sshcentral/blob/main/EMBEDDING.md">EMBEDDING.md</a>.</p></div>
+          <code>from shellcentral.gui import ShellCentralWidget</code>. See
+          <a href="https://github.com/nvnkennedy/shellcentral/blob/main/EMBEDDING.md">EMBEDDING.md</a>.</p></div>
       </div>
     </div>
     <div>
@@ -523,7 +523,7 @@ sshd: <span class="r">authentication failure</span> for root<br>
 app: self-test <span class="g">passed</span> — system <span class="g">ready</span><br>
       </div>
       <div class="callout" style="margin-top:18px"><b>On Windows ARM64</b>, where
-        PySide6 has no pip wheel, download the prebuilt <code>sshcentral-gui.exe</code>
+        PySide6 has no pip wheel, download the prebuilt <code>shellcentral-gui.exe</code>
         from the latest release and run it directly.</div>
     </div>
   </div>
@@ -536,7 +536,7 @@ app: self-test <span class="g">passed</span> — system <span class="g">ready</s
     drop it straight into a pytest suite or an automation script.</p>
   <div class="two">
     <pre><span class="c"># connect — direct or through a jump host</span>
-<span class="k">from</span> sshcentral <span class="k">import</span> SSHHandler, SSHConfig
+<span class="k">from</span> shellcentral <span class="k">import</span> SSHHandler, SSHConfig
 
 cfg = SSHConfig(
     host=<span class="s">"target"</span>, username=<span class="s">"root"</span>,
@@ -575,24 +575,24 @@ ssh.forward(local_port=8080,
   <p class="sub">Pick whichever fits how you work.</p>
   <div class="grid">
     <div class="card"><h3>pip</h3><p>Library + CLI + the GUI launcher.<br>
-      <code>pip install sshcentral</code> then <code>sshcentral-gui</code>.</p></div>
+      <code>pip install shellcentral</code> then <code>shellcentral-gui</code>.</p></div>
     <div class="card"><h3>Windows .exe</h3><p>The GUI as a single self-contained
       executable —
-      <a href="https://github.com/nvnkennedy/sshcentral/releases/latest">download the latest release</a>,
+      <a href="https://github.com/nvnkennedy/shellcentral/releases/latest">download the latest release</a>,
       no Python needed.</p></div>
     <div class="card"><h3>Docs &amp; source</h3><p>Read the
-      <a href="https://github.com/nvnkennedy/sshcentral#readme">full README</a>, the
-      <a href="https://github.com/nvnkennedy/sshcentral/blob/main/CHANGELOG.md">changelog</a>,
+      <a href="https://github.com/nvnkennedy/shellcentral#readme">full README</a>, the
+      <a href="https://github.com/nvnkennedy/shellcentral/blob/main/CHANGELOG.md">changelog</a>,
       and the
-      <a href="https://github.com/nvnkennedy/sshcentral/blob/main/ARCHITECTURE.md">architecture notes</a>.</p></div>
+      <a href="https://github.com/nvnkennedy/shellcentral/blob/main/ARCHITECTURE.md">architecture notes</a>.</p></div>
   </div>
 </div></section>
 
 <footer><div class="wrap">
-  SSH Central · GPL v3 licensed ·
-  <a href="https://pypi.org/project/sshcentral/">PyPI</a> ·
-  <a href="https://github.com/nvnkennedy/sshcentral">GitHub</a> ·
-  <a href="https://github.com/nvnkennedy/sshcentral/releases/latest">Releases</a>
+  Shell Central · GPL v3 licensed ·
+  <a href="https://pypi.org/project/shellcentral/">PyPI</a> ·
+  <a href="https://github.com/nvnkennedy/shellcentral">GitHub</a> ·
+  <a href="https://github.com/nvnkennedy/shellcentral/releases/latest">Releases</a>
 </div></footer>
 
 <a class="top" href="#">↑ Top</a>

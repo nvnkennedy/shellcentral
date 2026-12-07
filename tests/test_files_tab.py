@@ -18,7 +18,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QCheckBox, QStyle, QTabBar,  # noqa: E402
                                QTabWidget, QWidget)
 
-from sshcentral.gui import sftp_browser as sb  # noqa: E402
+from shellcentral.gui import sftp_browser as sb  # noqa: E402
 
 COLUMNS = ["Name", "Size", "Date Modified", "Permissions", "Owner"]
 
@@ -47,7 +47,7 @@ def same(a, b):
 
 @pytest.fixture()
 def browser(qapp, ssh, ssh_server, tmp_path):
-    from sshcentral.gui.file_browser import FileBrowser
+    from shellcentral.gui.file_browser import FileBrowser
     root = ssh_server.root
     (root / "docs").mkdir()
     (root / "tmp").mkdir()
@@ -197,7 +197,7 @@ def test_local_pane_follows_the_folder_and_keeps_the_selection(browser):
 
 
 def test_local_pane_hides_hidden_files(qapp, tmp_path):
-    from sshcentral.gui.file_browser import scan_folder
+    from shellcentral.gui.file_browser import scan_folder
     (tmp_path / "shown.txt").write_text("x")
     hidden = tmp_path / ("hidden.txt" if os.name == "nt" else ".hidden")
     hidden.write_text("x")
@@ -209,7 +209,7 @@ def test_local_pane_hides_hidden_files(qapp, tmp_path):
 
 def test_a_folder_that_cannot_be_listed_says_so_and_keeps_the_way_up(browser,
                                                                       monkeypatch):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     pane = browser.local
     assert pane.navigate(str(browser.local_dir / "folder"))
     assert wait_until(lambda: not pane._loading)
@@ -225,7 +225,7 @@ def test_a_folder_that_cannot_be_listed_says_so_and_keeps_the_way_up(browser,
 
 @pytest.mark.skipif(os.name != "nt", reason="drive letters")
 def test_the_drive_list_and_the_drive_box(browser):
-    from sshcentral.gui.file_browser import drive_of, drives
+    from shellcentral.gui.file_browser import drive_of, drives
     pane = browser.local
     root = drive_of(str(browser.local_dir))
     assert root in drives()
@@ -242,7 +242,7 @@ def test_the_drive_list_and_the_drive_box(browser):
 
 
 def test_local_permissions_and_remote_owner_texts():
-    from sshcentral.gui.file_browser import _local_perms
+    from shellcentral.gui.file_browser import _local_perms
     assert _local_perms(0o40755) == "755" and _local_perms(0o100444) == "444"
     assert _local_perms(None) == ""
 
@@ -273,7 +273,7 @@ def contrast(a: str, b: str) -> float:
 @pytest.fixture()
 def styled(qapp):
     """Apply a theme to the whole app for one test, then put back what was."""
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     before = qapp.styleSheet()
 
     def apply(name):
@@ -298,7 +298,7 @@ def visible_pixels(image: QImage, background: QColor, minimum=2.5) -> int:
 
 @pytest.mark.parametrize("name", ["dark", "light"])
 def test_tab_close_buttons_are_plain_to_see(qapp, styled, name):
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     styled(name)
     tabs = QTabWidget()
     tabs.setTabsClosable(True)
@@ -330,7 +330,7 @@ def test_tab_close_buttons_are_plain_to_see(qapp, styled, name):
 
 @pytest.mark.parametrize("name", ["dark", "light"])
 def test_checkboxes_show_their_state_clearly(qapp, styled, name):
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     styled(name)
     c = theme.THEMES[name]
     sheet = theme.stylesheet(name)
@@ -367,7 +367,7 @@ def test_checkboxes_show_their_state_clearly(qapp, styled, name):
 def test_the_close_glyph_is_a_thin_cross_not_a_box(qapp):
     """The style's title-bar glyph was an old boxed × on Windows: the tabs'
     close glyph is drawn, two thin strokes and nothing at the edges."""
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     for side in (16, 32):
         image = theme.close_glyph(side, "#ff0000")
         inked = [(x, y) for y in range(side) for x in range(side)
@@ -381,7 +381,7 @@ def test_the_close_glyph_is_a_thin_cross_not_a_box(qapp):
 
 
 def test_file_list_rows_alternate_in_the_theme(qapp, styled):
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     for name in ("dark", "light"):
         styled(name)
         tree = sb.ListTree()
@@ -418,7 +418,7 @@ def test_a_selection_made_while_the_folder_is_relisted_is_the_one_kept(browser,
     """The rows on screen stay until the new ones are complete, and what is
     selected then is what stays selected: a refresh used to put back the
     selection it found when it started."""
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     pane = browser.local
     for n in range(7):
         (browser.local_dir / f"f{n}.txt").write_text("x")
@@ -440,7 +440,7 @@ def test_a_selection_made_while_the_folder_is_relisted_is_the_one_kept(browser,
 
 
 def test_names_sort_naturally_on_this_pc(qapp, tmp_path):
-    from sshcentral.gui.file_browser import _local_listing
+    from shellcentral.gui.file_browser import _local_listing
     for name in ("file10.log", "File2.log", "file1.log"):
         (tmp_path / name).write_text("x")
     listing = _local_listing(str(tmp_path), (0, True))
@@ -449,7 +449,7 @@ def test_names_sort_naturally_on_this_pc(qapp, tmp_path):
 
 def test_folders_the_user_names_are_checked_off_the_gui_thread(browser, monkeypatch,
                                                              tmp_path):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     pane = browser.local
     seen, real = [], os.path.isdir
     target = tmp_path / "there"
@@ -469,7 +469,7 @@ def test_folders_the_user_names_are_checked_off_the_gui_thread(browser, monkeypa
     assert same(pane.cwd, target) and seen and not any(seen)
     # a drive picked in the box is listed, not looked at first
     if os.name == "nt":
-        from sshcentral.gui.file_browser import drive_of
+        from shellcentral.gui.file_browser import drive_of
         seen.clear()
         pane._drive_picked(drive_of(str(target)))
         assert seen == [] and pane.cwd == drive_of(str(target))
@@ -482,12 +482,12 @@ def test_folders_the_user_names_are_checked_off_the_gui_thread(browser, monkeypa
 
 def test_system_icons_come_from_file_info_read_on_the_worker(qapp, tmp_path):
     from PySide6.QtWidgets import QFileIconProvider
-    from sshcentral.gui.file_browser import _LocalIcons, _local_listing
+    from shellcentral.gui.file_browser import _LocalIcons, _local_listing
     (tmp_path / "a.txt").write_text("x")
     (tmp_path / "sub").mkdir()
     listing = _local_listing(str(tmp_path), (0, True), native=True)
     if os.name == "nt":                  # (elsewhere every disk counts as local)
-        from sshcentral.gui.file_browser import on_local_disk
+        from shellcentral.gui.file_browser import on_local_disk
         assert on_local_disk(str(tmp_path))
     assert set(listing.infos) == {"a.txt", "sub"} and listing.watch
     assert listing.infos["sub"].isDir()   # cached already
@@ -504,7 +504,7 @@ def test_system_icons_come_from_file_info_read_on_the_worker(qapp, tmp_path):
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFOs")
 def test_fifos_are_not_listed_or_uploaded(qapp, tmp_path):
-    from sshcentral.gui.file_browser import scan_folder
+    from shellcentral.gui.file_browser import scan_folder
     fifo = tmp_path / "pipe"
     os.mkfifo(str(fifo))
     (tmp_path / "file.txt").write_text("x")
@@ -516,7 +516,7 @@ def test_fifos_are_not_listed_or_uploaded(qapp, tmp_path):
 
 
 def test_disabled_ticked_boxes_still_show_their_tick(qapp):
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     for name in ("dark", "light"):
         c = theme.THEMES[name]
         sheet = theme.stylesheet(name)
@@ -528,8 +528,8 @@ def test_disabled_ticked_boxes_still_show_their_tick(qapp):
 
 
 def test_an_extra_browser_does_not_change_the_saved_start_folder(qapp, ssh, tmp_path):
-    from sshcentral.gui import settings
-    from sshcentral.gui.file_browser import FileBrowser
+    from shellcentral.gui import settings
+    from shellcentral.gui.file_browser import FileBrowser
     before = settings.get("local_browser_dir")
     extra = FileBrowser(ssh, local_start=str(tmp_path), save_start=False)
     try:
@@ -622,7 +622,7 @@ def test_only_a_download_into_the_local_folder_lists_it_again(browser):
 def test_a_hovered_tab_close_button_is_white_on_windows_red(qapp):
     """As Windows' own close button: a thin × that turns white on red, drawn
     twice as fine for a high-DPI screen (the @2x image)."""
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     sheet = theme.stylesheet("dark")
     hover = sheet.split("QTabBar::close-button:hover {", 1)[1].split("}", 1)[0]
     assert f"background: {theme.CLOSE_RED}" in hover
@@ -638,7 +638,7 @@ def test_a_hovered_tab_close_button_is_white_on_windows_red(qapp):
 # ------------------------------------------------------------------ third review
 def test_system_icon_infos_come_from_one_scan_not_a_query_per_file(qapp, tmp_path,
                                                                    monkeypatch):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     for n in range(50):
         (tmp_path / f"f{n}.txt").write_text("x")
     made = []
@@ -664,7 +664,7 @@ def test_a_selection_made_after_a_rename_is_not_replaced_by_it(browser):
 
 
 def test_network_and_fuse_mounts_are_not_local(tmp_path):
-    from sshcentral.gui.file_browser import mount_type
+    from shellcentral.gui.file_browser import mount_type
     table = tmp_path / "mounts"
     table.write_text("/dev/sda1 / ext4 rw 0 0\n"
                      "nas:/vol /mnt/nas nfs4 rw 0 0\n"
@@ -689,7 +689,7 @@ def test_a_hidden_pane_lists_the_changes_when_it_shows_again(browser):
 
 
 def test_image_urls_survive_an_apostrophe_in_the_path():
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     assert theme._css_url("C:/Users/O'Brien/x.png") == '''url("C:/Users/O'Brien/x.png")'''
     assert theme._css_url("C:/Users/ann/x.png") == "url('C:/Users/ann/x.png')"
 
@@ -732,7 +732,7 @@ def make_shortcut(link, target):
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows shortcuts")
 def test_shortcuts_get_system_icons_only_when_their_target_is_on_this_pc(qapp, tmp_path):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     (tmp_path / "target.txt").write_text("x")
     make_shortcut(tmp_path / "good.lnk", tmp_path / "target.txt")
     (tmp_path / "broken.lnk").write_bytes(b"not a shortcut")
@@ -775,7 +775,7 @@ def lnk_bytes(base="C:\\tools\\app.exe", network=False, icon=None, wide=True,
 def test_a_shortcut_is_judged_from_its_own_bytes(tmp_path, monkeypatch):
     """Asking Qt (or the shell) for a shortcut's target looks at the target
     too: on a share that does not answer, 20 s. The file itself says enough."""
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     monkeypatch.setattr(file_browser, "drive_type",
                         lambda root: 3 if root.upper() in ("C:\\", "D:\\") else 4)
     monkeypatch.setenv("TOOLS", "C:\\tools")
@@ -851,7 +851,7 @@ def test_a_shortcut_is_judged_from_its_own_bytes(tmp_path, monkeypatch):
 
 
 def test_links_are_only_followed_for_system_icons(qapp, tmp_path, monkeypatch):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     asked = []
     monkeypatch.setattr(file_browser, "_really_local",
                         lambda path: (asked.append(path), True)[1])
@@ -862,7 +862,7 @@ def test_links_are_only_followed_for_system_icons(qapp, tmp_path, monkeypatch):
 
 
 def test_a_link_that_cannot_be_followed_is_not_local(monkeypatch):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
 
     def dropped(path):
         raise OSError(64, "The specified network name is no longer available")
@@ -879,7 +879,7 @@ def test_a_new_listing_clears_a_pending_refresh(browser):
 
 
 def test_an_image_path_with_both_quotes_is_left_out():
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     assert theme._css_url("/home/a'b\"c/x.png") == ""
     assert theme._image_rule("/home/a'b\"c/x.png") == ""
     assert theme._image_rule("") == ""
@@ -887,7 +887,7 @@ def test_an_image_path_with_both_quotes_is_left_out():
 
 # ------------------------------------------------------------------ the shortcut review
 def test_a_folder_of_many_shortcuts_reads_only_so_many(qapp, tmp_path, monkeypatch):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     read = []
     monkeypatch.setattr(file_browser, "_MAX_SHORTCUT_ICONS", 3)
     monkeypatch.setattr(file_browser, "_shortcut_ready",
@@ -918,7 +918,7 @@ class CountingProvider:
 
 def test_a_system_picture_is_asked_for_once_per_file_version(qapp, tmp_path, monkeypatch):
     from PySide6.QtCore import QFileInfo
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     monkeypatch.setattr(file_browser, "_SHELL_PICTURES", type(file_browser._SHELL_PICTURES)())
     icons = file_browser._LocalIcons(QApplication.style())
     icons._provider = CountingProvider()
@@ -940,7 +940,7 @@ def test_rows_get_system_pictures_never_shell_icons(browser, monkeypatch):
     shortcuts; icons on a share: 5 s), and a Python icon waits on the GIL: a
     row shows the style's icon until its picture is fetched — once, while it
     is in view — and then a plain pixmap."""
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     monkeypatch.setattr(file_browser, "_SHELL_PICTURES", type(file_browser._SHELL_PICTURES)())
     pane = browser.local
     provider = CountingProvider()
@@ -961,7 +961,7 @@ def test_rows_get_system_pictures_never_shell_icons(browser, monkeypatch):
 
 
 def test_icons_kept_on_a_share_are_not_fetched(qapp, tmp_path, monkeypatch):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     monkeypatch.setattr(file_browser, "drive_type",
                         lambda root: 3 if root.upper() == "C:\\" else 4)
     (tmp_path / "intranet.url").write_text(
@@ -983,7 +983,7 @@ def test_icons_kept_on_a_share_are_not_fetched(qapp, tmp_path, monkeypatch):
 
 # ------------------------------------------------------------------ pictures, second look
 def native_pane(browser, monkeypatch, provider):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     monkeypatch.setattr(file_browser, "_SHELL_PICTURES", type(file_browser._SHELL_PICTURES)())
     monkeypatch.setattr(file_browser, "_HUNG", {})
     pane = browser.local
@@ -1051,7 +1051,7 @@ def test_a_picture_that_hangs_leaves_the_rest_of_the_listing_alone(browser, monk
 @pytest.mark.skipif(os.name != "nt", reason="Windows folder attributes")
 def test_system_folders_and_folder_shortcuts_are_judged_first(qapp, tmp_path, monkeypatch):
     import ctypes
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     monkeypatch.setattr(file_browser, "drive_type",
                         lambda root: 3 if root.upper() == "C:\\" else 4)
     system = tmp_path / "team"                            # +S, not read-only
@@ -1076,7 +1076,7 @@ def test_system_folders_and_folder_shortcuts_are_judged_first(qapp, tmp_path, mo
 
 
 def test_cloud_placeholders_get_no_system_icon(qapp, tmp_path, monkeypatch):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     for name in ("here.txt", "cloud.exe"):
         (tmp_path / name).write_text("x")
     real = file_browser.scan_folder
@@ -1139,7 +1139,7 @@ def test_slow_pictures_stop_after_a_budget(browser, monkeypatch):
 
 
 def test_icon_urls_and_folder_shortcut_drives_are_judged_too(qapp, tmp_path, monkeypatch):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     monkeypatch.setattr(file_browser, "drive_type", lambda root: {
         "C:\\": 3, "E:\\": 2}.get(root.upper(), 4))
     share = file_browser._icon_on_a_share
@@ -1190,7 +1190,7 @@ def test_a_file_whose_picture_hung_is_not_asked_about_when_it_changes(browser,
 
 
 def test_file_urls_must_be_on_a_fixed_disk(qapp, tmp_path, monkeypatch):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     monkeypatch.setattr(file_browser, "drive_type",
                         lambda root: 3 if root.upper() == "C:\\" else 4)
 
@@ -1209,7 +1209,7 @@ def test_file_urls_must_be_on_a_fixed_disk(qapp, tmp_path, monkeypatch):
 def test_radio_buttons_show_a_ring_and_a_filled_choice(qapp, styled, name):
     from PySide6.QtCore import QRect
     from PySide6.QtWidgets import QRadioButton
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     styled(name)
     holder = QWidget()
     holder.setStyleSheet(f"QWidget {{ background: {theme.THEMES[name]['panel']}; }}")

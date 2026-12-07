@@ -9,7 +9,7 @@ import time
 import paramiko
 import pytest
 
-from sshcentral import (SSHAuthenticationError, SSHConfig, SSHHandler,
+from shellcentral import (SSHAuthenticationError, SSHConfig, SSHHandler,
                       SSHTimeoutError, SSHTransferError)
 
 
@@ -64,7 +64,7 @@ def test_command_whose_child_holds_the_output_open_still_returns(ssh):
 
 
 def test_check_raises_with_the_result(ssh):
-    from sshcentral import SSHCommandError
+    from shellcentral import SSHCommandError
     with pytest.raises(SSHCommandError) as caught:
         ssh.run("exit 2", check=True)
     assert caught.value.result.exit_code == 2
@@ -358,7 +358,7 @@ def test_an_upload_of_cross_linked_folders_ends(ssh, ssh_server, tmp_path):
 def test_a_junction_counts_as_a_link(tmp_path):
     """Python 3.12 tells a junction from a folder; before, the reparse tag does."""
     import _winapi
-    from sshcentral import _transfer
+    from shellcentral import _transfer
     (tmp_path / "real").mkdir()
     _winapi.CreateJunction(str(tmp_path / "real"), str(tmp_path / "j"))
     assert _transfer.local_link(str(tmp_path / "j"))

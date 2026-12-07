@@ -1,4 +1,4 @@
-"""Draw the SSH Central icon and write every file that carries it.
+"""Draw the Shell Central icon and write every file that carries it.
 
 The icon: a charcoal tile with a white hub of six devices, the top one amber,
 spokes in to a centre with a green ring and a ``>_`` prompt.  ADB Central has
@@ -20,10 +20,10 @@ master; each ICO holds those per-size PNGs.
 
 writes
 
-    sshcentral/assets/icon.png        1024 px, charcoal tile
-    sshcentral/assets/icon.ico        16, 24, 32, 48, 64, 128, 256
-    sshcentral/assets/icon-light.png  the light tile
-    sshcentral/assets/icon-light.ico
+    shellcentral/assets/icon.png        1024 px, charcoal tile
+    shellcentral/assets/icon.ico        16, 24, 32, 48, 64, 128, 256
+    shellcentral/assets/icon-light.png  the light tile
+    shellcentral/assets/icon-light.ico
     docs/logo.png                     512 px, the website's logo
     docs/favicon.ico                  16, 24, 32, 48
 
@@ -44,7 +44,7 @@ from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter  # no
 from PySide6.QtSvg import QSvgRenderer  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSETS = os.path.join(ROOT, "sshcentral", "assets")
+ASSETS = os.path.join(ROOT, "shellcentral", "assets")
 DOCS = os.path.join(ROOT, "docs")
 
 ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
@@ -183,7 +183,7 @@ def write_preview(out):
     os.makedirs(out, exist_ok=True)
     for master in MASTERS:
         for tile in TILES:
-            with open(os.path.join(out, f"sshcentral-{master}-{tile}.svg"), "w") as fh:
+            with open(os.path.join(out, f"shellcentral-{master}-{tile}.svg"), "w") as fh:
                 fh.write(svg(master, tile))
     W, H = 1500, 1000
     sheet = QImage(W, H, QImage.Format_ARGB32_Premultiplied)
@@ -193,7 +193,7 @@ def write_preview(out):
     p.setPen(QColor("#1d2329"))
     p.setFont(QFont("Segoe UI", 16, QFont.Bold))
     p.drawText(QRectF(24, 10, 1400, 34), Qt.AlignLeft | Qt.AlignVCenter,
-               "SSH Central icon: every size from its own master, 1:1, then the small sizes x4")
+               "Shell Central icon: every size from its own master, 1:1, then the small sizes x4")
     for row, (bg, tile) in enumerate((("#141518", "dark"), ("#ffffff", "dark"),
                                        ("#202124", "light"), ("#f3f3f3", "light"))):
         y = 52 + row * 236

@@ -7,7 +7,7 @@ import io
 
 import pytest
 
-from sshcentral import _transfer
+from shellcentral import _transfer
 
 
 class _Linked:

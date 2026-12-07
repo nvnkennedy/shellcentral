@@ -17,10 +17,10 @@ import time
 import paramiko
 import pytest
 
-from sshcentral import (SSHCommandError, SSHConfig, SSHHandler, SSHNotConnectedError,
+from shellcentral import (SSHCommandError, SSHConfig, SSHHandler, SSHNotConnectedError,
                       SSHTimeoutError, SSHTransferError)
-from sshcentral import core
-from sshcentral.results import OperationResult
+from shellcentral import core
+from shellcentral.results import OperationResult
 
 QUOTES = "'" + "".join(chr(c) for c in (0x2018, 0x2019, 0x201A, 0x201B))
 LSQ, RSQ = chr(0x2018), chr(0x2019)
@@ -107,9 +107,9 @@ def test_posix_bridge_puts_the_pty_in_raw_mode_and_records_its_pids(monkeypatch)
     assert "stty -F /dev/ttyUSB0 9600 raw -echo 2>/dev/null || " \
            "stty 9600 raw -echo < /dev/ttyUSB0" in cmd
     # the PID file lives in a folder of the user's own, not at a fixed /tmp name
-    assert '__d="${TMPDIR:-/tmp}/sshcentral-$(id -u)"' in cmd
-    assert '__pf="$__d/sshcentral_ser_devttyUSB0.pid"' in cmd
-    assert "/tmp/sshcentral_ser_" not in cmd
+    assert '__d="${TMPDIR:-/tmp}/shellcentral-$(id -u)"' in cmd
+    assert '__pf="$__d/shellcentral_ser_devttyUSB0.pid"' in cmd
+    assert "/tmp/shellcentral_ser_" not in cmd
     assert "echo \"$__r $__w\" > \"$__pf\"" in cmd
     assert "fuser" not in cmd                       # only a forced open uses it
     handler.serial_bridge("/dev/ttyUSB0", force=True)
@@ -120,7 +120,7 @@ def test_posix_release_stops_only_the_tracked_bridge(ssh, ssh_server):
     ssh.serial_release("/dev/ttyUSB0")
     cmd = ssh_server.server.execs[-1]
     assert "fuser" not in cmd, "every process holding the device was killed"
-    assert '__pf="$__d/sshcentral_ser_devttyUSB0.pid"' in cmd
+    assert '__pf="$__d/shellcentral_ser_devttyUSB0.pid"' in cmd
     ssh.serial_release("/dev/ttyUSB0", force=True)
     assert "fuser -k /dev/ttyUSB0" in ssh_server.server.execs[-1]
 
@@ -144,7 +144,7 @@ def test_posix_bridge_and_release_end_to_end(monkeypatch, tmp_path):
     handler.serial_bridge(dev)
     bridge = subprocess.Popen(["sh", "-c", sent[-1]], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, env=env)
-    pidfile = tmp_path / ("sshcentral_ser_" + core._port_key(dev) + ".pid")
+    pidfile = tmp_path / ("shellcentral_ser_" + core._port_key(dev) + ".pid")
     try:
         deadline = time.time() + 10
         while not pidfile.exists() and time.time() < deadline:
@@ -203,7 +203,7 @@ def test_the_serial_tag_encodes_to_an_exact_base64_prefix():
     force open / release cannot find its own readers: its length has to stay a
     multiple of 3 characters (a rename to a longer name broke that once)."""
     import base64
-    from sshcentral import core
+    from shellcentral import core
     tag = core._SERIAL_PS_TAG
     assert len(tag) % 3 == 0
     for script in (core._serial_ps_header("COM5") + "Write-Output 1",
@@ -218,7 +218,7 @@ def test_force_and_the_tracked_holder_are_scoped_to_one_port(ssh, ssh_server):
     port_tag = core._ps_b64(core._serial_ps_header("COM5"))
     # a forced open looks for the holders of COM5 by the header their script
     # starts with (the tag their command line starts with) — no longer every
-    # SSH Central serial reader on the machine
+    # Shell Central serial reader on the machine
     assert encoded_arg(cmd).startswith(port_tag)
     head = core._serial_ps_header("COM5").replace("\n", "`n")
     assert f'$s.StartsWith("{head}",[StringComparison]::Ordinal)' in decode_ps(stop_cmd)
@@ -269,12 +269,12 @@ def test_force_and_release_stop_only_this_ports_readers_for_real(monkeypatch, tm
         assert alive == {"old_other", "new_other", "untagged"}
 
         monkeypatch.setenv("TEMP", str(tmp_path))       # the PID file lives there
-        (tmp_path / "sshcentral_ser_COM9387.pid").write_text(str(procs["untagged"].pid))
+        (tmp_path / "shellcentral_ser_COM9387.pid").write_text(str(procs["untagged"].pid))
         handler.serial_release("COM9387")
         run_sent()
         time.sleep(1)
         assert procs["untagged"].poll() is None, "a PowerShell that is not ours died"
-        assert not (tmp_path / "sshcentral_ser_COM9387.pid").exists()
+        assert not (tmp_path / "shellcentral_ser_COM9387.pid").exists()
     finally:
         for p in procs.values():
             if p.poll() is None:
@@ -489,7 +489,7 @@ def test_a_known_key_is_accepted_under_reject_despite_marker_lines(ssh_server,
 
 def test_parallel_connects_add_the_new_key_once_and_keep_the_file(ssh_server,
                                                                  make_config, tmp_path):
-    from sshcentral import SSHPool
+    from shellcentral import SSHPool
     kh = tmp_path / "known_hosts"
     kh.write_text("\n".join(_UNPARSEABLE) + "\n")
     pool = SSHPool([make_config(host_key_policy="auto", known_hosts=str(kh),

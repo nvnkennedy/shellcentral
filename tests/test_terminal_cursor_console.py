@@ -23,7 +23,7 @@ import pytest
 
 def _term(qapp):
     pytest.importorskip("pyte")
-    from sshcentral.gui.vt100 import Vt100Terminal
+    from shellcentral.gui.vt100 import Vt100Terminal
     term = Vt100Terminal(lambda data: None, cols=80, rows=24)
     term.resize(800, 400)
     return term
@@ -122,7 +122,7 @@ class _Metrics:
 
 
 def test_a_proportional_font_is_replaced_by_a_monospaced_one(qapp, monkeypatch):
-    from sshcentral.gui import vt100
+    from shellcentral.gui import vt100
     _Metrics.widths = {
         "Sitka Heading": lambda c: 5 if c in "il.:|1 " else 15,   # proportional
         "*": lambda c: 10,                                         # monospaced
@@ -139,7 +139,7 @@ def test_a_proportional_font_is_replaced_by_a_monospaced_one(qapp, monkeypatch):
 def test_one_run_is_drawn_at_once_only_when_every_character_is_as_wide(qapp, monkeypatch):
     """The old check (64 "M"s against 64 times an "M") held for a proportional
     font too, and whole runs were drawn off the cell grid."""
-    from sshcentral.gui import vt100
+    from shellcentral.gui import vt100
     term = _term(qapp)
     try:
         _Metrics.widths = {"*": lambda c: 5 if c == "i" else 10}
@@ -157,8 +157,8 @@ def test_one_run_is_drawn_at_once_only_when_every_character_is_as_wide(qapp, mon
 def test_a_terminal_with_a_proportional_font_setting_keeps_text_on_the_grid(qapp):
     """With a real proportional font of this machine, if there is one."""
     from PySide6.QtGui import QFont, QFontDatabase, QFontMetrics
-    from sshcentral.gui import settings
-    from sshcentral.gui import vt100
+    from shellcentral.gui import settings
+    from shellcentral.gui import vt100
     proportional = None
     for family in QFontDatabase().families():
         fm = QFontMetrics(QFont(family, 11))
@@ -187,7 +187,7 @@ def test_a_terminal_with_a_proportional_font_setting_keeps_text_on_the_grid(qapp
 def test_bright_colours_are_drawn_bright(qapp):
     """SGR 90-97 / 100-107 — PSReadLine's colours — came out in the default
     colour: pyte names them "bright…" (and one "bfight…")."""
-    from sshcentral.gui import vt100
+    from shellcentral.gui import vt100
     term = _term(qapp)
     try:
         assert term._color("brightyellow").name() == vt100._BRIGHT["yellow"].lower()
@@ -207,8 +207,8 @@ def test_the_font_picker_offers_monospaced_fonts_and_keeps_an_untouched_setting(
     one. The setting changes only when another font is picked."""
     from PySide6.QtGui import QFont
     from PySide6.QtWidgets import QFontComboBox
-    from sshcentral.gui import settings
-    from sshcentral.gui.settings_dialog import SettingsDialog
+    from shellcentral.gui import settings
+    from shellcentral.gui.settings_dialog import SettingsDialog
     old = settings.get("term_font")
     settings.save({"term_font": "No Such Font 123"})
     dlg = SettingsDialog(None)
@@ -234,7 +234,7 @@ needs_console = pytest.mark.skipif(
 
 
 def _console_or_skip():
-    from sshcentral.gui import conpty
+    from shellcentral.gui import conpty
     if not conpty.available():
         pytest.skip("this Windows has no pseudo console")
     return conpty
@@ -271,7 +271,7 @@ class _Out:
 def test_the_windows_local_shell_completes_on_tab(label, typed, completed, tmp_path):
     """Over pipes Tab put four spaces in; in the console the shell completes."""
     _console_or_skip()
-    from sshcentral.gui.localshell import LocalShell
+    from shellcentral.gui.localshell import LocalShell
     shell = LocalShell(label, cwd=str(tmp_path))
     shell.start()
     try:
@@ -307,11 +307,11 @@ def test_the_console_ends_when_the_shell_exits_and_close_does_not_wait(tmp_path)
 
 
 @needs_console
-def test_ctrl_c_reaches_the_shells_program_when_sshcentral_was_started_ignoring_it(tmp_path):
-    """The updater relaunches SSH Central in a new process group (and a host may
+def test_ctrl_c_reaches_the_shells_program_when_shellcentral_was_started_ignoring_it(tmp_path):
+    """The updater relaunches Shell Central in a new process group (and a host may
     start it so), which makes it ignore Ctrl+C — inherited by the shell and what
     it runs, so Ctrl+C in the local terminal stopped nothing. Without a console
-    of its own SSH Central clears that before starting the shell."""
+    of its own Shell Central clears that before starting the shell."""
     _console_or_skip()
     pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     if not os.path.exists(pythonw):
@@ -322,7 +322,7 @@ def test_ctrl_c_reaches_the_shells_program_when_sshcentral_was_started_ignoring_
     script.write_text(
         "import sys, time\n"
         f"sys.path.insert(0, {root!r})\n"
-        "from sshcentral.gui.conpty import PseudoConsole\n"
+        "from shellcentral.gui.conpty import PseudoConsole\n"
         f"pc = PseudoConsole([{sys.executable!r}, '-c', "
         "\"import time; print('ready', flush=True); time.sleep(30)\"])\n"
         "buf = b''\n"
@@ -345,10 +345,10 @@ def test_ctrl_c_reaches_the_shells_program_when_sshcentral_was_started_ignoring_
 @pytest.mark.skipif(os.name != "nt", reason="Windows consoles (ctypes.wintypes)")
 def test_ctrl_c_is_let_through_only_where_nobody_else_can_send_it():
     """No console, or a hidden one nobody else is attached to (the embed
-    client starts SSH Central so): cleared. A console shared with a terminal:
+    client starts Shell Central so): cleared. A console shared with a terminal:
     kept. (GetConsoleWindow, used at first, is empty for any hidden console,
     shared or not.)"""
-    from sshcentral.gui import conpty
+    from shellcentral.gui import conpty
 
     class Kernel:
         def __init__(self, cp, attached):
@@ -380,8 +380,8 @@ def test_the_local_terminal_tab_runs_the_shell_in_a_console(qapp, console_ctrl_c
     _console_or_skip()
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
-    from sshcentral.gui import qtutil
-    from sshcentral.gui.local_terminal import LocalTerminalWidget
+    from shellcentral.gui import qtutil
+    from shellcentral.gui.local_terminal import LocalTerminalWidget
 
     def screen():
         s = widget.term.screen
@@ -441,12 +441,12 @@ def test_the_local_terminal_tab_runs_the_shell_in_a_console(qapp, console_ctrl_c
 
 
 def test_the_pipe_fallback_stays_when_asked_for(monkeypatch):
-    """SSHCENTRAL_NO_CONPTY (or no pseudo console): the 2.0 shell over pipes."""
-    from sshcentral.gui.localshell import LocalShell
-    monkeypatch.setenv("SSHCENTRAL_NO_CONPTY", "1")
+    """SHELLCENTRAL_NO_CONPTY (or no pseudo console): the 2.0 shell over pipes."""
+    from shellcentral.gui.localshell import LocalShell
+    monkeypatch.setenv("SHELLCENTRAL_NO_CONPTY", "1")
     shell = LocalShell()
     assert shell._want_console is False
-    monkeypatch.delenv("SSHCENTRAL_NO_CONPTY")
+    monkeypatch.delenv("SHELLCENTRAL_NO_CONPTY")
     assert LocalShell()._want_console == (os.name == "nt")
     assert LocalShell(console=False)._want_console is False
 
@@ -497,7 +497,7 @@ def test_a_process_older_than_its_parent_pid_is_not_its_child(monkeypatch):
     """A process whose parent ended long ago still names that PID; once Windows
     gives the PID to the shell, it looked like the shell's child — and was
     ended with it."""
-    from sshcentral.gui import localshell
+    from shellcentral.gui import localshell
     parent = subprocess.Popen(["cmd.exe", "/c", sys.executable, "-c",
                                "import time; time.sleep(30)"], creationflags=0x08000000)
     try:
@@ -527,7 +527,7 @@ def test_a_hint_showing_when_the_tab_closes_does_not_end_the_app(qapp, monkeypat
     the tab's own now; the hint also leaves a status that changed alone."""
     pytest.importorskip("pyte")
     from PySide6.QtTest import QTest
-    from sshcentral.gui import local_terminal, qtutil
+    from shellcentral.gui import local_terminal, qtutil
     monkeypatch.setattr(local_terminal.LocalTerminalWidget, "_HINT_MS", 200)
 
     class Shell:
@@ -604,7 +604,7 @@ class _FakeConsoleShell:
 
 
 def _console_tab(monkeypatch, label):
-    from sshcentral.gui import local_terminal
+    from shellcentral.gui import local_terminal
     shell = _FakeConsoleShell(label)
     monkeypatch.setattr(local_terminal, "LocalShell", lambda label=None, cwd=None: shell)
     widget = local_terminal.LocalTerminalWidget()
@@ -629,7 +629,7 @@ def _console_tab(monkeypatch, label):
 def test_clear_in_a_console_tab(qapp, monkeypatch, label, screen, expect):
     pytest.importorskip("pyte")
     from PySide6.QtTest import QTest
-    from sshcentral.gui import qtutil
+    from shellcentral.gui import qtutil
     widget, shell = _console_tab(monkeypatch, label)
     try:
         widget.term.feed(b"earlier output\r\n" + screen)
@@ -663,7 +663,7 @@ def test_close_session_tears_down_when_the_tab_is_already_deleted(qapp, monkeypa
     first, and the shell and its reader thread were left running."""
     pytest.importorskip("pyte")
     import shiboken6
-    from sshcentral.gui import qtutil
+    from shellcentral.gui import qtutil
     widget, shell = _console_tab(monkeypatch, "PowerShell")
     widget._hint("a hint")
     reader = widget.reader
@@ -676,7 +676,7 @@ def test_close_session_tears_down_when_the_tab_is_already_deleted(qapp, monkeypa
 
 
 def test_the_clock_set_back_since_the_shell_started_is_measured(monkeypatch):
-    from sshcentral.gui import localshell
+    from shellcentral.gui import localshell
     shell = localshell.LocalShell(console=False)
     assert shell._clock_back() == 0.0                    # not started
     shell._started_at = (100.0, 5000.0)
@@ -692,7 +692,7 @@ def test_the_clock_set_back_since_the_shell_started_is_measured(monkeypatch):
 @needs_console
 def test_a_write_while_the_console_closes_is_not_an_error(tmp_path):
     _console_or_skip()
-    from sshcentral.gui.localshell import LocalShell
+    from shellcentral.gui.localshell import LocalShell
     shell = LocalShell("Command Prompt", cwd=str(tmp_path))
     shell.start()
     console = shell._console
@@ -717,8 +717,8 @@ def test_clear_and_restart_keep_the_console_in_step(qapp, label, console_ctrl_c,
     wipes it)."""
     _console_or_skip()
     from PySide6.QtTest import QTest
-    from sshcentral.gui import qtutil
-    from sshcentral.gui.local_terminal import LocalTerminalWidget
+    from shellcentral.gui import qtutil
+    from shellcentral.gui.local_terminal import LocalTerminalWidget
 
     def rows():
         s = widget.term.screen
@@ -742,7 +742,7 @@ def test_clear_and_restart_keep_the_console_in_step(qapp, label, console_ctrl_c,
     # only shows a hint). Started in the drive's root, the shell has the same
     # short prompt anywhere; its home (PowerShell keeps its history there)
     # stays the suite's.
-    from sshcentral.gui import local_terminal, localshell
+    from shellcentral.gui import local_terminal, localshell
     root = os.environ.get("SystemDrive", "C:") + "\\"
     monkeypatch.setattr(local_terminal, "LocalShell",
                         lambda label=None: localshell.LocalShell(label, cwd=root))

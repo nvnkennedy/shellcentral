@@ -2,23 +2,23 @@
 
 ## Supported versions
 
-Only the latest released version of SSH Central on PyPI receives fixes. Please
-upgrade (`pip install -U sshcentral`) before reporting an issue.
+Only the latest released version of Shell Central on PyPI receives fixes. Please
+upgrade (`pip install -U shellcentral`) before reporting an issue.
 
 ## Reporting a vulnerability
 
 Please report security issues **privately**, not via a public GitHub issue:
 
 - Preferred: open a private advisory at
-  <https://github.com/nvnkennedy/sshcentral/security/advisories/new>
+  <https://github.com/nvnkennedy/shellcentral/security/advisories/new>
 - Or email: nvnkennedy@gmail.com
 
 Include a description, affected version(s), and steps to reproduce. You'll get an
 acknowledgement as soon as possible, and a fix released once verified.
 
-## Notes on SSH Central's threat model
+## Notes on Shell Central's threat model
 
-SSH Central is a remote-access and lab-automation tool. A few behaviours are
+Shell Central is a remote-access and lab-automation tool. A few behaviours are
 deliberate and documented rather than bugs:
 
 - **`host_key_policy="ignore"`** (the GUI default for lab devices) accepts any
@@ -28,7 +28,7 @@ deliberate and documented rather than bugs:
   for old embedded/automotive SSH servers.
 - **WinRM bootstrap over plain HTTP / `winrm_use_ssl` with cert validation off**
   is a lab convenience; use TLS with validation on real networks.
-- **Terminal captures** are written as plaintext under `~/.sshcentral/captures/`
+- **Terminal captures** are written as plaintext under `~/.shellcentral/captures/`
   so "Save all output" can cover a whole session; they're removed on clean close
   and swept after a day (see the README).
 

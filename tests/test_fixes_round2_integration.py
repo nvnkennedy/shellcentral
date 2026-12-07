@@ -10,7 +10,7 @@ import types
 
 import pytest
 
-from sshcentral import cli
+from shellcentral import cli
 
 
 # ------------------------------------------------------------------ serial-ssh
@@ -53,14 +53,14 @@ def test_serial_ssh_leaves_other_holders_of_the_port_alone(monkeypatch, extra, f
 def test_serial_ssh_force_is_documented():
     from pathlib import Path
     text = (Path(__file__).resolve().parent.parent / "CLI.md").read_text(encoding="utf-8")
-    assert "| `--force` | first stop a stale SSH Central reader" in text
+    assert "| `--force` | first stop a stale Shell Central reader" in text
 
 
 # ------------------------------------------------------------------ FTPConfig
 def test_ftpconfig_takes_the_ftps_options(monkeypatch):
     """FTPConfig(verify_tls=False) was a TypeError: only FTPHandler had them."""
-    from sshcentral import ftp
-    from sshcentral.config import FTPConfig
+    from shellcentral import ftp
+    from shellcentral.config import FTPConfig
     cfg = FTPConfig(host="10.0.0.7", use_tls=True, verify_tls=True,
                     ca_file=None, check_hostname=False)
     assert (cfg.verify_tls, cfg.ca_file, cfg.check_hostname) == (True, None, False)
@@ -99,9 +99,9 @@ def test_ftpconfig_takes_the_ftps_options(monkeypatch):
 def test_the_winrm_install_deadline_comes_from_sshconfig(monkeypatch):
     """connect()'s auto-bootstrap and bootstrap_sshd_via_winrm run the remote
     install with the bootstrap's default deadline unless SSHConfig says one."""
-    from sshcentral import winrm_bootstrap
-    from sshcentral.config import SSHConfig
-    from sshcentral.core import SSHHandler
+    from shellcentral import winrm_bootstrap
+    from shellcentral.config import SSHConfig
+    from shellcentral.core import SSHHandler
     seen = []
     monkeypatch.setattr(winrm_bootstrap, "enable_openssh_via_winrm",
                         lambda *a, **kw: seen.append(kw) or {"ok": True})
@@ -120,7 +120,7 @@ def test_the_winrm_install_deadline_comes_from_sshconfig(monkeypatch):
 def test_an_upload_written_in_place_is_logged(qapp, monkeypatch, tmp_path):
     """put_atomic says when it could not replace the file (hard links, a device,
     a folder that is not writable, no room): the browser logs it."""
-    from sshcentral.gui import sftp_browser as sb
+    from shellcentral.gui import sftp_browser as sb
     local = tmp_path / "config.ini"
     local.write_bytes(b"x=1\n")
     monkeypatch.setattr(sb, "put_atomic",

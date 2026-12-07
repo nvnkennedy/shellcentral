@@ -65,8 +65,8 @@ class _QnxShell:
                     out = b"\r\n"
                     if b"printf" in line:
                         out += CANNOT.format("printf").replace("\n", "\r\n").encode()
-                    elif b"print -n '\\033]7719;sshcentral\\007'" in line:
-                        out += b"\x1b]7719;sshcentral\x07"
+                    elif b"print -n '\\033]7719;shellcentral\\007'" in line:
+                        out += b"\x1b]7719;shellcentral\x07"
                     channel.sendall(out + b"# ")
                     line = b""
         except Exception:
@@ -77,8 +77,8 @@ class _QnxShell:
 def qnx_target(ssh_server, monkeypatch):
     """The loopback server as the head unit: its exec runs the shell's own
     commands (the Tab list's probe: a ksh), programs cannot start."""
-    from sshcentral.gui import session_widgets as sw
-    from sshcentral.gui import tab_completion as tc
+    from shellcentral.gui import session_widgets as sw
+    from shellcentral.gui import tab_completion as tc
     monkeypatch.setattr(sw, "_LS_GIVE_UP_S", 60.0)
     monkeypatch.setattr(sw, "_LS_HOLD_MS", 60000)      # only the mark ends the hold
     server = ssh_server.server
@@ -108,8 +108,8 @@ def qnx_target(ssh_server, monkeypatch):
 
 @pytest.fixture()
 def open_tab(qapp):
-    from sshcentral.gui import qtutil
-    from sshcentral.gui.session_widgets import SshSessionWidget
+    from shellcentral.gui import qtutil
+    from shellcentral.gui.session_widgets import SshSessionWidget
     made = []
 
     def make(port):
@@ -138,9 +138,9 @@ def test_the_start_line_ends_in_print_and_nothing_of_it_is_shown(ssh_server, qnx
     shell = qnx_target
     assert wait_until(lambda: any(b"7719" in line for line in shell.lines)), screen(tab.term)
     line = next(line for line in shell.lines if b"7719" in line)
-    from sshcentral.gui import session_widgets as sw
+    from shellcentral.gui import session_widgets as sw
     assert b"printf" not in line and line.endswith(sw._LS_END_KSH.encode())
-    assert b"print -n '\\033]7719;sshcentral\\007' 2>/dev/null" in line
+    assert b"print -n '\\033]7719;shellcentral\\007' 2>/dev/null" in line
     assert len(line) + 1 <= 250                          # QNX reads 255 at most
     # the mark ended the hold (its timer is a minute away)
     assert wait_until(lambda: tab._ls_hold is None, 10), screen(tab.term)
@@ -159,7 +159,7 @@ def test_the_os_check_takes_one_probe_on_a_unix_that_cannot_run_uname(ssh_server
     """uname cannot start on the head unit: "cmd /c ver" was asked next (a
     round trip more before the terminal showed), though a Unix shell had
     answered."""
-    from sshcentral import SSHHandler
+    from shellcentral import SSHHandler
     ssh_server.server.qnx = True
     handler = SSHHandler(make_config(), quiet=True)
     handler.connect()
@@ -182,12 +182,12 @@ def test_the_os_check_takes_one_probe_on_a_unix_that_cannot_run_uname(ssh_server
      "[], CommandNotFoundException", False),
 ])
 def test_which_answers_to_uname_say_unix(said, unix):
-    from sshcentral.core import _UNIX_SHELL_SAYS_NO
+    from shellcentral.core import _UNIX_SHELL_SAYS_NO
     assert bool(_UNIX_SHELL_SAYS_NO.search(said)) is unix
 
 
 def test_a_line_whose_mark_never_comes_is_still_not_shown(qapp):
-    from sshcentral.gui.session_widgets import _without_echo
+    from shellcentral.gui.session_widgets import _without_echo
     echo = b" [ -n \"$KS"
     held = b" [ -n \"$KSH_VERSION\" ]&&{ x; }; printf 'm'\r\nsh: printf: x\r\n# "
     assert _without_echo(held, echo) == b"\r\x1b[Ksh: printf: x\r\n# "
@@ -204,7 +204,7 @@ def test_an_echo_that_comes_after_the_hold_is_still_left_out():
     """A slow target echoed the line after the hold had ended: it was shown
     (seen as a flaky test on a loaded machine)."""
     from types import SimpleNamespace
-    from sshcentral.gui.session_widgets import SshSessionWidget
+    from shellcentral.gui.session_widgets import SshSessionWidget
     drop = SshSessionWidget._drop_late_echo
     echo = b" [ -n \"$KS"
     me = SimpleNamespace(_late_echo=(echo, time.monotonic() + 5, False, 300))
@@ -234,7 +234,7 @@ def _key(term, key, mods, text):
 
 
 def test_shift_r_reconnects_only_while_the_session_is_down(qapp):
-    from sshcentral.gui.vt100 import Vt100Terminal
+    from shellcentral.gui.vt100 import Vt100Terminal
     sent, asked = [], []
     term = Vt100Terminal(send_fn=sent.append, cols=80, rows=12)
     term.on_reconnect = lambda: asked.append(1)
@@ -250,6 +250,6 @@ def test_shift_r_reconnects_only_while_the_session_is_down(qapp):
 
 def test_the_notices_say_shift_r():
     import inspect
-    from sshcentral.gui import session_widgets
+    from shellcentral.gui import session_widgets
     source = inspect.getsource(session_widgets.SshSessionWidget)
     assert "Shift+R\\x1b[0m to reconnect" in source and "Ctrl+R\\x1b" not in source

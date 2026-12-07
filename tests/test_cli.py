@@ -15,7 +15,7 @@ import time
 
 import pytest
 
-from sshcentral import __version__, cli
+from shellcentral import __version__, cli
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -31,7 +31,7 @@ def _subcommands():
 def _doc_sections():
     """{command: text of its section} from CLI.md."""
     text = open(os.path.join(ROOT, "CLI.md"), encoding="utf-8").read()
-    parts = re.split(r"^### `sshcentral ([a-z-]+)`\s*$", text, flags=re.M)
+    parts = re.split(r"^### `shellcentral ([a-z-]+)`\s*$", text, flags=re.M)
     sections = {parts[i]: parts[i + 1] for i in range(1, len(parts), 2)}
     # a section ends where the next "## " chapter starts
     return text, {name: body.split("\n## ")[0] for name, body in sections.items()}
@@ -76,7 +76,7 @@ def test_cli_md_does_not_document_options_that_do_not_exist():
 def test_entry_points_resolve_to_callables():
     import importlib
     text = open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8").read()
-    targets = re.findall(r'^sshcentral[a-z-]* = "([\w.]+):(\w+)"', text, flags=re.M)
+    targets = re.findall(r'^shellcentral[a-z-]* = "([\w.]+):(\w+)"', text, flags=re.M)
     assert len(targets) == 5
     for module, name in targets:
         assert callable(getattr(importlib.import_module(module), name))
@@ -86,7 +86,7 @@ def test_entry_points_resolve_to_callables():
 @pytest.fixture()
 def run(capsys, monkeypatch, ssh_server):
     """run(*argv) -> (exit code, stdout, stderr), against the loopback server."""
-    monkeypatch.setenv("SSHCENTRAL_PASSWORD", "good")
+    monkeypatch.setenv("SHELLCENTRAL_PASSWORD", "good")
 
     def _run(*argv, target=True):
         args = [str(a) for a in argv]
@@ -202,7 +202,7 @@ def test_copy_id(run, tmp_path):
 
 
 def test_jump_host_from_the_command_line(run, ssh_server, monkeypatch):
-    monkeypatch.setenv("SSHCENTRAL_JUMP_PASSWORD", "good")
+    monkeypatch.setenv("SHELLCENTRAL_JUMP_PASSWORD", "good")
     code, out, _ = run("run", "--jump-host", "127.0.0.1", "--jump-port",
                        ssh_server.port, "--jump-user", "u", "echo")
     assert (code, out) == (0, "ok\n")
@@ -210,13 +210,13 @@ def test_jump_host_from_the_command_line(run, ssh_server, monkeypatch):
 
 
 def test_wrong_password_is_an_error_not_a_traceback(run, monkeypatch):
-    monkeypatch.setenv("SSHCENTRAL_PASSWORD", "WRONG")
+    monkeypatch.setenv("SHELLCENTRAL_PASSWORD", "WRONG")
     code, _, err = run("run", "echo")
     assert code == 1 and err.startswith("ERROR:") and "Traceback" not in err
 
 
 def test_password_from_stdin_and_missing_target(run, monkeypatch, ssh_server):
-    monkeypatch.delenv("SSHCENTRAL_PASSWORD")
+    monkeypatch.delenv("SHELLCENTRAL_PASSWORD")
     monkeypatch.setattr("sys.stdin", io.StringIO("good\n"))
     assert run("run", "--password-stdin", "echo")[0] == 0
     code, _, err = run("run", "echo", target=False)
@@ -249,7 +249,7 @@ def test_setup_and_install_commands_call_the_right_thing(run, monkeypatch):
     else:
         assert code == 2 and not calls           # Windows-only, says so
 
-    from sshcentral import winrm_bootstrap
+    from shellcentral import winrm_bootstrap
     seen = {}
 
     def fake_install(host, user, password, openssh_dir, **kw):
@@ -263,7 +263,7 @@ def test_setup_and_install_commands_call_the_right_thing(run, monkeypatch):
     assert code == 0 and "Running" in out
     assert (seen["host"], seen["user"], seen["password"]) == ("10.9.9.9", "adm", "adminpw")
     assert (seen["domain"], seen["ssh_port"], seen["winrm_port"]) == ("CORP", 2200, 5986)
-    # without --password, SSHCENTRAL_PASSWORD (set by the fixture) is used, unprompted
+    # without --password, SHELLCENTRAL_PASSWORD (set by the fixture) is used, unprompted
     assert run("install-ssh-remote", "--host", "10.9.9.9", "--user", "adm",
                target=False)[0] == 0
     assert seen["password"] == "good"
@@ -281,12 +281,12 @@ def test_diagnose(run, ssh_server):
 
 # ------------------------------------------------------------------ keys / credentials
 def test_store_credential_then_use_it(run, monkeypatch, _memory_keyring, ssh_server):
-    monkeypatch.delenv("SSHCENTRAL_PASSWORD")
+    monkeypatch.delenv("SHELLCENTRAL_PASSWORD")
     monkeypatch.setattr(cli, "prompt_password", lambda prompt: cli.Secret("good"))
     code, out, _ = run("store-credential", "--user", "u", "--host", "127.0.0.1",
                        target=False)
     assert code == 0 and "u@127.0.0.1" in out
-    assert _memory_keyring.store[("sshcentral", "u@127.0.0.1")] == "good"
+    assert _memory_keyring.store[("shellcentral", "u@127.0.0.1")] == "good"
     assert run("run", "--use-stored", "echo")[0] == 0
     code, _, err = run("run", "--use-stored", "--service", "elsewhere", "echo")
     assert code == 2 and "No stored credential" in err
@@ -304,8 +304,8 @@ def test_keygen(run, tmp_path):
 
 
 def test_sessions_and_session_flag(run, monkeypatch, ssh_server):
-    from sshcentral.gui.sessions import SessionStore
-    monkeypatch.delenv("SSHCENTRAL_PASSWORD")
+    from shellcentral.gui.sessions import SessionStore
+    monkeypatch.delenv("SHELLCENTRAL_PASSWORD")
     store = SessionStore()
     store.save({"name": "cli-test-box", "type": "ssh", "host": "127.0.0.1",
                 "port": ssh_server.port, "user": "u", "ignore_hostkey": True}, "good")
@@ -339,13 +339,13 @@ def test_app_commands_dispatch(run, monkeypatch):
     for name in ("gui", "docs", "shortcut"):
         assert run(name, target=False)[0] == 0
     assert called == ["gui", "docs", "shortcut"]
-    assert run("version", target=False)[1].strip() == f"sshcentral {__version__}"
+    assert run("version", target=False)[1].strip() == f"shellcentral {__version__}"
     code, out, _ = run("--version", target=False)
     assert code == 0 and __version__ in out
 
 
 def test_check_update(run, monkeypatch):
-    from sshcentral import update
+    from shellcentral import update
     monkeypatch.setattr(update, "latest_version", lambda timeout=5.0: "99.0.0")
     code, out, _ = run("check-update", "--json", target=False)
     assert code == 0 and json.loads(out) == {

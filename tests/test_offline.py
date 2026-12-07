@@ -3,14 +3,14 @@ logging.disable(logging.CRITICAL)
 
 import os
 import sys
-# Test the working-tree package, not whatever 'sshcentral' happens to be installed
+# Test the working-tree package, not whatever 'shellcentral' happens to be installed
 # in site-packages (running this file puts tests/ on sys.path, not the repo root).
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import sshcentral as P
-from sshcentral import (SSHHandler, SSHConfig, FTPConfig, SSHPool, Secret, mask,
+import shellcentral as P
+from shellcentral import (SSHHandler, SSHConfig, FTPConfig, SSHPool, Secret, mask,
                          OperationResult, SSHError, TransferResult)
-from sshcentral.results import strip_ansi
+from shellcentral.results import strip_ansi
 
 print("version", P.__version__)
 

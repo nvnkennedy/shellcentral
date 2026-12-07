@@ -22,9 +22,9 @@ import paramiko
 import pytest
 
 import sshserver
-from sshcentral import SSHConfig, SSHHandler, SSHTransferError
-from sshcentral import _transfer, core
-from sshcentral.results import CommandResult
+from shellcentral import SSHConfig, SSHHandler, SSHTransferError
+from shellcentral import _transfer, core
+from shellcentral.results import CommandResult
 
 HAVE_PS = os.name == "nt" and bool(shutil.which("powershell"))
 CMD_MAX = 8000          # cmd.exe's limit is 8,191 characters a line
@@ -214,7 +214,7 @@ def test_the_short_bridge_script_still_bridges_both_ways(monkeypatch, tmp_path):
     # end of input the bridge ends and drops its own PID file
     assert out.stdout.replace(b"\r", b"") == b"hello abc", out
     assert out.returncode == 0, out
-    assert not (tmp_path / "sshcentral_ser_COM9387.pid").exists()
+    assert not (tmp_path / "shellcentral_ser_COM9387.pid").exists()
     for fake, said in (("busy", b"BUSY:COM9387"),
                        ("missing", b"[serial] cannot open COM9387: The port does "
                                    b"not exist.")):
@@ -259,7 +259,7 @@ def test_a_forced_release_never_stops_its_own_ancestors(tmp_path):
 @pytest.mark.skipif(not HAVE_PS, reason="runs the Windows scripts for real")
 def test_a_windows_release_with_nothing_tracked_says_so(monkeypatch, tmp_path):
     # a port name of this test run's own: a forced release of a shared name in
-    # another run on this machine (it stops every SSH Central reader of the port)
+    # another run on this machine (it stops every Shell Central reader of the port)
     # would stop this run's tracked reader
     port = f"COM8{os.getpid() % 100000}"
     handler = SSHHandler(SSHConfig(host="x"), quiet=True)
@@ -276,7 +276,7 @@ def test_a_windows_release_with_nothing_tracked_says_so(monkeypatch, tmp_path):
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         time.sleep(3)
-        (tmp_path / f"sshcentral_ser_{port}.pid").write_text(str(sleeper.pid))
+        (tmp_path / f"shellcentral_ser_{port}.pid").write_text(str(sleeper.pid))
         out = _run_ps(decode_ps(sent[-1]), tmp_path)
         assert out.returncode == 0 and out.stdout.strip() == b"released", out
         sleeper.wait(20)
@@ -325,7 +325,7 @@ def test_a_posix_release_of_a_tracked_bridge_says_released(monkeypatch, tmp_path
     handler, sent = _offline_handler(monkeypatch)
     cat = subprocess.Popen(["cat"], stdin=subprocess.PIPE)
     try:
-        (tmp_path / "sshcentral_ser_devttyUSB0.pid").write_text(f"{cat.pid} {cat.pid}\n")
+        (tmp_path / "shellcentral_ser_devttyUSB0.pid").write_text(f"{cat.pid} {cat.pid}\n")
         handler.serial_release("/dev/ttyUSB0")
         out = subprocess.run(["sh", "-c", sent[-1]], capture_output=True, timeout=30)
         assert out.returncode == 0 and out.stdout.strip() == b"released", out

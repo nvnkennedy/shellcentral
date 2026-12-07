@@ -23,7 +23,7 @@ def wait_until(predicate, timeout=15.0):
 
 @pytest.fixture()
 def browser(qapp, ssh, ssh_server):
-    from sshcentral.gui.sftp_browser import SftpBrowser
+    from shellcentral.gui.sftp_browser import SftpBrowser
     root = ssh_server.root
     (root / "docs").mkdir()
     (root / "docs" / "inner.txt").write_text("inner")
@@ -159,7 +159,7 @@ def test_symlinked_folder_can_be_entered(browser, ssh_server):
 
 
 def test_close_while_listing_is_safe_and_late_results_are_ignored(qapp, ssh):
-    from sshcentral.gui.sftp_browser import SftpBrowser
+    from shellcentral.gui.sftp_browser import SftpBrowser
     widget = SftpBrowser(ssh)                # its first listing is now in flight
     widget.close_browser()
     widget.close_browser()                   # twice is fine

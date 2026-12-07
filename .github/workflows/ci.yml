@@ -52,7 +52,7 @@ jobs:
         if: runner.os == 'Windows'
         run: pip uninstall -y PySide6-Essentials shiboken6
       - name: Lint (ruff)
-        run: ruff check sshcentral tests scripts
+        run: ruff check shellcentral tests scripts
       - name: Tests
         run: python -m pytest -q -rs
       - name: Legacy offline script
@@ -113,7 +113,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e . mypy
       # Informational: the package ships py.typed, but hints aren't fully enforced yet.
-      - run: mypy sshcentral || true
+      - run: mypy shellcentral || true
 
   build:
     runs-on: ubuntu-latest

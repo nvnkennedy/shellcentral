@@ -10,7 +10,7 @@ import pytest
 
 pytest.importorskip("PySide6")      # (the core jobs run without it)
 
-from sshcentral.gui import theme  # noqa: E402
+from shellcentral.gui import theme  # noqa: E402
 
 SURFACES = ("win", "panel", "raised", "input", "sel", "tab", "ribbon")
 
@@ -63,14 +63,14 @@ def test_labels_are_in_the_text_colour(qapp, name):
 def test_no_fixed_grey_text_in_the_dialogs():
     """A fixed #8a8a8a was 2.9:1 on the light theme and on a light host."""
     import inspect
-    from sshcentral.gui import session_dialog, settings_dialog
+    from shellcentral.gui import session_dialog, settings_dialog
     for module in (session_dialog, settings_dialog):
         assert "#8a8a8a" not in inspect.getsource(module), module.__name__
 
 
 @pytest.fixture()
 def dialog(qapp):
-    from sshcentral.gui.session_dialog import SessionDialog
+    from shellcentral.gui.session_dialog import SessionDialog
     made = []
 
     def make(existing=None):
@@ -113,7 +113,7 @@ def test_the_type_cards_and_the_icon_choice(dialog):
 def test_a_control_that_is_off_looks_off(qapp, name):
     """The secondary text came close to the text colour, and disabled buttons,
     links, check boxes and icons (drawn in it) looked as usable as the rest."""
-    from sshcentral.gui import glyphs
+    from shellcentral.gui import glyphs
     c = theme.THEMES[name]
     off = theme.disabled_text(c)
     assert theme.contrast(off, c["text"]) >= 2.0
@@ -145,7 +145,7 @@ def test_nothing_imports_a_theme_name_that_is_gone():
     a terminal put into a Split pane failed while the pane was built."""
     import ast
     import pathlib
-    from sshcentral.gui import theme as theme_mod
+    from shellcentral.gui import theme as theme_mod
     root = pathlib.Path(theme_mod.__file__).parent
     for path in root.glob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -159,7 +159,7 @@ def test_nothing_imports_a_theme_name_that_is_gone():
 
 
 def test_a_retired_theme_saved_by_1_1_reads_as_its_kind(qapp, monkeypatch):
-    from sshcentral.gui import settings, settings_api
+    from shellcentral.gui import settings, settings_api
     monkeypatch.setattr(settings, "refresh", lambda: {"theme": "solarized-light"})
     assert settings_api.values()["theme"] == "light"
     assert theme.stylesheet("paper") == theme.stylesheet("light")

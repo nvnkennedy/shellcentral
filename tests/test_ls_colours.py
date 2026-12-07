@@ -33,7 +33,7 @@ def target(ssh_server, monkeypatch):
     """The loopback server as a busybox target: its exec answers the probe, its
     shell shows a banner and a prompt, records what is typed, and runs the ls
     line (printing the mark) unless told not to."""
-    from sshcentral.gui import session_widgets
+    from shellcentral.gui import session_widgets
     # (a loaded machine draws slowly: the first prompt is not given up on)
     monkeypatch.setattr(session_widgets, "_LS_GIVE_UP_S", 30.0)
     server = ssh_server.server
@@ -84,11 +84,11 @@ def target(ssh_server, monkeypatch):
 
 @pytest.fixture()
 def open_tab(qapp):
-    from sshcentral.gui import qtutil
+    from shellcentral.gui import qtutil
     made = []
 
     def make(port):
-        from sshcentral.gui.session_widgets import SshSessionWidget
+        from shellcentral.gui.session_widgets import SshSessionWidget
         widget = SshSessionWidget({"name": "t", "type": "ssh", "host": "127.0.0.1",
                                    "port": port, "user": "u", "ignore_hostkey": True},
                                   "good", "")
@@ -120,7 +120,7 @@ def test_the_line_is_sent_once_and_not_shown(target, open_tab):
 
 
 def test_not_when_the_setting_is_off(target, open_tab, monkeypatch):
-    from sshcentral.gui import session_widgets, settings
+    from shellcentral.gui import session_widgets, settings
     monkeypatch.setattr(settings, "get", lambda key, _real=settings.get:
                         False if key == "ls_colors" else _real(key))
     (server, state) = target
@@ -131,7 +131,7 @@ def test_not_when_the_setting_is_off(target, open_tab, monkeypatch):
 
 
 def test_not_on_a_windows_target(target, open_tab):
-    from sshcentral.gui import session_widgets
+    from shellcentral.gui import session_widgets
     (server, state) = target
     state["windows"] = True
     open_tab(server.port)
@@ -152,7 +152,7 @@ def test_with_no_mark_in_time_the_output_is_shown_but_not_the_line(target, open_
                                                                     monkeypatch):
     """No mark (a shell without printf, a head unit's QNX): the line's echo
     was shown after the hold, injected line and all."""
-    from sshcentral.gui import session_widgets
+    from shellcentral.gui import session_widgets
     monkeypatch.setattr(session_widgets, "_LS_HOLD_MS", 300)
     (server, state) = target
     state["mark"] = False
@@ -166,7 +166,7 @@ def test_with_no_mark_in_time_the_output_is_shown_but_not_the_line(target, open_
 
 
 def test_the_setting_is_in_settings_and_the_schema():
-    from sshcentral.gui import settings, settings_api
+    from shellcentral.gui import settings, settings_api
     assert settings.DEFAULTS["ls_colors"] is True
     fields = {f["key"]: f for s in settings_api.schema()["sections"] for f in s["fields"]}
     assert fields["ls_colors"]["type"] == "bool"
@@ -174,7 +174,7 @@ def test_the_setting_is_in_settings_and_the_schema():
 
 
 def test_the_line_starts_with_a_space_and_goes_only_to_minimal_shells(target, open_tab):
-    from sshcentral.gui import session_widgets
+    from shellcentral.gui import session_widgets
     assert not session_widgets._LS_PART.startswith(" ")    # (the line adds the space)
     (server, state) = target
     state["shell"] = "/bin/bash"                       # bash sets an alias of its own
@@ -198,8 +198,8 @@ def test_nothing_typed_or_sent_is_ever_mixed_with_the_line(target, open_tab):
 def test_a_host_line_sent_on_connected_arrives(target, qapp):
     """connected was emitted before the session's writer existed: a host's
     first line, sent from its handler (as EMBEDDING.md shows), was dropped."""
-    from sshcentral.gui import qtutil
-    from sshcentral.gui.session_widgets import SshSessionWidget
+    from shellcentral.gui import qtutil
+    from shellcentral.gui.session_widgets import SshSessionWidget
     (server, state) = target
     widget = SshSessionWidget({"name": "t", "type": "ssh", "host": "127.0.0.1",
                                "port": server.port, "user": "u", "ignore_hostkey": True},
@@ -229,7 +229,7 @@ def test_only_the_echo_is_hidden(target, open_tab):
 
 
 def test_no_line_without_a_prompt(target, open_tab, monkeypatch):
-    from sshcentral.gui import session_widgets
+    from shellcentral.gui import session_widgets
     monkeypatch.setattr(session_widgets, "_LS_GIVE_UP_S", 1.0)
     (server, state) = target
     state["prompt"] = b"Password: "                    # not a shell prompt
@@ -239,8 +239,8 @@ def test_no_line_without_a_prompt(target, open_tab, monkeypatch):
 
 
 def test_the_probe_leaves_no_line_in_the_log(target, make_config):
-    from sshcentral import SSHHandler
-    from sshcentral.gui import session_widgets
+    from shellcentral import SSHHandler
+    from shellcentral.gui import session_widgets
     (server, state) = target
     seen = []
     handler = SSHHandler(make_config(), safe=True, quiet=True, log_callback=seen.append)
@@ -260,7 +260,7 @@ def test_held_output_is_shown_before_the_end_of_the_shell(target, open_tab, monk
     """The shell ended (or the link dropped) before the line's mark came: what
     was held is shown at once, before the notice of the end (it waited for
     the hold's timer, after the notice, or was lost on a reconnect)."""
-    from sshcentral.gui import session_widgets
+    from shellcentral.gui import session_widgets
     monkeypatch.setattr(session_widgets, "_LS_HOLD_MS", 60000)
     (server, state) = target
     state["mark"], state["end"] = False, True
@@ -276,7 +276,7 @@ def test_the_timer_of_an_earlier_line_leaves_a_later_hold_alone(target, open_tab
                                                                 monkeypatch):
     """A reconnect within the hold's time: the first line's timer must not
     release the next connection's hold (its echo would be shown)."""
-    from sshcentral.gui import session_widgets
+    from shellcentral.gui import session_widgets
     monkeypatch.setattr(session_widgets, "_LS_HOLD_MS", 60000)
     (server, state) = target
     state["mark"] = False
@@ -295,7 +295,7 @@ def test_held_output_is_shown_in_order_on_a_reconnect_asked_for(target, open_tab
     """Reconnect asked for while the start line's output is held: what was held
     comes before the reconnect's notices (it came after them, with the line's
     echo, once the new connection replaced the reader)."""
-    from sshcentral.gui import session_widgets
+    from shellcentral.gui import session_widgets
     monkeypatch.setattr(session_widgets, "_LS_HOLD_MS", 60000)
     (server, state) = target
     state["mark"], state["late"] = False, b"held-before-reconnect\r\n"
@@ -311,8 +311,8 @@ def test_held_output_is_shown_in_order_on_a_reconnect_asked_for(target, open_tab
 def test_the_probe_says_whether_the_kernel_is_linux(target, make_config):
     """known_os says "linux" for any Unix: a QNX target's terminal may read a
     line of only 255 characters, so the probe asks the kernel itself."""
-    from sshcentral import SSHHandler
-    from sshcentral.gui import session_widgets
+    from shellcentral import SSHHandler
+    from shellcentral.gui import session_widgets
     (server, state) = target
     handler = SSHHandler(make_config(), safe=True, quiet=True)
     handler.connect()

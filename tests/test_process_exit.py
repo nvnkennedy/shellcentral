@@ -1,4 +1,4 @@
-"""How the processes SSH Central owns end: the desktop app and the process a
+"""How the processes Shell Central owns end: the desktop app and the process a
 host program starts (``--control``). Each test runs the real program in a
 child process with a profile of its own (see :func:`child_env`)."""
 
@@ -17,13 +17,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def child_env(tmp_path, settings=None):
-    """The environment of a real SSH Central started by a test: a profile of its
+    """The environment of a real Shell Central started by a test: a profile of its
     own (its settings, sessions, temporary files), and settings that neither
     write the Desktop and Start-menu shortcuts nor open the website. Windows
     finds the Desktop and Start menu through the registry, not USERPROFILE: a
     child with the first-run settings on rewrote the developer's own shortcuts."""
     home = tmp_path / "home"
-    state = home / ".sshcentral"
+    state = home / ".shellcentral"
     for folder in (state, home / "AppData" / "Roaming", home / "AppData" / "Local",
                    tmp_path / "temp"):
         folder.mkdir(parents=True, exist_ok=True)
@@ -31,13 +31,13 @@ def child_env(tmp_path, settings=None):
     values.update(settings or {})
     (state / "settings.json").write_text(json.dumps(values), encoding="utf-8")
     env = dict(os.environ)
-    env.update(HOME=str(home), USERPROFILE=str(home), SSHCENTRAL_HOME=str(state),
+    env.update(HOME=str(home), USERPROFILE=str(home), SHELLCENTRAL_HOME=str(state),
                APPDATA=str(home / "AppData" / "Roaming"),
                LOCALAPPDATA=str(home / "AppData" / "Local"),
                TEMP=str(tmp_path / "temp"), TMP=str(tmp_path / "temp"),
                QT_QPA_PLATFORM="offscreen",
                PYTHONPATH=ROOT + os.pathsep + env.get("PYTHONPATH", ""))
-    env.pop("SSHCENTRAL_OPENED_DIR", None)
+    env.pop("SHELLCENTRAL_OPENED_DIR", None)
     return env
 
 
@@ -45,7 +45,7 @@ def child_env(tmp_path, settings=None):
 # does not answer: parked (qtutil.park_thread), still running for minutes.
 _PARK_A_WORKER = """
 import time
-from sshcentral.gui import qtutil
+from shellcentral.gui import qtutil
 worker = qtutil.FunctionThread(lambda: time.sleep(120))
 worker.start()
 qtutil.park_thread(worker)
@@ -60,7 +60,7 @@ def test_the_app_closed_while_a_worker_still_runs_exits_with_0(tmp_path):
     code = textwrap.dedent("""
         import sys
         from PySide6.QtCore import QTimer
-        from sshcentral.gui import app
+        from shellcentral.gui import app
 
         def close():
         %s
@@ -95,10 +95,10 @@ def test_the_hosted_process_ended_while_a_worker_still_runs_exits_with_0(tmp_pat
     """The same for the process a host program starts: the host reads its exit
     code, and got the abort's."""
     pytest.importorskip("PySide6")
-    from sshcentral.embed_client import SSHCentralProcess
+    from shellcentral.embed_client import ShellCentralProcess
     code = textwrap.dedent("""
         import sys
-        from sshcentral.gui import app, control
+        from shellcentral.gui import app, control
         built = control.build_hosted
 
         def build(args, qt_app, out=None):
@@ -108,7 +108,7 @@ def test_the_hosted_process_ended_while_a_worker_still_runs_exits_with_0(tmp_pat
         control.build_hosted = build
         sys.exit(app.main(sys.argv[1:]))
         """) % textwrap.indent(_PARK_A_WORKER.strip(), "    ")
-    gui = SSHCentralProcess.launch(command=[sys.executable, "-c", code],
+    gui = ShellCentralProcess.launch(command=[sys.executable, "-c", code],
                                    env=child_env(tmp_path), cwd=ROOT)
     started = time.monotonic()
     returncode = gui.close(wait=0)
@@ -117,7 +117,7 @@ def test_the_hosted_process_ended_while_a_worker_still_runs_exits_with_0(tmp_pat
 
 
 def test_a_host_that_quits_while_a_connect_is_still_trying_ends_normally(tmp_path):
-    """A program with SSH Central in its own window (SSHCentralWidget) quit
+    """A program with Shell Central in its own window (ShellCentralWidget) quit
     while an SSH tab was still connecting to a machine that did not answer:
     the connect went on, and Qt aborted the host's process at its end."""
     pytest.importorskip("PySide6")
@@ -132,9 +132,9 @@ def test_a_host_that_quits_while_a_connect_is_still_trying_ends_normally(tmp_pat
         threading.Thread(target=lambda: [held.append(silent.accept()) for _ in range(5)],
                          daemon=True).start()
         app = QApplication([])
-        from sshcentral.gui.embed import SSHCentralWidget
+        from shellcentral.gui.embed import ShellCentralWidget
         window = QMainWindow()
-        widget = SSHCentralWidget()
+        widget = ShellCentralWidget()
         window.setCentralWidget(widget)
         window.show()
         widget.connect_ssh("127.0.0.1", port=silent.getsockname()[1], username="u",
@@ -153,13 +153,13 @@ def test_a_host_that_quits_while_a_connect_is_still_trying_ends_normally(tmp_pat
 
 def test_the_app_with_nothing_still_running_ends_the_ordinary_way(tmp_path):
     """No worker left: main() returns its code to the caller and Python ends as
-    usual, Qt's own clean-up included (it keeps text copied in SSH Central on
+    usual, Qt's own clean-up included (it keeps text copied in Shell Central on
     the clipboard after it ends: Windows' OleFlushClipboard)."""
     pytest.importorskip("PySide6")
     code = textwrap.dedent("""
         import sys
         from PySide6.QtCore import QTimer
-        from sshcentral.gui import app
+        from shellcentral.gui import app
         hook = app._install_excepthook
 
         def hooked():
@@ -186,10 +186,10 @@ def test_a_window_deleted_at_once_does_not_report_on_its_deleted_self(tmp_path):
         from PySide6.QtCore import QEvent
         from PySide6.QtWidgets import QApplication
         app = QApplication([])
-        from sshcentral.gui import settings
-        from sshcentral.gui.embed import SSHCentralWidget
+        from shellcentral.gui import settings
+        from shellcentral.gui.embed import ShellCentralWidget
         settings.save_problem = "settings.json could not be read (locked)"
-        widget = SSHCentralWidget()
+        widget = ShellCentralWidget()
         widget.shutdown()
         widget.deleteLater()
         app.sendPostedEvents(None, QEvent.DeferredDelete)

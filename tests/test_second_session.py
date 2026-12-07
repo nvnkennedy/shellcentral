@@ -13,8 +13,8 @@ from PySide6.QtTest import QTest  # noqa: E402
 
 @pytest.fixture()
 def win(qapp, ssh_server, monkeypatch):
-    from sshcentral.gui import qtutil, settings
-    from sshcentral.gui.main_window import MainWindow
+    from shellcentral.gui import qtutil, settings
+    from shellcentral.gui.main_window import MainWindow
 
     class Window(MainWindow):
         def closeEvent(self, event):
@@ -57,7 +57,7 @@ def test_another_session_of_an_open_one_gets_a_numbered_tab(win):
 
 
 def test_a_setting_brings_the_open_tab_to_the_front_instead(win):
-    from sshcentral.gui import settings
+    from shellcentral.gui import settings
     first = win.open_session_named("board")
     win.open_local_terminal()             # another tab in front
     settings.save({"duplicate_session_action": "switch"})
@@ -67,7 +67,7 @@ def test_a_setting_brings_the_open_tab_to_the_front_instead(win):
 
 
 def test_the_setting_is_in_settings_and_the_schema():
-    from sshcentral.gui import settings, settings_api
+    from shellcentral.gui import settings, settings_api
     assert settings.DEFAULTS["duplicate_session_action"] == "new"
     fields = {f["key"]: f for s in settings_api.schema()["sections"] for f in s["fields"]}
     assert [c["value"] for c in fields["duplicate_session_action"]["choices"]] == [

@@ -9,10 +9,10 @@ import traceback
 
 
 def _fatal(message: str):
-    # write a crash log next to the user's other sshcentral state
+    # write a crash log next to the user's other shellcentral state
     try:
-        d = (os.environ.get("SSHCENTRAL_HOME")
-             or os.path.join(os.path.expanduser("~"), ".sshcentral"))
+        d = (os.environ.get("SHELLCENTRAL_HOME")
+             or os.path.join(os.path.expanduser("~"), ".shellcentral"))
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "crash.log"), "a", encoding="utf-8") as fh:
             fh.write(message + "\n")
@@ -22,14 +22,14 @@ def _fatal(message: str):
     try:
         import ctypes
         ctypes.windll.user32.MessageBoxW(
-            0, message[:1800], "SSH Central GUI failed to start", 0x10)
+            0, message[:1800], "Shell Central GUI failed to start", 0x10)
     except Exception:
         sys.stderr.write(message + "\n")
 
 
 def run():
     try:
-        from sshcentral.gui.app import main
+        from shellcentral.gui.app import main
         return main()
     except Exception:
         _fatal(traceback.format_exc())

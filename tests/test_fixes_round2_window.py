@@ -33,7 +33,7 @@ def pause(ms):
 @pytest.fixture(autouse=True)
 def _restore_settings():
     """Every test leaves the settings (and a host-chosen theme) as it found them."""
-    from sshcentral.gui import settings, theme
+    from shellcentral.gui import settings, theme
     before = settings.load()
     password = settings.jump_password()
     yield
@@ -45,8 +45,8 @@ def _restore_settings():
 @pytest.fixture()
 def settings_file():
     """settings.json and the module's state, as they were (tests here play the
-    other SSH Central process by writing the file behind this one's back)."""
-    from sshcentral.gui import settings
+    other Shell Central process by writing the file behind this one's back)."""
+    from shellcentral.gui import settings
     path = settings._FILE
     settings.save({"theme": settings.get("theme")})  # the file exists from here on
     before = open(path, "rb").read()
@@ -66,8 +66,8 @@ def _on_disk(settings):
 
 
 def _another_process_saves(settings, **values):
-    """What a second SSH Central (the desktop app, a hosted one) does to the file."""
-    from sshcentral._jsonstore import atomic_write_json
+    """What a second Shell Central (the desktop app, a hosted one) does to the file."""
+    from shellcentral._jsonstore import atomic_write_json
     data = _on_disk(settings)
     data.update(values)
     atomic_write_json(settings._FILE, data)
@@ -77,7 +77,7 @@ def _another_process_saves(settings, **values):
 def window(qapp):
     """The desktop app's window."""
     pytest.importorskip("pyte")
-    from sshcentral.gui.main_window import MainWindow
+    from shellcentral.gui.main_window import MainWindow
 
     class Window(MainWindow):
         def closeEvent(self, event):
@@ -94,7 +94,7 @@ def window(qapp):
 
 
 class _Out(io.RawIOBase):
-    """The host's end of stdout: every JSON line SSH Central wrote."""
+    """The host's end of stdout: every JSON line Shell Central wrote."""
 
     def __init__(self):
         self.lines = []
@@ -119,10 +119,10 @@ class _Out(io.RawIOBase):
 @pytest.fixture()
 def bridge(qapp):
     pytest.importorskip("pyte")
-    from sshcentral.gui import qtutil
-    from sshcentral.gui.control import ControlBridge
-    from sshcentral.gui.embed import SSHCentralWidget
-    widget = SSHCentralWidget()
+    from shellcentral.gui import qtutil
+    from shellcentral.gui.control import ControlBridge
+    from shellcentral.gui.embed import ShellCentralWidget
+    widget = ShellCentralWidget()
     out = _Out()
     b = ControlBridge(widget, out)
     counter = iter(range(1, 10_000))
@@ -144,7 +144,7 @@ def bridge(qapp):
 def ending(monkeypatch):
     """The end of the process, recorded instead of done: (waits, quits)."""
     from PySide6.QtWidgets import QApplication
-    from sshcentral.gui import qtutil
+    from shellcentral.gui import qtutil
     waits, quits = [], []
     monkeypatch.setattr(qtutil, "wait_for_teardowns", lambda t=6.0: waits.append(t) or True)
     monkeypatch.setattr(QApplication, "quit", lambda *_a: quits.append(True))
@@ -154,10 +154,10 @@ def ending(monkeypatch):
 
 # ------------------------------------------------------------------ 1: settings of two processes
 def test_set_theme_saves_it_when_another_process_saved_another(settings_file, window):
-    """A hosted SSH Central showing dark, after the desktop app saved light: its
+    """A hosted Shell Central showing dark, after the desktop app saved light: its
     set_theme("dark") wrote nothing (dark was no change for it) and then took the
     file's light, so the window turned light."""
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     s = settings_file
     window.set_theme("dark")
     _another_process_saves(s, theme="light")
@@ -186,7 +186,7 @@ def test_a_save_keeps_this_windows_theme(settings_file):
 def test_the_settings_dialog_shows_what_another_process_saved(settings_file, window):
     """It showed this process's old copy: adding a machine and pressing OK wrote
     that old list over the machine the other process had saved."""
-    from sshcentral.gui.settings_dialog import SettingsDialog
+    from shellcentral.gui.settings_dialog import SettingsDialog
     s = settings_file
     rig = {"name": "rig", "host": "10.0.0.9", "user": "", "domain": ""}
     _another_process_saves(s, machines=[rig], jump_host="their-jump")
@@ -216,8 +216,8 @@ def test_shutdown_takes_any_wait_as_0_to_60(bridge, ending, wait, waited):
     assert waits == waited
 
 
-class _FakeSSHCentral:
-    """Just enough of an SSH Central process for SSHCentralProcess.close(): it answers
+class _FakeShellCentral:
+    """Just enough of an Shell Central process for ShellCentralProcess.close(): it answers
     shutdown as told, and ends when told to shut down or when its stdin closes."""
 
     def __init__(self, refuse=False):
@@ -274,9 +274,9 @@ class _FakeSSHCentral:
 
 
 def test_close_takes_a_long_wait_as_the_longest():
-    from sshcentral.embed_client import SSHCentralProcess
-    fake = _FakeSSHCentral()
-    gui = SSHCentralProcess(fake)
+    from shellcentral.embed_client import ShellCentralProcess
+    fake = _FakeShellCentral()
+    gui = ShellCentralProcess(fake)
     assert gui.close(wait=100, timeout=5) == 0
     assert [r["args"] for r in fake.requests if r["cmd"] == "shutdown"] == [{"wait": 60.0}]
     assert not fake.killed
@@ -284,9 +284,9 @@ def test_close_takes_a_long_wait_as_the_longest():
 
 def test_close_ends_it_cleanly_even_when_shutdown_is_refused():
     """The refusal was swallowed and the process killed after the timeout."""
-    from sshcentral.embed_client import SSHCentralProcess
-    fake = _FakeSSHCentral(refuse=True)
-    gui = SSHCentralProcess(fake)
+    from shellcentral.embed_client import ShellCentralProcess
+    fake = _FakeShellCentral(refuse=True)
+    gui = ShellCentralProcess(fake)
     assert gui.close(wait=0, timeout=1) == 0
     assert fake.hung_up and not fake.killed
 
@@ -296,8 +296,8 @@ def test_close_ends_it_cleanly_even_when_shutdown_is_refused():
 def jump(window):
     """Settings' jump host rdp-box / me with password "shared", and saved
     sessions made with ``save(name, password=None, **session)``; all removed."""
-    from sshcentral.gui import settings
-    from sshcentral.gui.sessions import SessionStore
+    from shellcentral.gui import settings
+    from shellcentral.gui.sessions import SessionStore
     settings.save({"jump_host": "rdp-box", "jump_user": "me"})
     settings.set_jump_password("shared")
     store, made = SessionStore(), []
@@ -318,7 +318,7 @@ def test_a_session_through_another_jump_host_is_not_sent_the_shared_password(win
     """A 2.0.0 session with no jump password of its own (a key / agent login to
     a bastion) was sent the shared one: with a password and no key file, the
     agent and the default keys are not tried, and the login failed."""
-    from sshcentral.gui.sessions import jump_password_for
+    from shellcentral.gui.sessions import jump_password_for
     bastion = jump("j-bastion", jhost="bastion", juser="me")
     assert jump_password_for("j-bastion", bastion) == ""
     opened = []
@@ -335,9 +335,9 @@ def test_another_jump_hosts_password_is_its_own_even_when_equal(window, jump):
     """A session through its own jump host whose password happened to equal the
     shared one lost it (counted as a copy), then was sent the next shared
     password: to its own host, locking that account."""
-    from sshcentral.gui.session_dialog import SessionDialog
-    from sshcentral.gui.sessions import SessionStore, jump_password_for, jump_secret_to_store
-    from sshcentral.gui.settings_dialog import SettingsDialog
+    from shellcentral.gui.session_dialog import SessionDialog
+    from shellcentral.gui.sessions import SessionStore, jump_password_for, jump_secret_to_store
+    from shellcentral.gui.settings_dialog import SettingsDialog
     other = jump("j-other", "shared", jhost="bastion", juser="me")
     assert jump_secret_to_store(other, "shared") == "shared"
     dlg = SessionDialog(window, existing=other)
@@ -362,9 +362,9 @@ def test_moving_the_shared_jump_host_keeps_sessions_on_their_own_password(window
     """Sessions made in 2.1 take the jump host and user from Settings but not the
     password: when Settings moved to another jump host, they sent the new host's
     password to the old one."""
-    from sshcentral.gui import settings
-    from sshcentral.gui.sessions import SessionStore, jump_password_for, jump_secret_to_store
-    from sshcentral.gui.settings_dialog import SettingsDialog
+    from shellcentral.gui import settings
+    from shellcentral.gui.sessions import SessionStore, jump_password_for, jump_secret_to_store
+    from shellcentral.gui.settings_dialog import SettingsDialog
     session = {"name": "j-made", "type": "ssh", "host": "t", "use_jump": True,
                "jhost": "rdp-box", "juser": "me"}
     assert jump_secret_to_store(session, "shared") == ""     # follows Settings
@@ -388,8 +388,8 @@ def test_moving_the_shared_jump_host_keeps_sessions_on_their_own_password(window
 
 
 def test_a_changed_shared_password_drops_only_copies_for_that_jump_host(window, jump):
-    from sshcentral.gui.sessions import jump_password_for
-    from sshcentral.gui.settings_dialog import SettingsDialog
+    from shellcentral.gui.sessions import jump_password_for
+    from shellcentral.gui.settings_dialog import SettingsDialog
     copy = jump("j-copy", "shared", jhost="rdp-box", juser="me")      # a 2.0.0 copy
     differs = jump("j-differs", "kept", jhost="rdp-box", juser="me")  # 2.0.0, its own
     elsewhere = jump("j-elsewhere", "shared", jhost="rdp-box", juser="other-user")
@@ -458,9 +458,9 @@ def test_a_sessions_file_locked_at_start_up_is_read_once_it_can_be(qapp, monkeyp
     was never made."""
     pytest.importorskip("pyte")
     from PySide6.QtWidgets import QMessageBox
-    from sshcentral._jsonstore import ReadProblem
-    from sshcentral.gui import sessions, settings
-    from sshcentral.gui.main_window import MainWindow
+    from shellcentral._jsonstore import ReadProblem
+    from shellcentral.gui import sessions, settings
+    from shellcentral.gui.main_window import MainWindow
     monkeypatch.setattr(settings, "load_problem", None)      # this file only
     monkeypatch.setattr(settings, "save_problem", None)
     store = sessions.SessionStore()

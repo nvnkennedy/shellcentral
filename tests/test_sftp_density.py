@@ -37,7 +37,7 @@ def same(a, b):
 
 @pytest.fixture()
 def browser(qapp, ssh, ssh_server, tmp_path):
-    from sshcentral.gui.file_browser import FileBrowser
+    from shellcentral.gui.file_browser import FileBrowser
     root = ssh_server.root
     (root / "tmp").mkdir()
     (root / "deep" / "er" / "est").mkdir(parents=True)
@@ -184,7 +184,7 @@ def test_a_narrow_pane_wraps_its_header_and_the_lists_stay_level(browser):
 # the header row's layout
 # --------------------------------------------------------------------------- #
 def test_the_pane_row_keeps_groups_whole_and_splits_icons_evenly(qapp):
-    from sshcentral.gui.widgets import PaneRow
+    from shellcentral.gui.widgets import PaneRow
     holder = QWidget()
     row = PaneRow(holder)
     title = QPushButton("Title")

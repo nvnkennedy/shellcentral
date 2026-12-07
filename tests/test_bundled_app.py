@@ -1,5 +1,5 @@
-"""The bundled Windows app (sshcentral/bundled.py): unpacked once per version to
-%LOCALAPPDATA%\\SSH Central\\app-<version>\\, never run half-unpacked, a broken
+"""The bundled Windows app (shellcentral/bundled.py): unpacked once per version to
+%LOCALAPPDATA%\\Shell Central\\app-<version>\\, never run half-unpacked, a broken
 one replaced; started on its own where the GUI cannot run from source. And the
 dependency that makes the GUI run from source on Windows."""
 
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from sshcentral import bundled, cli, update
+from shellcentral import bundled, cli, update
 
 ROOT = Path(__file__).resolve().parent.parent
 _BUILD = importlib.util.spec_from_file_location("build_exe", ROOT / "scripts" / "build_exe.py")
@@ -29,7 +29,7 @@ windows_only = pytest.mark.skipif(os.name != "nt", reason="the bundled app is Wi
 def make_app(folder: Path, marker: bytes = b"MZ app") -> Path:
     """A one-folder app as PyInstaller lays it out (its contents stand in)."""
     (folder / "_internal" / "PySide6").mkdir(parents=True)
-    (folder / "sshcentral-gui.exe").write_bytes(marker)
+    (folder / "shellcentral-gui.exe").write_bytes(marker)
     (folder / "_internal" / "python311.dll").write_bytes(b"dll" * 1000)
     (folder / "_internal" / "PySide6" / "Qt6Core.dll").write_bytes(b"qt" * 1000)
     return folder
@@ -40,13 +40,13 @@ def local_app_data(tmp_path, monkeypatch):
     base = tmp_path / "LocalAppData"
     base.mkdir()
     monkeypatch.setenv("LOCALAPPDATA", str(base))
-    return base / "SSH Central"
+    return base / "Shell Central"
 
 
 @pytest.fixture()
 def app_zip(tmp_path):
-    out = tmp_path / "wheel" / "sshcentral-gui.zip"
-    build_exe.zip_app(make_app(tmp_path / "build" / "sshcentral-gui"), out)
+    out = tmp_path / "wheel" / "shellcentral-gui.zip"
+    build_exe.zip_app(make_app(tmp_path / "build" / "shellcentral-gui"), out)
     return out
 
 
@@ -67,10 +67,10 @@ def unpacks(monkeypatch):
 def test_the_build_zips_the_app_folder_with_its_program_at_the_top(app_zip):
     with zipfile.ZipFile(app_zip) as archive:
         names = archive.namelist()
-    assert "sshcentral-gui.exe" in names
+    assert "shellcentral-gui.exe" in names
     assert "_internal/PySide6/Qt6Core.dll" in names
     assert names == sorted(names)                    # the same build, the same zip
-    assert not [n for n in names if n.startswith(("/", "sshcentral-gui/"))]
+    assert not [n for n in names if n.startswith(("/", "shellcentral-gui/"))]
 
 
 @windows_only
@@ -78,7 +78,7 @@ def test_the_app_is_unpacked_once_and_later_starts_run_it_straight_away(
         app_zip, local_app_data, unpacks):
     """The single-file exe unpacked itself (about 70 MB) on every start."""
     exe = bundled.ensure_app(str(app_zip), version="9.9.9")
-    assert exe == str(local_app_data / "app-9.9.9" / "sshcentral-gui.exe")
+    assert exe == str(local_app_data / "app-9.9.9" / "shellcentral-gui.exe")
     assert Path(exe).read_bytes() == b"MZ app" and len(unpacks) == 1
     dll = local_app_data / "app-9.9.9" / "_internal" / "python311.dll"
     before = dll.stat().st_mtime_ns
@@ -102,7 +102,7 @@ def test_a_running_app_is_never_pulled_from_under_it(app_zip, local_app_data, tm
     import subprocess
     folder = local_app_data / "app-9.9.9"
     folder.mkdir(parents=True)                       # not whole: no stamp
-    running = folder / "sshcentral-gui.exe"
+    running = folder / "shellcentral-gui.exe"
     shutil.copy2(os.path.join(os.environ["WINDIR"], "System32", "PING.EXE"), running)
     (folder / "_internal").mkdir()
     (folder / "_internal" / "later.dll").write_bytes(b"loaded later")
@@ -136,7 +136,7 @@ def test_an_antivirus_holding_a_file_only_delays_the_rename(app_zip, local_app_d
 
 
 @windows_only
-def test_a_frozen_program_that_ships_sshcentral_can_start_the_app(app_zip, local_app_data,
+def test_a_frozen_program_that_ships_shellcentral_can_start_the_app(app_zip, local_app_data,
                                                                  tmp_path, monkeypatch):
     """Only the bundled app itself has no app to start."""
     host = tmp_path / "host" / "host.exe"
@@ -147,7 +147,7 @@ def test_a_frozen_program_that_ships_sshcentral_can_start_the_app(app_zip, local
     assert bundled.ensure_app(str(app_zip), version="9.9.9")
     # it is no Python: the app's update would run it as one
     assert not (local_app_data / "app-9.9.9" / bundled.SOURCE).exists()
-    monkeypatch.setattr(sys, "executable", str(local_app_data / "app-9.9.9" / "sshcentral-gui.exe"))
+    monkeypatch.setattr(sys, "executable", str(local_app_data / "app-9.9.9" / "shellcentral-gui.exe"))
     assert bundled.ensure_app(str(app_zip), version="9.9.9") is None
 
 
@@ -180,7 +180,7 @@ def test_a_broken_or_other_app_folder_is_replaced(app_zip, local_app_data, tmp_p
     elif damage == "a file gone":                    # a clean-up, an antivirus
         (folder / "_internal" / "PySide6" / "Qt6Core.dll").unlink()
     else:                                            # a new build of this version
-        zip_file = tmp_path / "other" / "sshcentral-gui.zip"
+        zip_file = tmp_path / "other" / "shellcentral-gui.zip"
         build_exe.zip_app(make_app(tmp_path / "other-build", b"MZ new"), zip_file)
     assert bundled.ensure_app(str(zip_file), version="9.9.9") == exe
     assert len(unpacks) == 2
@@ -193,7 +193,7 @@ def test_a_broken_or_other_app_folder_is_replaced(app_zip, local_app_data, tmp_p
 def test_a_zip_with_a_path_out_of_its_folder_is_refused(local_app_data, tmp_path):
     bad = tmp_path / "bad.zip"
     with zipfile.ZipFile(bad, "w") as archive:
-        archive.writestr("sshcentral-gui.exe", b"MZ")
+        archive.writestr("shellcentral-gui.exe", b"MZ")
         archive.writestr("../escaped.txt", b"x")
     assert bundled.ensure_app(str(bad), version="9.9.9") is None
     assert not (local_app_data / "escaped.txt").exists()
@@ -205,7 +205,7 @@ def test_older_apps_not_running_are_removed(app_zip, local_app_data, monkeypatch
     for name in ("app-1.0.0", "app-1.0.1", "app-9.9.9rc1", "app-9.9.10", "app-99.0.0",
                  "app-9.9.9.post1"):
         make_app(local_app_data / name)
-    running = {str(local_app_data / "app-1.0.1" / "sshcentral-gui.exe")}
+    running = {str(local_app_data / "app-1.0.1" / "shellcentral-gui.exe")}
     monkeypatch.setattr(bundled, "_in_use", lambda exe: exe in running)
     bundled.ensure_app(str(app_zip), version="9.9.9")
     left = sorted(p.name for p in local_app_data.iterdir())
@@ -222,7 +222,7 @@ def test_older_apps_not_running_are_removed(app_zip, local_app_data, monkeypatch
 
 
 def test_asking_whether_a_program_runs_never_makes_one(tmp_path):
-    missing = tmp_path / "sshcentral-gui.exe"
+    missing = tmp_path / "shellcentral-gui.exe"
     assert not bundled._in_use(str(missing)) and not missing.exists()
 
 
@@ -263,21 +263,21 @@ def started(monkeypatch):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="the bundled app is Windows-only")
-def test_without_pyside6_sshcentral_gui_runs_the_unpacked_app_on_its_own(
+def test_without_pyside6_shellcentral_gui_runs_the_unpacked_app_on_its_own(
         no_pyside6, started, monkeypatch):
     """It ran the single-file exe in bin/, which unpacked itself on every start;
     now the app unpacked once, started on its own (Task Manager shows its icon,
     not the launcher's)."""
-    monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: r"C:\apps\app-1\sshcentral-gui.exe")
+    monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: r"C:\apps\app-1\shellcentral-gui.exe")
     assert cli.launch_gui(["--some", "option"]) == 0
-    assert started["detached"] == [[r"C:\apps\app-1\sshcentral-gui.exe", "--some", "option"]]
+    assert started["detached"] == [[r"C:\apps\app-1\shellcentral-gui.exe", "--some", "option"]]
     # a run for another program talks over our stdio: waited for, its exit code
     assert cli.launch_gui(["--embed", "123", "--control", "stdio"]) == 7
-    assert started["waited"] == [[r"C:\apps\app-1\sshcentral-gui.exe", "--embed", "123",
+    assert started["waited"] == [[r"C:\apps\app-1\shellcentral-gui.exe", "--embed", "123",
                                   "--control", "stdio"]]
 
 
-def test_without_pyside6_or_the_app_sshcentral_gui_says_what_is_missing(
+def test_without_pyside6_or_the_app_shellcentral_gui_says_what_is_missing(
         no_pyside6, started, monkeypatch, capsys):
     monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: None)
     assert cli.launch_gui([]) == 1
@@ -286,9 +286,9 @@ def test_without_pyside6_or_the_app_sshcentral_gui_says_what_is_missing(
 
 
 def test_the_shortcuts_launcher_starts_the_app_or_the_gui_from_source(started, monkeypatch):
-    monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: r"C:\a\sshcentral-gui.exe")
+    monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: r"C:\a\shellcentral-gui.exe")
     assert bundled.main([]) == 0
-    assert started["detached"] == [[r"C:\a\sshcentral-gui.exe"]]
+    assert started["detached"] == [[r"C:\a\shellcentral-gui.exe"]]
     seen = []
     monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: None)
     monkeypatch.setattr(cli, "launch_gui", lambda argv=None: seen.append(argv) or 3)
@@ -296,20 +296,20 @@ def test_the_shortcuts_launcher_starts_the_app_or_the_gui_from_source(started, m
 
 
 def test_an_embedding_program_without_pyside6_starts_the_unpacked_app(monkeypatch):
-    from sshcentral import embed_client
+    from shellcentral import embed_client
     monkeypatch.setattr(embed_client.importlib.util, "find_spec", lambda name: None)
-    monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: r"C:\a\sshcentral-gui.exe")
-    assert embed_client.gui_command() == [r"C:\a\sshcentral-gui.exe"]
+    monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: r"C:\a\shellcentral-gui.exe")
+    assert embed_client.gui_command() == [r"C:\a\shellcentral-gui.exe"]
     monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: None)
-    with pytest.raises(embed_client.SSHCentralError, match="PySide6"):
+    with pytest.raises(embed_client.ShellCentralError, match="PySide6"):
         embed_client.gui_command()
 
 
 # ------------------------------------------------------------------ updating it
 def test_the_unpacked_app_updates_with_the_python_that_unpacked_it(tmp_path):
-    app = tmp_path / "SSH Central" / "app-1.0.1"
+    app = tmp_path / "Shell Central" / "app-1.0.1"
     app.mkdir(parents=True)
-    exe = app / "sshcentral-gui.exe"
+    exe = app / "shellcentral-gui.exe"
     exe.write_bytes(b"MZ")
     python = tmp_path / "Python311" / "python.exe"
     python.parent.mkdir()
@@ -327,17 +327,17 @@ def test_the_unpacked_app_updates_with_the_python_that_unpacked_it(tmp_path):
 
 def test_after_an_update_the_bundled_app_of_the_new_version_starts():
     script = update.build_update_script(r"C:\Py\python.exe", "1.0.2", r"C:\Py\pythonw.exe",
-                                        42, "-m sshcentral.bundled")
+                                        42, "-m shellcentral.bundled")
     assert ("Start-Process -FilePath 'C:\\Py\\pythonw.exe' -ArgumentList "
-            "'-m sshcentral.bundled'") in script
+            "'-m shellcentral.bundled'") in script
     assert "-ArgumentList" not in update.build_update_script("p", "1", "r", 1)
 
 
 # ------------------------------------------------------------------ the version resource
-def test_the_program_file_is_named_ssh_central(tmp_path):
+def test_the_program_file_is_named_shell_central(tmp_path):
     """Task Manager names a program by its version resource (else its file name)."""
     text = build_exe.version_info_text("1.0.1")
-    assert "StringStruct('FileDescription', 'SSH Central')" in text
+    assert "StringStruct('FileDescription', 'Shell Central')" in text
     assert "filevers=(1, 0, 1, 0)" in text
     try:
         from PyInstaller.utils.win32 import versioninfo
@@ -345,7 +345,7 @@ def test_the_program_file_is_named_ssh_central(tmp_path):
         return                                       # CI's library jobs: no PyInstaller
     path = tmp_path / "version-info.txt"
     path.write_text(text, encoding="utf-8")
-    assert "SSH Central" in str(versioninfo.load_version_info_from_text_file(str(path)))
+    assert "Shell Central" in str(versioninfo.load_version_info_from_text_file(str(path)))
 
 
 # ------------------------------------------------------------------ PySide6 on Windows
@@ -381,9 +381,9 @@ def test_a_program_windows_will_not_start_falls_back_to_the_gui_from_source(
     """A policy that allows no programs under %LOCALAPPDATA% (or an antivirus):
     the shortcuts' launcher died without a window or a word. Now the GUI runs
     from source, and crash.log says why."""
-    from sshcentral import paths
+    from shellcentral import paths
     monkeypatch.setattr(paths, "state_dir", lambda: str(tmp_path / "state"))
-    monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: r"C:\a\sshcentral-gui.exe")
+    monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: r"C:\a\shellcentral-gui.exe")
     monkeypatch.setattr(bundled, "start_detached", lambda cmd, cwd=None: False)
 
     def blocked(cmd, **kwargs):
@@ -401,10 +401,10 @@ def test_a_program_windows_will_not_start_falls_back_to_the_gui_from_source(
 @windows_only
 def test_without_pyside6_a_blocked_app_is_said_not_raised(no_pyside6, tmp_path, monkeypatch,
                                                           capsys):
-    from sshcentral import paths
+    from shellcentral import paths
     monkeypatch.setattr(paths, "state_dir", lambda: str(tmp_path / "state"))
-    monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: r"C:\a\sshcentral-gui.exe")
-    monkeypatch.setattr(cli, "_gui_exe_path", lambda: r"C:\a\sshcentral-gui.exe")
+    monkeypatch.setattr(bundled, "ensure_app", lambda *a, **k: r"C:\a\shellcentral-gui.exe")
+    monkeypatch.setattr(cli, "_gui_exe_path", lambda: r"C:\a\shellcentral-gui.exe")
 
     def blocked(*args, **kwargs):
         raise OSError(1260, "blocked")

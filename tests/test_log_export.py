@@ -11,7 +11,7 @@ import zipfile
 
 import pytest
 
-from sshcentral.results import Sgr, styled_line, terminal_text
+from shellcentral.results import Sgr, styled_line, terminal_text
 
 EIGHT = ["#000000", "#cd3131", "#0dbc79", "#e5e510", "#2472c8", "#bc3fbc", "#11a8cd",
          "#e5e5e5"]
@@ -64,13 +64,13 @@ def coloured_log(lines=1000):
 
 
 def page():
-    from sshcentral.gui.log_export import Page
+    from shellcentral.gui.log_export import Page
     return Page("#cfd8e3", "#000000", "Cascadia Mono", 11,
                 {c: 30 + i for i, c in enumerate(EIGHT)}, {c: 40 + i for i, c in enumerate(EIGHT)})
 
 
 def written(fmt, items, tmp_path):
-    from sshcentral.gui import log_export
+    from shellcentral.gui import log_export
     path = tmp_path / ("log" + log_export.EXTENSIONS[fmt])
     log_export.export(str(path), fmt, iter(items), page())
     return path
@@ -96,7 +96,7 @@ def test_coloured_html_is_small_one_style_block_spans_only_where_coloured(tmp_pa
 
 
 def test_rtf_darkens_colours_for_white_paper(tmp_path):
-    from sshcentral.gui import log_export
+    from shellcentral.gui import log_export
     items = [([("pale", ("#ffd479", None, False))], "\n")]
     rtf = written("rtf", items, tmp_path).read_text(encoding="ascii")
     dark = log_export.on_paper("#ffd479")
@@ -118,10 +118,10 @@ def test_ansi_text_round_trips_the_colours(tmp_path):
     # (bold is drawn as the bright colour, as the terminal draws it)
     items = [([("red", (EIGHT[1], None, False)), (" plain ", None),
                ("bright", (BRIGHT[2], None, False))], "\n")]
-    from sshcentral.gui.log_export import Page
+    from shellcentral.gui.log_export import Page
     look = Page("#cfd8e3", "#000000", ansi_fg=dict(
         [(c, 30 + i) for i, c in enumerate(EIGHT)] + [(c, 90 + i) for i, c in enumerate(BRIGHT)]))
-    from sshcentral.gui import log_export
+    from shellcentral.gui import log_export
     out = io.StringIO()
     log_export.write_ansi(iter(items), out, look)
     back = styled_line(out.getvalue().rstrip("\n"), sgr())
@@ -132,7 +132,7 @@ def test_ansi_text_round_trips_the_colours(tmp_path):
 def test_the_save_dialog_offers_the_default_type_first_and_follows_the_pick(monkeypatch):
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QFileDialog
-    from sshcentral.gui import log_export, settings
+    from shellcentral.gui import log_export, settings
     assert log_export.file_filter("html").startswith("Coloured HTML (*.html);;")
     assert log_export.file_filter("txt").split(";;")[0] == "Plain text (*.txt)"
     assert log_export.file_filter("txt").count(";;") == 5
@@ -163,7 +163,7 @@ def test_the_save_dialog_offers_the_default_type_first_and_follows_the_pick(monk
 
 def test_the_setting_is_in_the_schema_with_six_choices():
     pytest.importorskip("PySide6")
-    from sshcentral.gui import settings, settings_api
+    from shellcentral.gui import settings, settings_api
     fields = {f["key"]: f for s in settings_api.schema()["sections"] for f in s["fields"]}
     field = fields["save_format"]
     assert field["type"] == "choice" and field["default"] == "html" == settings.DEFAULTS[
@@ -173,7 +173,7 @@ def test_the_setting_is_in_the_schema_with_six_choices():
 
 # ------------------------------------------------------------------ the saves
 def test_the_terminal_saves_its_history_with_its_colours(qapp, tmp_path):
-    from sshcentral.gui import vt100
+    from shellcentral.gui import vt100
     term = vt100.Vt100Terminal(send_fn=lambda data: None)
     try:
         term._feed(b"\x1b[31mfailed\x1b[0m to start\r\nall good here\r\n")
@@ -194,7 +194,7 @@ def test_the_terminal_saves_its_history_with_its_colours(qapp, tmp_path):
 
 
 def test_the_terminal_colours_keywords_as_it_shows_them(qapp, tmp_path, monkeypatch):
-    from sshcentral.gui import settings, vt100
+    from shellcentral.gui import settings, vt100
     monkeypatch.setattr(settings, "get",
                         lambda key, _real=settings.get: True if key == "highlight_keywords"
                         else _real(key))
@@ -210,7 +210,7 @@ def test_the_terminal_colours_keywords_as_it_shows_them(qapp, tmp_path, monkeypa
 
 
 def test_the_logs_tab_and_the_log_panel_save_with_colours(qapp, tmp_path):
-    from sshcentral.gui import log_panel, logs_tab
+    from shellcentral.gui import log_panel, logs_tab
     tab = logs_tab.LogsTab()
     try:
         tab._lines.extend(["boot ok", "kernel: error -5 on mmc0", "plain line"])

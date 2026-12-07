@@ -1,6 +1,6 @@
 # Architecture
 
-This is a map of how SSH Central is put together — what lives where, and why a few
+This is a map of how Shell Central is put together — what lives where, and why a few
 of the trickier parts work the way they do. If you're extending it or debugging
 something, start here.
 
@@ -13,7 +13,7 @@ errors come back:
 | Consumer            | How it's used                                  |
 |---------------------|------------------------------------------------|
 | Test framework      | default raise-on-error; catch typed exceptions |
-| CLI script          | `sshcentral.cli` parses args and calls the same methods |
+| CLI script          | `shellcentral.cli` parses args and calls the same methods |
 | Qt (PySide6) GUI    | `safe=True`, so calls return `OperationResult` instead of raising |
 
 `safe=True` is the important toggle. In a GUI you can't let a dropped socket
@@ -24,7 +24,7 @@ framework wants the opposite — fail loud, fail typed — so raising is the def
 ## Package layout
 
 ```
-sshcentral/
+shellcentral/
 ├── core.py            SSHHandler: commands, shells, SFTP, serial-over-SSH, forwards
 ├── config.py          SSHConfig / FTPConfig dataclasses
 ├── credentials.py     Secret (self-masking), CredentialStore (OS keyring)
@@ -36,10 +36,10 @@ sshcentral/
 ├── ftp.py             plain-FTP fallback (FTPHandler)
 ├── winrm_bootstrap.py offline OpenSSH install over WinRM
 ├── update.py          self-update logic (no Qt): versions, owning interpreter
-├── paths.py           the per-user state folder (SSHCENTRAL_HOME / ~/.sshcentral)
+├── paths.py           the per-user state folder (SHELLCENTRAL_HOME / ~/.shellcentral)
 ├── _jsonstore.py      atomic JSON writes; corrupt files copied aside
 ├── _logging.py        the package logger (one console handler, opt-out)
-├── cli.py             the `sshcentral` command-line tool
+├── cli.py             the `shellcentral` command-line tool
 ├── setup_openssh_server.ps1   the offline OpenSSH installer (self-elevating)
 ├── openssh/           the bundled OpenSSH ZIPs (ARM64 / Win64 / Win32)
 ├── bin/               the prebuilt GUI .exe (shipped in the wheel)
@@ -54,7 +54,7 @@ sshcentral/
     ├── page_bar.py        a session's pages down its tab's left edge; its rows of buttons
     ├── start_page.py      what shows while no session is open
     ├── intro.py           the three-line intro written into a new terminal (no Qt)
-    ├── embed.py           SSHCentralWidget / EmbeddedSession: the public API for
+    ├── embed.py           ShellCentralWidget / EmbeddedSession: the public API for
     │                      hosting the whole GUI inside another PySide6 application
     ├── control.py         --embed / --control: the GUI as a guest of ANY
     │                      application (native reparenting + JSON-lines channel)
@@ -154,7 +154,7 @@ writes every stored line that passes the filter, on a worker thread.
 ## GUI: one window, two hosts
 
 `MainWindow` is both the desktop app and, with `WindowOptions(embedded=True)`, a
-child widget inside someone else's application. `embed.SSHCentralWidget` wraps it
+child widget inside someone else's application. `embed.ShellCentralWidget` wraps it
 in that mode and is the only supported way in (EMBEDDING.md is its reference).
 What changes when it is hosted is everything that is application-wide in Qt:
 
@@ -181,10 +181,10 @@ What changes when it is hosted is everything that is application-wide in Qt:
 
 For applications that are not PySide6 (another toolkit, another language, or a
 PyQt5 / PyQt6 program that cannot load PySide6 next to its own Qt), `control.py`
-runs the same `SSHCentralWidget` in a process of its own:
+runs the same `ShellCentralWidget` in a process of its own:
 
 - **`--embed HANDLE`**: Qt's `QWindow.fromWinId` wraps the host's native window
-  and becomes the parent of SSH Central's window (Qt turns it into a `WS_CHILD`). A
+  and becomes the parent of Shell Central's window (Qt turns it into a `WS_CHILD`). A
   50 ms timer keeps it the size of the parent's client area and notices when
   the parent is destroyed. Its UI thread joins the host window's thread input
   (`AttachThreadInput`) — the keyboard goes to the focus window of the
@@ -192,7 +192,7 @@ runs the same `SSHCentralWidget` in a process of its own:
   and a click inside calls `SetFocus` (a child window does not get the keyboard
   by itself). Before Qt starts, it takes on the parent
   window's DPI awareness (`-platform windows:dpiawareness=N`): across DPI
-  contexts Windows rescales child coordinates, and an unaware host saw SSH Central
+  contexts Windows rescales child coordinates, and an unaware host saw Shell Central
   25 % too large at 125 % scaling.
 - **`--control stdio`**: a reader thread turns stdin lines into a Qt signal; the
   GUI thread dispatches `cmd_*` methods and writes one JSON line per answer or
@@ -204,8 +204,8 @@ runs the same `SSHCentralWidget` in a process of its own:
   answered before any UI work happens, nothing waits on the host, the window
   has `WS_EX_NOPARENTNOTIFY`, and the Python client waits with
   `PeekMessage(PM_QS_SENDMESSAGE)` so a host blocking in a call still answers.
-- `sshcentral/embed_client.py` is the Qt-free client: it starts the process
-  (`python -m sshcentral.gui`, or the bundled exe) and speaks the protocol.
+- `shellcentral/embed_client.py` is the Qt-free client: it starts the process
+  (`python -m shellcentral.gui`, or the bundled exe) and speaks the protocol.
 
 ## Serial over SSH
 
@@ -229,14 +229,14 @@ details make it actually work:
 Port lifecycle is handled explicitly, because Windows OpenSSH likes to orphan
 the child process on disconnect:
 
-- Each bridge writes its PID to `%TEMP%\sshcentral_ser_<port>.pid`, but only once
+- Each bridge writes its PID to `%TEMP%\shellcentral_ser_<port>.pid`, but only once
   `Open()` has succeeded, and removes the file only while it still names that
   bridge. A failed retry on a busy port therefore never erases the record of the
   real holder.
 - **Open never takes a port someone holds.** A busy port reports `BUSY`.
   "Busy" means access denied, or an `IOException` that says "in use" or names a
   sharing violation (some USB-serial drivers). The GUI then asks. A **forced**
-  open stops only SSH Central's own serial PowerShell processes for that port, then
+  open stops only Shell Central's own serial PowerShell processes for that port, then
   retries. They are recognised by a port tag in the `-EncodedCommand` command
   line, and the force never matches this process or its parents: under a
   PowerShell default shell, the sshd wrapper carries the same text.
@@ -251,7 +251,7 @@ the child process on disconnect:
 - **`serial_release()`** stops the bridge's own processes on close (session
   close, app close). The PTY teardown covers an unexpected crash. With nothing
   of its own to stop, it returns exit status 1 and suggests `force=True`.
-- **`serial_stream()`** (scripts, `sshcentral serial-ssh`) stops its own reader
+- **`serial_stream()`** (scripts, `shellcentral serial-ssh`) stops its own reader
   when it ends. It touches a port's tracked holder only with `force=True`,
   because that holder may be the GUI's live session on the port.
 
@@ -260,12 +260,12 @@ is configured with `stty -F`, or through stdin where stty has no `-F` (QNX). The
 SSH PTY is set raw (`-echo -isig`) but keeps the newline translations
 (`icrnl opost onlcr`), so a device that prints bare `\n` does not staircase.
 The bridge records its two PIDs in a private folder
-(`${TMPDIR:-/tmp}/sshcentral-<uid>/`, 0700, never a symlink). `serial_release`
+(`${TMPDIR:-/tmp}/shellcentral-<uid>/`, 0700, never a symlink). `serial_release`
 stops only those. `fuser -k` frees the device only with force.
 
 ## Transfers: one policy
 
-`sshcentral/_transfer.py` (no Qt) decides how a file is written, for
+`shellcentral/_transfer.py` (no Qt) decides how a file is written, for
 `SSHHandler.push` / `pull`, the file browser's uploads and downloads, and the
 remote editor's saves:
 
@@ -306,13 +306,13 @@ remote editor's saves:
   target another program holds without delete sharing (Windows) is written in
   place instead. Read-ahead is capped at 64 requests, so a multi-GB file over a
   slow VPN does not run into the SFTP timeout. On Paramiko 3.3 and later,
-  SSH Central runs its own read loop, so a cancelled download also stops its
+  Shell Central runs its own read loop, so a cancelled download also stops its
   read-ahead thread.
 
 ## OpenSSH, bundled and offline
 
 Corporate networks block the Windows-Update path that installs OpenSSH, so the
-binaries ship inside the package (`sshcentral/openssh/*.zip`, one per arch).
+binaries ship inside the package (`shellcentral/openssh/*.zip`, one per arch).
 
 - `setup_openssh_server.ps1` installs from the matching ZIP, generates host
   keys, fixes their ACLs, registers `sshd` as an automatic service, and opens
@@ -326,20 +326,20 @@ binaries ship inside the package (`sshcentral/openssh/*.zip`, one per arch).
 
 On Windows the wheel depends on PySide6-Essentials (where it has wheels), so the
 GUI runs from source. The GUI is also shipped as a one-folder PyInstaller app,
-zipped, inside the wheel at `sshcentral/bin/sshcentral-gui.zip`: `sshcentral/bundled.py`
-unpacks it once per version to `%LOCALAPPDATA%\SSH Central\app-<version>\` (into a
+zipped, inside the wheel at `shellcentral/bin/shellcentral-gui.zip`: `shellcentral/bundled.py`
+unpacks it once per version to `%LOCALAPPDATA%\Shell Central\app-<version>\` (into a
 temporary folder renamed into place, so a half-unpacked app never runs) and starts
 it from there. The Desktop and Start-menu shortcuts run `pythonw -m
-sshcentral.bundled`, which starts that app on its own (Task Manager shows its
-program file's icon) and survives updates; `sshcentral-gui` runs it where PySide6
+shellcentral.bundled`, which starts that app on its own (Task Manager shows its
+program file's icon) and survives updates; `shellcentral-gui` runs it where PySide6
 is missing. The single-file exe (`--onefile`) is for the GitHub release page only:
 it unpacks itself to the temporary folder on every start.
 
 ```
-python scripts/build_exe.py             # the app, zipped to sshcentral/bin/sshcentral-gui.zip
+python scripts/build_exe.py             # the app, zipped to shellcentral/bin/shellcentral-gui.zip
 python scripts/release.py X.Y.Z --dry-run --wait-ci
 python scripts/release.py X.Y.Z --skip-tests
-python scripts/build_exe.py --onefile   # dist/sshcentral-gui.exe for the GitHub release
+python scripts/build_exe.py --onefile   # dist/shellcentral-gui.exe for the GitHub release
 ```
 
 A release is the tip of `main` exactly as CI tested it. `scripts/release.py`

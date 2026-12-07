@@ -150,36 +150,36 @@ def test_pypi_is_asked_whether_the_version_is_there():
     asked = []
     release.pypi_has("9.9.9", lambda url, token=None: asked.append(url),
                      index="https://test.pypi.org")
-    assert asked == ["https://test.pypi.org/pypi/sshcentral/9.9.9/json"]
+    assert asked == ["https://test.pypi.org/pypi/shellcentral/9.9.9/json"]
 
 
 # ------------------------------------------------------------------ the checkout
 def test_the_checkout_must_be_the_commit_and_nothing_more(monkeypatch):
     """The build packs the folder, not git: a file git does not have, or one it
     ignores inside the package, would be published untested."""
-    status = (" M sshcentral/core.py\n?? sshcentral/gui/wip.py\n?? notes.txt\n"
-              "!! sshcentral/bin/sshcentral-gui.zip\n!! sshcentral/gui/__pycache__/x.pyc\n"
-              "!! sshcentral/lab-notes.md\n!! sshcentral/bin/sshcentral-gui.exe\n"
+    status = (" M shellcentral/core.py\n?? shellcentral/gui/wip.py\n?? notes.txt\n"
+              "!! shellcentral/bin/shellcentral-gui.zip\n!! shellcentral/gui/__pycache__/x.pyc\n"
+              "!! shellcentral/lab-notes.md\n!! shellcentral/bin/shellcentral-gui.exe\n"
               "!! build/\n!! .pytest_cache/\n")
     monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True: status)
     text = "\n".join(release.tree_problems())
     # a single-file exe left in bin/ from before is not the release's either
-    for what in ("M sshcentral/core.py", "sshcentral/gui/wip.py", "notes.txt",
-                 "sshcentral/lab-notes.md", "sshcentral/bin/sshcentral-gui.exe"):
+    for what in ("M shellcentral/core.py", "shellcentral/gui/wip.py", "notes.txt",
+                 "shellcentral/lab-notes.md", "shellcentral/bin/shellcentral-gui.exe"):
         assert what in text, what
-    for fine in ("sshcentral-gui.zip", "__pycache__", "build/", ".pytest_cache"):
+    for fine in ("shellcentral-gui.zip", "__pycache__", "build/", ".pytest_cache"):
         assert fine not in text, fine
     monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True:
-                        "!! sshcentral/bin/sshcentral-gui.zip\n!! dist/\n")
+                        "!! shellcentral/bin/shellcentral-gui.zip\n!! dist/\n")
     assert release.tree_problems() == []
 
 
 def test_files_git_is_told_not_to_check_count_as_changed(monkeypatch):
-    listing = {"status": "", "ls-files": "H README.md\nS sshcentral/x.py\nh sshcentral/y.py\n"}
+    listing = {"status": "", "ls-files": "H README.md\nS shellcentral/x.py\nh shellcentral/y.py\n"}
     monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True:
                         listing[args[0]])
     (problem,) = release.tree_problems()
-    assert "sshcentral/x.py" in problem and "sshcentral/y.py" in problem
+    assert "shellcentral/x.py" in problem and "shellcentral/y.py" in problem
     assert "README.md" not in problem
 
 
@@ -206,14 +206,14 @@ def write_zip(path, names):
 
 
 def test_the_app_must_be_built_after_the_last_change_to_the_package(monkeypatch, tmp_path):
-    app = tmp_path / "sshcentral-gui.zip"
+    app = tmp_path / "shellcentral-gui.zip"
     monkeypatch.setattr(release, "APP_ZIP", app)
     changed = {"at": 1_000_000}
     monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True:
                         str(changed["at"]))
     assert "is missing" in release.app_problem()
     assert "scripts/build_exe.py" in release.app_problem()
-    write_zip(app, ["sshcentral-gui.exe", "_internal/python311.dll"])
+    write_zip(app, ["shellcentral-gui.exe", "_internal/python311.dll"])
     import os
     os.utime(app, (999_000, 999_000))                      # built before the commit
     assert "build it again" in release.app_problem()
@@ -222,11 +222,11 @@ def test_the_app_must_be_built_after_the_last_change_to_the_package(monkeypatch,
 
 
 @pytest.mark.parametrize("names, why", [
-    (["sshcentral-gui.exe"], "no _internal folder"),                 # a single-file exe
-    (["sshcentral-gui/sshcentral-gui.exe", "sshcentral-gui/_internal/x"], "top level"),
+    (["shellcentral-gui.exe"], "no _internal folder"),                 # a single-file exe
+    (["shellcentral-gui/shellcentral-gui.exe", "shellcentral-gui/_internal/x"], "top level"),
     (None, "not a zip")])
 def test_the_zip_must_be_the_one_folder_app(monkeypatch, tmp_path, names, why):
-    app = tmp_path / "sshcentral-gui.zip"
+    app = tmp_path / "shellcentral-gui.zip"
     if names is None:
         app.write_bytes(b"MZ not a zip")
     else:
@@ -242,22 +242,22 @@ def built(monkeypatch, tmp_path):
     the wheel holds what ``built.wheel`` says."""
     root = tmp_path / "checkout"
     (root / "dist").mkdir(parents=True)
-    app = write_zip(tmp_path / "sshcentral-gui.zip",
-                    ["sshcentral-gui.exe", "_internal/python311.dll"])
+    app = write_zip(tmp_path / "shellcentral-gui.zip",
+                    ["shellcentral-gui.exe", "_internal/python311.dll"])
     monkeypatch.setattr(release, "ROOT", root)
     monkeypatch.setattr(release, "APP_ZIP", app)
-    state = SimpleNamespace(wheel={"sshcentral/__init__.py": b"",
+    state = SimpleNamespace(wheel={"shellcentral/__init__.py": b"",
                                    release.APP_ZIP_IN_WHEEL: app.read_bytes()}, ran=[])
 
     def run(cmd, **kw):
         state.ran.append(cmd)
         if cmd[1:3] == ["-m", "build"]:
             import zipfile
-            with zipfile.ZipFile(root / "dist" / "sshcentral-9.9.9-py3-none-any.whl",
+            with zipfile.ZipFile(root / "dist" / "shellcentral-9.9.9-py3-none-any.whl",
                                  "w") as wheel:
                 for name, data in state.wheel.items():
                     wheel.writestr(name, data)
-            (root / "dist" / "sshcentral-9.9.9.tar.gz").write_bytes(b"sdist")
+            (root / "dist" / "shellcentral-9.9.9.tar.gz").write_bytes(b"sdist")
     monkeypatch.setattr(release, "run", run)
     state.root = root
     return state
@@ -275,24 +275,24 @@ def test_the_wheel_must_carry_the_app_as_built(built):
 
 
 def test_a_single_file_exe_in_the_wheel_stops_the_release(built):
-    built.wheel["sshcentral/bin/sshcentral-gui.exe"] = b"MZ"
+    built.wheel["shellcentral/bin/shellcentral-gui.exe"] = b"MZ"
     with pytest.raises(release.ReleaseError, match="remove it"):
         release.build(_args())
 
 
 def test_the_build_leaves_the_single_file_exe_for_the_github_release(built):
-    onefile = built.root / "dist" / "sshcentral-gui.exe"
+    onefile = built.root / "dist" / "shellcentral-gui.exe"
     onefile.write_bytes(b"MZ")
-    (built.root / "dist" / "sshcentral-1.0.0-py3-none-any.whl").write_bytes(b"old")
+    (built.root / "dist" / "shellcentral-1.0.0-py3-none-any.whl").write_bytes(b"old")
     release.build(_args())
     assert sorted(p.name for p in (built.root / "dist").iterdir()) == [
-        "sshcentral-9.9.9-py3-none-any.whl", "sshcentral-9.9.9.tar.gz", "sshcentral-gui.exe"]
+        "shellcentral-9.9.9-py3-none-any.whl", "shellcentral-9.9.9.tar.gz", "shellcentral-gui.exe"]
 
 
 def test_the_next_steps_attach_the_single_file_exe_built_from_this_commit(
         monkeypatch, tmp_path):
     import os
-    onefile = tmp_path / "sshcentral-gui.exe"
+    onefile = tmp_path / "shellcentral-gui.exe"
     monkeypatch.setattr(release, "ONEFILE", onefile)
     monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True:
                         "1000000" if args[0] == "log" else "https://github.com/o/r.git")
@@ -357,13 +357,13 @@ def test_a_ready_commit_is_released_once_ci_passed_on_it(repo):
 
 def test_every_reason_not_to_release_is_listed_and_ci_is_not_asked(repo):
     repo.version, repo.branch = "2.1.1", "claude/x"
-    repo.tree = ["Uncommitted changes - ...:\n      M sshcentral/core.py"]
+    repo.tree = ["Uncommitted changes - ...:\n      M shellcentral/core.py"]
     repo.pushed, repo.tag, repo.on_pypi = "b" * 40, "c" * 40, True
     repo.exe, repo.changelog = "the exe is old", ""
     with pytest.raises(release.ReleaseError) as err:
         release.preflight("2.1.2", _args())
     text = str(err.value)
-    for what in ("says 2.1.1", "no '## 2.1.2' section", "'claude/x'", "sshcentral/core.py",
+    for what in ("says 2.1.1", "no '## 2.1.2' section", "'claude/x'", "shellcentral/core.py",
                  "main on GitHub is bbbbbbb", "Tag v2.1.2 here is on ccccccc",
                  "on https://pypi.org already", "the exe is old"):
         assert what in text, what

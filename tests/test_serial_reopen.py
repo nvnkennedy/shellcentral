@@ -16,9 +16,9 @@ import pytest
 
 serial = pytest.importorskip("serial")
 
-from sshcentral import serial_handler  # noqa: E402
-from sshcentral.exceptions import SSHError  # noqa: E402
-from sshcentral.serial_handler import (  # noqa: E402
+from shellcentral import serial_handler  # noqa: E402
+from shellcentral.exceptions import SSHError  # noqa: E402
+from shellcentral.serial_handler import (  # noqa: E402
     SerialBusyError, SerialError, SerialHandler, SerialMissingError)
 
 
@@ -198,7 +198,7 @@ def _read_until(handler, wanted, timeout=5.0):
 
 
 def _reopen_threads(port):
-    return [t for t in threading.enumerate() if t.name == f"sshcentral-serial-reopen-{port}"]
+    return [t for t in threading.enumerate() if t.name == f"shellcentral-serial-reopen-{port}"]
 
 
 # ------------------------------------------------------------------ auto_reopen

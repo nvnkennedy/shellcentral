@@ -13,8 +13,8 @@ pytest.importorskip("PySide6")
 from PySide6.QtCore import QEvent, QObject, QThread, Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QToolButton, QWidget  # noqa: E402
 
-from sshcentral.gui import glyphs, page_bar  # noqa: E402
-from sshcentral.gui.flowlayout import ToolbarFlowLayout  # noqa: E402
+from shellcentral.gui import glyphs, page_bar  # noqa: E402
+from shellcentral.gui.flowlayout import ToolbarFlowLayout  # noqa: E402
 
 TIPS = {"Paste": "Paste the clipboard into the terminal",
         "Save output": "Save all of this terminal's output…"}
@@ -387,8 +387,8 @@ def test_standard_again_in_a_narrow_pane_shows_icons_alone(row, qapp):
 @pytest.fixture
 def serial_tab(qapp, monkeypatch):
     """A serial terminal that opens no port."""
-    from sshcentral.gui import qtutil
-    from sshcentral.gui import session_widgets as sw
+    from shellcentral.gui import qtutil
+    from shellcentral.gui import session_widgets as sw
 
     class NoOpen(QThread):
         ok = sw._SerialConnectThread.ok
@@ -440,8 +440,8 @@ def test_the_serial_terminals_row_fits_a_narrow_pane(serial_tab, qapp):
 
 
 def test_the_ssh_terminals_row_at_its_narrowest(qapp, monkeypatch):
-    from sshcentral.gui import qtutil
-    from sshcentral.gui.session_widgets import SshSessionWidget
+    from shellcentral.gui import qtutil
+    from shellcentral.gui.session_widgets import SshSessionWidget
     monkeypatch.setattr(SshSessionWidget, "_connect", lambda self: None)
     widget = SshSessionWidget({"name": "fake", "host": "box", "user": "u"}, "", "")
     widget.setAttribute(Qt.WA_DontShowOnScreen, True)

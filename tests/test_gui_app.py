@@ -33,8 +33,8 @@ def screen_text(term):
 def test_blank_gui_password_means_keys_not_an_empty_password():
     """The dialog says "leave blank … uses keys"; a blank field used to be sent
     as an empty password with key lookup switched off."""
-    from sshcentral import SSHHandler
-    from sshcentral.gui.session_widgets import config_from_session
+    from shellcentral import SSHHandler
+    from shellcentral.gui.session_widgets import config_from_session
     session = {"host": "h", "user": "u", "use_jump": True, "jhost": "j"}
     cfg = config_from_session(session, "", "")
     assert cfg.password is None and cfg.jump_host.password is None
@@ -56,8 +56,8 @@ def _session(port, **extra):
 
 
 def test_ssh_session_connects_types_and_closes(qapp, ssh_server):
-    from sshcentral.gui import qtutil
-    from sshcentral.gui.session_widgets import SshSessionWidget
+    from shellcentral.gui import qtutil
+    from shellcentral.gui.session_widgets import SshSessionWidget
     logged = []
     widget = SshSessionWidget(_session(ssh_server.port), "good", "")
     widget.log.connect(logged.append)
@@ -93,8 +93,8 @@ def test_a_closed_tab_gets_no_more_log_lines_from_its_connection(qapp, ssh_serve
     """The handler is disconnected on a teardown thread and logs while it does;
     emitting into the tab after Qt deleted it crashed the process."""
     import logging
-    from sshcentral.gui import qtutil
-    from sshcentral.gui.session_widgets import SshSessionWidget
+    from shellcentral.gui import qtutil
+    from shellcentral.gui.session_widgets import SshSessionWidget
     widget = SshSessionWidget(_session(ssh_server.port), "good", "")
     assert wait_until(lambda: "connected" in widget.status.text())
     lines = []
@@ -112,7 +112,7 @@ def test_a_closed_tab_gets_no_more_log_lines_from_its_connection(qapp, ssh_serve
 
 
 def test_a_save_that_finishes_after_the_terminal_closed_reports_nothing(qapp, tmp_path):
-    from sshcentral.gui.vt100 import Vt100Terminal
+    from shellcentral.gui.vt100 import Vt100Terminal
     term = Vt100Terminal(send_fn=lambda data: None)
     reports = []
     term._saved.connect(lambda *a: reports.append(a))
@@ -127,7 +127,7 @@ def test_a_save_that_finishes_after_the_terminal_closed_reports_nothing(qapp, tm
 
 
 def test_failed_connect_is_reported_in_the_tab(qapp, ssh_server):
-    from sshcentral.gui.session_widgets import SshSessionWidget
+    from shellcentral.gui.session_widgets import SshSessionWidget
     failures = []
     widget = SshSessionWidget(_session(ssh_server.port), "WRONG", "")
     widget.failed.connect(failures.append)
@@ -140,9 +140,9 @@ def test_failed_connect_is_reported_in_the_tab(qapp, ssh_server):
 
 def test_closing_a_tab_mid_connect_closes_what_the_connect_opened(qapp, ssh_server,
                                                                   monkeypatch):
-    from sshcentral.gui import qtutil
-    from sshcentral.gui import session_widgets
-    from sshcentral.gui.session_widgets import SshSessionWidget
+    from shellcentral.gui import qtutil
+    from shellcentral.gui import session_widgets
+    from shellcentral.gui.session_widgets import SshSessionWidget
     # a connect that got through before the tab's cancel reached it
     monkeypatch.setattr(session_widgets._SshConnectThread, "cancel", lambda self: None)
     widget = SshSessionWidget(_session(ssh_server.port), "good", "")
@@ -158,7 +158,7 @@ def test_closing_a_tab_stops_a_connect_to_a_machine_that_does_not_answer(qapp):
     """The connect of a closed tab went on for its whole timeout, every retry:
     a host program that quit meanwhile was aborted by Qt (the running thread)."""
     import socket
-    from sshcentral.gui.session_widgets import SshSessionWidget
+    from shellcentral.gui.session_widgets import SshSessionWidget
     silent = socket.socket()                 # accepts, never says a word
     silent.bind(("127.0.0.1", 0))
     silent.listen(5)
@@ -175,7 +175,7 @@ def test_closing_a_tab_stops_a_connect_to_a_machine_that_does_not_answer(qapp):
 
 
 def test_logs_tab_streams_and_refilters_what_already_arrived(qapp, ssh):
-    from sshcentral.gui.logs_tab import LogsTab
+    from shellcentral.gui.logs_tab import LogsTab
     tab = LogsTab()
     tab.set_handler(ssh)
     tab.cmd.setEditText("echo")
@@ -201,7 +201,7 @@ def test_logs_tab_streams_and_refilters_what_already_arrived(qapp, ssh):
 # ------------------------------------------------------------------ main window
 @pytest.fixture()
 def window(qapp):
-    from sshcentral.gui.main_window import MainWindow
+    from shellcentral.gui.main_window import MainWindow
 
     class Window(MainWindow):
         def closeEvent(self, event):
@@ -242,7 +242,7 @@ def test_closing_a_tab_deletes_its_widget(window):
 
 
 def test_menu_actions_find_the_session_in_split_view(window):
-    from sshcentral.gui.vt100 import Vt100Terminal
+    from shellcentral.gui.vt100 import Vt100Terminal
     panes = []
     for i in range(2):
         page = _FakeSession()
@@ -267,7 +267,7 @@ def test_menu_actions_find_the_session_in_split_view(window):
 
 
 def test_session_dialog_round_trips_the_key_file(qapp):
-    from sshcentral.gui.session_dialog import SessionDialog
+    from shellcentral.gui.session_dialog import SessionDialog
     dlg = SessionDialog(None, existing={"name": "k", "type": "ssh", "host": "h",
                                         "user": "u", "key_file": "C:/keys/id"})
     assert dlg.key_file.text() == "C:/keys/id"
@@ -277,7 +277,7 @@ def test_session_dialog_round_trips_the_key_file(qapp):
 
 
 def test_one_error_box_however_many_errors(qapp):
-    from sshcentral.gui import app as app_module
+    from shellcentral.gui import app as app_module
 
     class Relay(app_module._ErrorRelay):
         shown = 0

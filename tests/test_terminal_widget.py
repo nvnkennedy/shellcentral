@@ -18,8 +18,8 @@ from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget  # noqa: E402
 def window(qapp):
     """The real MainWindow with its slots replaced by recorders (nothing modal
     opens), holding one fake session tab whose terminal records what it sends."""
-    from sshcentral.gui.main_window import MainWindow
-    from sshcentral.gui.vt100 import Vt100Terminal
+    from shellcentral.gui.main_window import MainWindow
+    from shellcentral.gui.vt100 import Vt100Terminal
 
     actions = []
 
@@ -202,7 +202,7 @@ def test_painting_a_full_screen_does_not_raise_and_is_fast_enough(window):
 
 
 def test_reader_reports_what_it_had_to_drop():
-    from sshcentral.gui.terminal import ReaderThread
+    from shellcentral.gui.terminal import ReaderThread
     chunks = [b"x" * 600, b"y" * 600, None]
     reader = ReaderThread(lambda: chunks.pop(0), cap=1000)
     reader.run()                          # run inline: no thread needed
@@ -216,7 +216,7 @@ def test_what_clear_put_in_the_scrollback_stays_there_on_a_resize(qapp):
     top. A resize then brought those lines back onto the screen, and a
     console's screen wipe (a new console after Restart) erased them for good:
     the toolbar wrapping as its status changed was such a resize."""
-    from sshcentral.gui.vt100 import Vt100Terminal
+    from shellcentral.gui.vt100 import Vt100Terminal
     term = Vt100Terminal(lambda data: None, cols=40, rows=10)
     try:
         term.feed(b"".join(b"line %d\r\n" % i for i in range(6)))

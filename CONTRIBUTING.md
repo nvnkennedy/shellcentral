@@ -1,13 +1,13 @@
-# Contributing to SSH Central
+# Contributing to Shell Central
 
-Thanks for helping improve SSH Central. This is a small, pragmatic toolkit — clear
+Thanks for helping improve Shell Central. This is a small, pragmatic toolkit — clear
 fixes and well-scoped features are very welcome.
 
 ## Development setup
 
 ```bash
-git clone https://github.com/nvnkennedy/sshcentral
-cd sshcentral
+git clone https://github.com/nvnkennedy/shellcentral
+cd shellcentral
 python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[gui,test]"                      # gui: PySide6 off Windows
 pip install ruff mypy build twine
@@ -20,9 +20,9 @@ pip install ruff mypy build twine
 ## Before you push
 
 ```bash
-ruff check sshcentral tests scripts   # lint (pyflakes + a few pycodestyle rules)
+ruff check shellcentral tests scripts   # lint (pyflakes + a few pycodestyle rules)
 python -m pytest -q                 # the test suite
-mypy sshcentral                       # optional; type hints ship via py.typed
+mypy shellcentral                       # optional; type hints ship via py.typed
 ```
 
 The suite needs no network, no SSH server, no serial port and no display:
@@ -34,9 +34,9 @@ The suite needs no network, no SSH server, no serial port and no display:
 - GUI tests run on Qt's `offscreen` platform (set by `conftest.py`) and skip
   themselves when PySide6 is not installed (on Windows it comes with the
   package; CI's library jobs remove it again, the `gui` job runs them).
-- `conftest.py` points `SSHCENTRAL_HOME`, `HOME` and `USERPROFILE` at a temp folder
+- `conftest.py` points `SHELLCENTRAL_HOME`, `HOME` and `USERPROFILE` at a temp folder
   and routes `keyring` to an in-memory backend, so a test can never touch your
-  real `~/.sshcentral` or credential vault.
+  real `~/.shellcentral` or credential vault.
 
 `python tests/test_offline.py` is the original stand-alone check script; it still
 runs in CI and before a release.
@@ -51,15 +51,15 @@ GUI tests on Windows, the suite from source on 3.8, and a build + `twine check`.
   guarded with a `try/except ImportError` + a clear "install X" message.
 - Keep secrets off logs and command lines (`Secret`, `mask`, keyring, stdin/API).
 - Nothing that touches the network, a process or a port runs on the GUI thread.
-  Use the helpers in `sshcentral/gui/qtutil.py` (`run_job`, `park_thread`,
+  Use the helpers in `shellcentral/gui/qtutil.py` (`run_job`, `park_thread`,
   `run_teardown`); a widget's `close_session()` must not wait, and must leave no
   thread that can call back into it.
-- Per-user state goes through `sshcentral.paths.state_path(...)`, and JSON state
-  through `sshcentral._jsonstore` (atomic writes, corrupt files copied aside).
+- Per-user state goes through `shellcentral.paths.state_path(...)`, and JSON state
+  through `shellcentral._jsonstore` (atomic writes, corrupt files copied aside).
 
 ## Releasing (maintainers)
 
-The version lives in **one place**: `sshcentral/__init__.py` (`__version__`);
+The version lives in **one place**: `shellcentral/__init__.py` (`__version__`);
 `pyproject.toml` reads it dynamically. A release is the tip of `main` exactly as
 CI tested it — PyPI never takes a version twice, so nothing is published before
 CI has passed on the commit:
@@ -67,8 +67,8 @@ CI has passed on the commit:
 1. **One commit:** set `__version__ = "X.Y.Z"` and add a
    `## X.Y.Z — YYYY-MM-DD` section to CHANGELOG.md.
 2. **The bundled app, built from that commit**: `python scripts/build_exe.py`
-   writes it, zipped, to `sshcentral\bin\sshcentral-gui.zip`, where the wheel
-   picks it up. (Remove an old `sshcentral\bin\sshcentral-gui.exe` if there is
+   writes it, zipped, to `shellcentral\bin\shellcentral-gui.zip`, where the wheel
+   picks it up. (Remove an old `shellcentral\bin\shellcentral-gui.exe` if there is
    one: the release stops on it.)
 3. **Push `main`** and let CI run.
 4. **`python scripts/release.py X.Y.Z --dry-run --wait-ci`** waits for CI on
@@ -85,7 +85,7 @@ CI has passed on the commit:
    commands for that commit and a link to a new GitHub release for the tag;
    the notes are in `build/release-notes-X.Y.Z.md`. Attach the single-file exe,
    built from that commit with `python scripts/build_exe.py --onefile`
-   (`dist\sshcentral-gui.exe`; the script prints its checksum once it is there).
+   (`dist\shellcentral-gui.exe`; the script prints its checksum once it is there).
 
 Push the one tag, not `--tags`. GitHub's API allows 60 anonymous requests an
 hour; `GITHUB_TOKEN` raises that. `--no-ci-check`, `--no-exe`,

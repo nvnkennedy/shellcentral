@@ -1,5 +1,5 @@
-"""Shared fixtures. Everything here runs before any ``sshcentral`` import, so the
-suite can never read or write the developer's real ``~/.sshcentral`` and never
+"""Shared fixtures. Everything here runs before any ``shellcentral`` import, so the
+suite can never read or write the developer's real ``~/.shellcentral`` and never
 needs a display, a device, or the network."""
 
 from __future__ import annotations
@@ -11,12 +11,12 @@ import shutil
 import sys
 import tempfile
 
-_TEST_HOME = tempfile.mkdtemp(prefix="sshcentral-tests-")
+_TEST_HOME = tempfile.mkdtemp(prefix="shellcentral-tests-")
 # gone with the run (every run used to leave one in the temporary folder)
 atexit.register(shutil.rmtree, _TEST_HOME, ignore_errors=True)
-os.environ["SSHCENTRAL_HOME"] = os.path.join(_TEST_HOME, ".sshcentral")
+os.environ["SHELLCENTRAL_HOME"] = os.path.join(_TEST_HOME, ".shellcentral")
 # copies of remote files the Files tab opens (and tidies): never the user's
-os.environ["SSHCENTRAL_OPENED_DIR"] = os.path.join(_TEST_HOME, "opened")
+os.environ["SHELLCENTRAL_OPENED_DIR"] = os.path.join(_TEST_HOME, "opened")
 os.environ["HOME"] = _TEST_HOME
 os.environ["USERPROFILE"] = _TEST_HOME
 # Windows finds a user's AppData folders as %USERPROFILE%\AppData\...: in a home
@@ -28,7 +28,7 @@ for _name, _sub in (("APPDATA", "Roaming"), ("LOCALAPPDATA", "Local")):
     os.makedirs(os.environ[_name], exist_ok=True)
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-# test the working tree, not whatever sshcentral is installed in site-packages
+# test the working tree, not whatever shellcentral is installed in site-packages
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -42,7 +42,7 @@ def console_ctrl_c():
     """Windows: Ctrl+C typed into a pseudo console reaches the programs in it.
     Some runners start the test process in a new process group, which makes it
     ignore Ctrl+C — and everything it starts inherits that, a shell's programs
-    in a pseudo console too. (SSH Central's windowed exe clears the setting itself:
+    in a pseudo console too. (Shell Central's windowed exe clears the setting itself:
     it has no console. This process has one, so the test does it.)"""
     if os.name == "nt":
         import ctypes
@@ -102,7 +102,7 @@ def ssh_server(tmp_path):
 @pytest.fixture()
 def make_config(ssh_server):
     """Build an SSHConfig for the loopback server (fast-failing by default)."""
-    from sshcentral import SSHConfig
+    from shellcentral import SSHConfig
 
     def _make(**overrides):
         opts = dict(host="127.0.0.1", port=ssh_server.port, username="u",
@@ -117,7 +117,7 @@ def make_config(ssh_server):
 @pytest.fixture()
 def ssh(make_config):
     """A connected, quiet SSHHandler on the loopback server."""
-    from sshcentral import SSHHandler
+    from shellcentral import SSHHandler
     handler = SSHHandler(make_config(), quiet=True)
     handler.connect()
     yield handler

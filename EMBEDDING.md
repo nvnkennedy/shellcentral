@@ -1,49 +1,49 @@
-# Embedding SSH Central in your own application
+# Embedding Shell Central in your own application
 
-The whole SSH Central GUI — the Sessions panel, tabbed terminals, SFTP browser, Logs
+The whole Shell Central GUI — the Sessions panel, tabbed terminals, SFTP browser, Logs
 page, split view, settings — can live inside another application and be
-driven from it. It looks and behaves exactly like the SSH Central desktop app,
+driven from it. It looks and behaves exactly like the Shell Central desktop app,
 because it *is* the desktop app, running as a guest.
 
 There are two ways in:
 
 | Your application is… | Use | How it runs |
 |---|---|---|
-| anything: C# WinForms / WPF, C++ Win32 / MFC / Qt, Electron, Java, Delphi, LabVIEW, Python with Tk / wxPython / PyQt5 / PyQt6 … | [the SSH Central process](#part-1--any-application-the-sshcentral-process) | SSH Central runs as its own process inside one of your windows, and you drive it over JSON lines on its stdin / stdout |
-| a PySide6 application | [`SSHCentralWidget`](#part-2--pyside6-applications-sshcentralwidget) | a `QWidget` in your own process |
+| anything: C# WinForms / WPF, C++ Win32 / MFC / Qt, Electron, Java, Delphi, LabVIEW, Python with Tk / wxPython / PyQt5 / PyQt6 … | [the Shell Central process](#part-1--any-application-the-shellcentral-process) | Shell Central runs as its own process inside one of your windows, and you drive it over JSON lines on its stdin / stdout |
+| a PySide6 application | [`ShellCentralWidget`](#part-2--pyside6-applications-shellcentralwidget) | a `QWidget` in your own process |
 
 Both give you the same commands (open sessions, type into them, read the screen,
 run commands over their connection, theme …) and the same events (opened,
 connected, dropped, failed, closed).
 
-**Licensing.** SSH Central is licensed under the GNU GPL v3 (see LICENSE). In the
-first way SSH Central stays a separate program that your application starts and
+**Licensing.** Shell Central is licensed under the GNU GPL v3 (see LICENSE). In the
+first way Shell Central stays a separate program that your application starts and
 talks to over a pipe; the second loads it into your program's own process.
 Which obligations follow for an
 application you distribute depends on that difference; check the GPL's terms
 for your case.
 
-# Part 1 — Any application: the SSH Central process
+# Part 1 — Any application: the Shell Central process
 
 ```text
- your application (any toolkit)                 SSH Central (its own process)
+ your application (any toolkit)                 Shell Central (its own process)
 ┌──────────────────────────────────┐
-│ your toolbar, your pages …       │   starts   sshcentral-gui.exe
+│ your toolbar, your pages …       │   starts   shellcentral-gui.exe
 │ ┌──────────────────────────────┐ │ ─────────► --embed <window handle>
 │ │ a panel / frame of yours     │ │            --control stdio
 │ │  ╔════════════════════════╗  │ │
-│ │  ║ SSH Central fills it, and ║  │ │  stdin:  {"id":1,"cmd":"connect_ssh",…}
+│ │  ║ Shell Central fills it, and ║  │ │  stdin:  {"id":1,"cmd":"connect_ssh",…}
 │ │  ║ follows its size       ║  │ │  stdout: {"id":1,"ok":true,…}
 │ │  ╚════════════════════════╝  │ │          {"event":"session_connected",…}
 │ └──────────────────────────────┘ │
 └──────────────────────────────────┘
 ```
 
-1. Give SSH Central a window of its own in your UI: an empty panel, frame or child
+1. Give Shell Central a window of its own in your UI: an empty panel, frame or child
    window. Get its native handle (table below).
-2. Start `sshcentral-gui.exe --embed <handle> --control stdio` (or
-   `python -m sshcentral.gui …` where PySide6 is installed) with stdin and stdout
-   redirected. SSH Central appears inside that window, fills it, and follows it when
+2. Start `shellcentral-gui.exe --embed <handle> --control stdio` (or
+   `python -m shellcentral.gui …` where PySide6 is installed) with stdin and stdout
+   redirected. Shell Central appears inside that window, fills it, and follows it when
    it is resized, hidden or shown.
 3. Read its stdout line by line: each line is a JSON object. Wait for
    `{"event": "ready"}`, then send requests on its stdin.
@@ -51,25 +51,25 @@ for your case.
    notices either and closes cleanly).
 
 Tested on Windows 11 at 125 % display scaling, each host with both
-`python -m sshcentral.gui` and the bundled `sshcentral-gui.exe`:
+`python -m shellcentral.gui` and the bundled `shellcentral-gui.exe`:
 
 | Host | Checked |
 |---|---|
-| Python + Tk (DPI-aware and DPI-unaware) | child of the frame and fills it exactly, follows resizes, `set_geometry` / `fill_parent`, real mouse clicks and keystrokes reach its terminal, Tk's own entry gets the keyboard back, closing the Tk window ends SSH Central cleanly |
-| a PyQt5 application, as a separate process (what a PyQt6 / Qt C++ application, or a PySide6 one that wants SSH Central out of its process, does too) | the same, plus hiding and showing with the host's tab |
-| C# WinForms, DPI-unaware (`examples/embed_host_winforms.cs`) | child of the panel and fills it exactly, follows a resize, commands sent over the channel run in the embedded terminal, closing the form ends SSH Central |
+| Python + Tk (DPI-aware and DPI-unaware) | child of the frame and fills it exactly, follows resizes, `set_geometry` / `fill_parent`, real mouse clicks and keystrokes reach its terminal, Tk's own entry gets the keyboard back, closing the Tk window ends Shell Central cleanly |
+| a PyQt5 application, as a separate process (what a PyQt6 / Qt C++ application, or a PySide6 one that wants Shell Central out of its process, does too) | the same, plus hiding and showing with the host's tab |
+| C# WinForms, DPI-unaware (`examples/embed_host_winforms.cs`) | child of the panel and fills it exactly, follows a resize, commands sent over the channel run in the embedded terminal, closing the form ends Shell Central |
 
 | Platform | Status |
 |---|---|
 | Windows 10 / 11 | supported and tested |
-| Linux (X11) | not tested. Qt supports foreign windows there, but SSH Central does not follow the parent's size by itself, so send `set_geometry` when it changes |
-| macOS | no: macOS does not let one process put a window inside another's. Use `--control stdio` without `--embed` (SSH Central in a window of its own, driven by you) |
+| Linux (X11) | not tested. Qt supports foreign windows there, but Shell Central does not follow the parent's size by itself, so send `set_geometry` when it changes |
+| macOS | no: macOS does not let one process put a window inside another's. Use `--control stdio` without `--embed` (Shell Central in a window of its own, driven by you) |
 
 ## Getting the window handle
 
 | Toolkit | The handle to pass |
 |---|---|
-| Win32 / MFC / C++ | the `HWND` of a child window you create for SSH Central |
+| Win32 / MFC / C++ | the `HWND` of a child window you create for Shell Central |
 | C# WinForms | `panel.Handle` of a `Panel` (Dock = Fill) — see `examples/embed_host_winforms.cs` |
 | C# WPF | the child `HWND` your `HwndHost.BuildWindowCore` creates |
 | Python Tk | `frame.winfo_id()` after `root.update()` — see `examples/embed_host_tk.py` |
@@ -79,30 +79,30 @@ Tested on Windows 11 at 125 % display scaling, each host with both
 | Electron | `win.getNativeWindowHandle()` (read as a pointer-sized integer), then `set_geometry` with the placeholder element's rectangle × `screen.getPrimaryDisplay().scaleFactor` |
 | Delphi / Lazarus | `Panel.Handle` |
 
-Give SSH Central a window of its own. It fills the window's whole client area unless
+Give Shell Central a window of its own. It fills the window's whole client area unless
 you send `set_geometry`.
 
 ## Starting it
 
 ```text
-sshcentral-gui.exe --embed <handle> --control stdio [--hide PARTS] [--theme NAME]
-python -m sshcentral.gui --embed <handle> --control stdio …        (with PySide6 installed)
+shellcentral-gui.exe --embed <handle> --control stdio [--hide PARTS] [--theme NAME]
+python -m shellcentral.gui --embed <handle> --control stdio …        (with PySide6 installed)
 ```
 
 `--hide` takes a comma-separated list of `menu_bar`, `ribbon` (the tab row's tools:
 New, Quick connect, the work area button), `sidebar` (the Sessions icon and
 panel), `log_dock` (the log and its chip), `status_bar`, `home` (the start page),
-`settings_entry` (File › Settings…, for a host that shows SSH Central's settings on a
+`settings_entry` (File › Settings…, for a host that shows Shell Central's settings on a
 page of its own: see [Settings](#settings)). `--theme` takes a theme name or `inherit`.
 A wrong option ends it at once
 with exit code 2 and the reason on stderr, before anything is sent on stdout.
 The exe ships in the wheel zipped with the rest of its app
-(`sshcentral/bin/sshcentral-gui.zip`, Windows); `sshcentral.bundled.ensure_app()`
-unpacks it once per version to `%LOCALAPPDATA%\SSH Central\app-<version>\` and
-returns its path. It needs no Python. The single-file `sshcentral-gui.exe` of a
+(`shellcentral/bin/shellcentral-gui.zip`, Windows); `shellcentral.bundled.ensure_app()`
+unpacks it once per version to `%LOCALAPPDATA%\Shell Central\app-<version>\` and
+returns its path. It needs no Python. The single-file `shellcentral-gui.exe` of a
 GitHub release takes the same options.
 
-**The keyboard.** A click inside SSH Central gives it the keyboard (it joins its
+**The keyboard.** A click inside Shell Central gives it the keyboard (it joins its
 input to your window's thread, as Windows does for a parent and child window), and
 everything typed then goes to it, Ctrl+C and Tab included. A click on one of
 your own controls takes the keyboard back: Win32, WinForms, WPF and Qt controls do
@@ -110,10 +110,10 @@ that by themselves. Tk does not (it only takes the keyboard when its window is
 activated), so a Tk host adds
 `root.bind_all("<Button-1>", lambda e: e.widget.focus_force(), add="+")`, as
 `examples/embed_host_tk.py` does. The `focus` request hands the keyboard to
-SSH Central from code.
+Shell Central from code.
 
 Never put passwords on the command line (other processes can read it): send them
-in `connect_ssh` over stdin. SSH Central takes on your window's DPI awareness by
+in `connect_ssh` over stdin. Shell Central takes on your window's DPI awareness by
 itself, so both sides measure in the same pixels and it fills the window exactly
 whether your application is DPI-aware or not.
 
@@ -139,14 +139,14 @@ come as a string holding one (`"port": "22"`, `"baudrate": "115200"`, `"timeout"
 "30"`), and `null` for an optional argument means its default. Anything else is
 refused with a `ProtocolError`.
 
-SSH Central answers every request immediately; what the request does to the window
+Shell Central answers every request immediately; what the request does to the window
 happens right after the answer has gone. The one exception is a command whose
 result only exists later — `run` and `confirm_close` — which is answered when it
 is ready (other requests are answered in the meantime). Opening a session answers
 with its id at once; watch the events for how it goes. Because of this you may
 wait for an answer on your UI thread. On Windows, wait in a way that still
 delivers *sent* window messages, as .NET's `WaitOne` on an STA thread does and as
-`sshcentral.embed_client` does (`MsgWaitForMultipleObjects` / `PeekMessage` with
+`shellcentral.embed_client` does (`MsgWaitForMultipleObjects` / `PeekMessage` with
 `PM_QS_SENDMESSAGE` in C/C++): the embedded window shares your input queue, so
 focus changes in it can send messages to your thread.
 
@@ -157,7 +157,7 @@ waiting on a question to the user, say); an id that ends up with no session gets
 `session_failed` and `session_closed`.
 
 Read stdout continuously (a background reader, as in the examples), not only
-while you wait for an answer. If you fall far behind, SSH Central drops `log`
+while you wait for an answer. If you fall far behind, Shell Central drops `log`
 events rather than wait for you; answers and the other events are never dropped.
 
 ### Commands
@@ -168,11 +168,11 @@ events rather than wait for you; answers and the other events are never dropped.
 | `connect_ssh` | `host`, and any of `username`, `password`, `port`, `domain`, `key_file`, `name`, `jump_host`, `jump_username`, `jump_password`, `jump_port`, `jump_domain`, `legacy_algorithms`, `ignore_host_key`, `quick_commands` | `{"session"}` — an SSH tab; nothing is saved. Host keys are checked unless `ignore_host_key` is true |
 | `open_serial` | `device`, and any of `baudrate`, `name`, `quick_commands` | `{"session"}` — a serial port on that machine |
 | `open_serial_over_ssh` | `device`, `host`, and any of `username`, `password`, `port`, `domain`, `key_file`, `baudrate`, `name`, `ignore_host_key`, `quick_commands` | `{"session"}` |
-| `open_saved` | `name` | `{"session"}` — a session saved in SSH Central, with its stored passwords. With Settings › Defaults › "A saved session that is open" set to go to it, the id of that session when it is open already (it comes to the front; no `session_opened` follows) |
+| `open_saved` | `name` | `{"session"}` — a session saved in Shell Central, with its stored passwords. With Settings › Defaults › "A saved session that is open" set to go to it, the id of that session when it is open already (it comes to the front; no `session_opened` follows) |
 | `open_local_terminal` | — | `{"session"}` |
 | `open_home` | — | `{}` |
-| `new_session_dialog` | — | `{}` — SSH Central's own dialog |
-| `show_settings` | — | `{}` — SSH Central's own dialog |
+| `new_session_dialog` | — | `{}` — Shell Central's own dialog |
+| `show_settings` | — | `{}` — Shell Central's own dialog |
 | `settings_schema` | — | what there is to set (see [Settings](#settings)) |
 | `settings` | — | `{key: value}` for every setting in the schema; the jump password only as `{"set": true\|false}` |
 | `apply_settings` | `changes` (`{key: value}`), optional `persist` (default true) | `{"ok", "applied", "errors", "next_start"}`: every change is checked first, then all are applied or none |
@@ -186,7 +186,7 @@ events rather than wait for you; answers and the other events are never dropped.
 | `run` | `session`, `command`, optional `timeout` (s, default 60, at most 86400; `0` is no limit) | `{"exit_code", "stdout", "stderr", "duration"}` — runs on the session's SSH connection in a channel of its own (the terminal is not touched); answered when it ends |
 | `activate` | `session` | `{}` — bring the tab forward and give it the keyboard (the Split tab while the page it shows is there) |
 | `close_session` | `session` | `{}` |
-| `focus` | — | `{}` — give SSH Central the keyboard |
+| `focus` | — | `{}` — give Shell Central the keyboard |
 | `set_geometry` | `x`, `y`, `width`, `height` | `{}` — sit at this rectangle of your window (physical pixels, client coordinates) instead of filling it. Needs `--embed` |
 | `fill_parent` | — | `{}` — fill your window again |
 | `set_visible` | `visible` | `{}` |
@@ -199,7 +199,7 @@ events rather than wait for you; answers and the other events are never dropped.
 | `confirm_close` | — | `true` when nothing is open (no session, no remote-file editor with unsaved changes) or the user agreed to close; answered when they have |
 | `shutdown` | optional `wait` (s, default 6, 0 to 60: more counts as 60) | `{}` — closes every session (waiting up to `wait` for remote ports to be released, and no longer) and ends the process |
 
-Once SSH Central has shut down (by `shutdown`, or any of the ways under
+Once Shell Central has shut down (by `shutdown`, or any of the ways under
 [Ending it](#ending-it)), it answers only `ping`, `shutdown` and the queries
 (`sessions`, `current_session`, `saved_session_names`, `current_theme`,
 `action_names`, `window`); every other request gets a
@@ -212,18 +212,18 @@ answered with a `ProtocolError`.
 
 | Event | Fields | When |
 |---|---|---|
-| `ready` | `protocol`, `version`, `pid`, `window` (SSH Central's own handle), `embedded_in` | it is up and listening |
+| `ready` | `protocol`, `version`, `pid`, `window` (Shell Central's own handle), `embedded_in` | it is up and listening |
 | `session_opened` | `session`, `name`, `kind` (`ssh`, `serial`, `local`), `state` | a tab opened, from a request or by the user |
 | `session_connected` | `session` | the link is up (again after an automatic reconnect) |
 | `session_disconnected` | `session`, `message` | the link dropped; an SSH tab retries by itself for 30 s |
 | `session_failed` | `session`, `message` | it could not connect, or could not be opened at all |
 | `session_closed` | `session` | the tab is gone, by any route |
 | `current_session_changed` | `session` (or `null`) | another tab came to the front: the user switched tabs (to the Split tab: the session working there), or a new one opened (then right after its `session_opened`) |
-| `log` | `text` | every line of SSH Central's log |
+| `log` | `text` | every line of Shell Central's log |
 | `theme_changed` | `theme` | |
-| `settings_changed` | `keys` | settings changed: in SSH Central's own Settings dialog or menus, through `apply_settings`, or saved by another SSH Central process (read when SSH Central next reads the file) |
-| `error` | `text` | an unexpected error inside SSH Central (it keeps running) |
-| `parent_closed` | — | your window went away; SSH Central is closing |
+| `settings_changed` | `keys` | settings changed: in Shell Central's own Settings dialog or menus, through `apply_settings`, or saved by another Shell Central process (read when Shell Central next reads the file) |
+| `error` | `text` | an unexpected error inside Shell Central (it keeps running) |
+| `parent_closed` | — | your window went away; Shell Central is closing |
 | `exited` | — | the last line before the process ends |
 
 ### Ending it
@@ -231,25 +231,25 @@ answered with a `ProtocolError`.
 Any of these closes every session cleanly (remote COM ports are released) and ends the process with exit code 0, sending `exited` last:
 
 - the `shutdown` request (wait for the process to exit afterwards);
-- closing SSH Central's stdin, or your process ending;
-- destroying the window SSH Central lives in;
-- closing SSH Central's own window: a `WM_CLOSE` sent to it, or, without `--embed`,
+- closing Shell Central's stdin, or your process ending;
+- destroying the window Shell Central lives in;
+- closing Shell Central's own window: a `WM_CLOSE` sent to it, or, without `--embed`,
   the user closing it (who is asked first when sessions are open).
 
 Nothing else ends it. In particular, without `--embed`, closing one of
-SSH Central's dialogs while its window is hidden (`set_visible`) does not.
+Shell Central's dialogs while its window is hidden (`set_visible`) does not.
 
-## From Python: `sshcentral.embed_client`
+## From Python: `shellcentral.embed_client`
 
-A ready-made client for any Python program; it needs no Qt (SSH Central runs as
-`python -m sshcentral.gui` when this Python has PySide6, otherwise as the bundled
+A ready-made client for any Python program; it needs no Qt (Shell Central runs as
+`python -m shellcentral.gui` when this Python has PySide6, otherwise as the bundled
 exe). [`examples/embed_host_tk.py`](examples/embed_host_tk.py) is a complete Tk
 application.
 
 ```python
-from sshcentral.embed_client import SSHCentralProcess
+from shellcentral.embed_client import ShellCentralProcess
 
-gui = SSHCentralProcess.launch(parent=frame.winfo_id(), hide=["log_dock"])
+gui = ShellCentralProcess.launch(parent=frame.winfo_id(), hide=["log_dock"])
 session = gui.connect_ssh("10.0.0.5", username="root", password="…")
 gui.wait_for("session_connected", session)
 gui.send_line(session, "uname -a")
@@ -259,9 +259,9 @@ gui.close()
 
 | | |
 |---|---|
-| `launch(parent=None, *, hide=(), theme=None, command=None, env=None, cwd=None, timeout=60)` | Class method, `SSHCentralProcess.launch(…)`: start SSH Central (in `parent`, or as its own window) and wait for `ready`. `command` overrides how it is started, e.g. `["C:/tools/sshcentral-gui.exe"]`. |
-| `call(cmd, *, timeout=30, **args)` | Any command of the table above; returns its result or raises `SSHCentralError` (with `.type`). |
-| `call_async(cmd, callback=None, **args)` | The same without waiting; `callback(result_or_error)` runs on the callback thread (also, with an error, if SSH Central exits first). |
+| `launch(parent=None, *, hide=(), theme=None, command=None, env=None, cwd=None, timeout=60)` | Class method, `ShellCentralProcess.launch(…)`: start Shell Central (in `parent`, or as its own window) and wait for `ready`. `command` overrides how it is started, e.g. `["C:/tools/shellcentral-gui.exe"]`. |
+| `call(cmd, *, timeout=30, **args)` | Any command of the table above; returns its result or raises `ShellCentralError` (with `.type`). |
+| `call_async(cmd, callback=None, **args)` | The same without waiting; `callback(result_or_error)` runs on the callback thread (also, with an error, if Shell Central exits first). |
 | `connect_ssh`, `open_serial`, `open_serial_over_ssh`, `open_saved`, `open_local_terminal` | Return the new session's id. |
 | `sessions`, `current_session`, `saved_session_names`, `send`, `send_line`, `screen_text`, `run`, `activate`, `close_session` | As the commands (`send` takes `str` or `bytes`; `run(session, command, timeout=60)` waits for the answer up to `timeout` + 15 s, or as long as it takes with `timeout=0`). |
 | `focus`, `set_geometry`, `fill_parent`, `set_visible`, `set_theme`, `set_chrome`, `trigger_action`, `show_settings`, `new_session_dialog` | As the commands. |
@@ -269,17 +269,17 @@ gui.close()
 | `on_event(callback)` | `callback(event)` for every event, on the callback thread. |
 | `poll_events()` | The events since the last poll — call it from a UI timer (Tk `after`, a `QTimer` …). |
 | `wait_for(event, session=None, *, timeout=30)` | The first such event, including one that already arrived. |
-| `window`, `version`, `ready`, `is_running`, `stderr_tail()` | SSH Central's own handle, version, `ready` event, whether it runs, its last stderr lines. |
+| `window`, `version`, `ready`, `is_running`, `stderr_tail()` | Shell Central's own handle, version, `ready` event, whether it runs, its last stderr lines. |
 | `close(wait=6, timeout=20)` | `shutdown` (`wait` 0 to 60 s, more counts as 60), wait for the process, return its exit code. The process gets `timeout` s to end, and at least `wait` + 5; if `shutdown` is refused, closing its stdin ends it as cleanly. Also a context manager. |
 | `kill()` | End it at once (sessions are not released). |
 
 Waiting calls keep delivering the window messages the embedded window sends to
 your thread, so they are safe on your UI thread.
 
-**The callback thread.** One background thread only reads SSH Central's output and
+**The callback thread.** One background thread only reads Shell Central's output and
 hands each answer to the call waiting for it; another runs your `on_event` and
 `call_async` callbacks, one at a time and in the order they arrived. So a
-callback may call SSH Central itself (`call`, `send_line`, `wait_for` …): the answer
+callback may call Shell Central itself (`call`, `send_line`, `wait_for` …): the answer
 is read meanwhile. A slow callback holds up the callbacks after it, never the
 answers. Marshal to your UI thread from a callback as usual (Tk `after`,
 `QMetaObject.invokeMethod` …), or use `poll_events()` instead.
@@ -287,7 +287,7 @@ answers. Marshal to your UI thread from a callback as usual (Tk `after`,
 ## From C# (.NET)
 
 [`examples/embed_host_winforms.cs`](examples/embed_host_winforms.cs) is a
-complete WinForms application; its `SSH Central` class (about 100 lines, no NuGet
+complete WinForms application; its `Shell Central` class (about 100 lines, no NuGet
 packages) is all a .NET host needs. It builds with the C# compiler in every
 Windows install:
 
@@ -297,11 +297,11 @@ Windows install:
 ```
 
 ```csharp
-var central = new SSHCentral(@"C:\tools\sshcentral-gui.exe", "", panel.Handle);
+var central = new ShellCentral(@"C:\tools\shellcentral-gui.exe", "", panel.Handle);
 central.Ready.WaitOne();
 central.EventReceived += e => BeginInvoke((MethodInvoker)(() => status.Text = (string)e["event"]));
 var s = (Dictionary<string, object>)central.Call("connect_ssh",
-    SSHCentral.Args("host", "10.0.0.5", "username", "root", "password", password));
+    ShellCentral.Args("host", "10.0.0.5", "username", "root", "password", password));
 ```
 
 For WPF, create a child window in an `HwndHost` and pass its handle.
@@ -314,7 +314,7 @@ const readline = require("readline");
 
 const handle = win.getNativeWindowHandle();          // a Buffer holding the HWND
 const hwnd = handle.length === 8 ? handle.readBigUInt64LE() : handle.readUInt32LE();
-const central = spawn("C:/tools/sshcentral-gui.exe",
+const central = spawn("C:/tools/shellcentral-gui.exe",
                     ["--embed", hwnd.toString(), "--control", "stdio"]);
 let nextId = 0;
 const waiting = new Map();
@@ -331,7 +331,7 @@ function call(cmd, args = {}) {
     central.stdin.write(JSON.stringify({ id, cmd, args }) + "\n");
   });
 }
-// Electron draws its page in the same window: put SSH Central over a placeholder
+// Electron draws its page in the same window: put Shell Central over a placeholder
 // element and keep it there (physical pixels).
 function place(rect) {
   const k = screen.getPrimaryDisplay().scaleFactor;
@@ -341,15 +341,15 @@ function place(rect) {
 }
 ```
 
-# Part 2 — PySide6 applications: `SSHCentralWidget`
+# Part 2 — PySide6 applications: `ShellCentralWidget`
 
 The whole GUI is also a normal `QWidget` that a PySide6 application can put on a
 tab, in a splitter or in a dock, in its own process.
 
 ```python
-from sshcentral.gui import SSHCentralWidget
+from shellcentral.gui import ShellCentralWidget
 
-central = SSHCentralWidget(parent=self, log_dock=False)
+central = ShellCentralWidget(parent=self, log_dock=False)
 tabs.addTab(central, "SSH")
 
 session = central.connect_ssh("10.0.0.5", username="root", password="…")
@@ -357,15 +357,15 @@ session.connected.connect(lambda: session.send_line("uname -a"))
 ```
 
 [`examples/embed_demo.py`](examples/embed_demo.py) is a complete host
-application: SSH Central on a tab, its commands on the host's toolbar, its menus in
+application: Shell Central on a tab, its commands on the host's toolbar, its menus in
 the host's menu bar, a connection started from a host form, and a clean exit.
 
-Requirements: PySide6 — on Windows `pip install sshcentral` brings it, elsewhere
-`pip install "sshcentral[gui]"` (PySide6 6.5 or later: its Essentials
+Requirements: PySide6 — on Windows `pip install shellcentral` brings it, elsewhere
+`pip install "shellcentral[gui]"` (PySide6 6.5 or later: its Essentials
 wheel, `PySide6-Essentials`, is enough; the full `PySide6` works too). The host must be
 a PySide6 application, since the widget runs in the host's own process and event
 loop. A PyQt5 or PyQt6 application cannot load it (two Qt bindings cannot share one
-process): it uses Part 1, `sshcentral.embed_client.SSHCentralProcess` with
+process): it uses Part 1, `shellcentral.embed_client.ShellCentralProcess` with
 `int(widget.winId())` of a native `QWidget` as the parent.
 
 ## What embedding changes
@@ -375,12 +375,12 @@ that belongs to the application stays with the host:
 
 | | Desktop app | Embedded |
 |---|---|---|
-| Stylesheet | applied to the whole application | applied to the SSH Central widget only, or not at all (`theme="inherit"`) |
+| Stylesheet | applied to the whole application | applied to the Shell Central widget only, or not at all (`theme="inherit"`) |
 | Window title, window / taskbar icon | set | untouched |
-| Keyboard shortcuts | work anywhere in the window | work only while the focus is inside SSH Central, so the host's own Ctrl+N, Ctrl+S, F1 … keep working |
+| Keyboard shortcuts | work anywhere in the window | work only while the focus is inside Shell Central, so the host's own Ctrl+N, Ctrl+S, F1 … keep working |
 | Exit, Check for updates | offered | not offered: quitting and updating are the host's business |
 | Closing | asks, then quits the application | never quits; see [Lifetime](#lifetime) |
-| Uncaught errors in SSH Central | popup + log | log, and the host's `sys.excepthook` if it has one |
+| Uncaught errors in Shell Central | popup + log | log, and the host's `sys.excepthook` if it has one |
 | Docks | can float | stay inside the widget |
 | First-run tasks (desktop shortcut, docs page) | run once | never run |
 
@@ -391,20 +391,20 @@ the desktop app.
 ## Creating the widget
 
 ```python
-SSHCentralWidget(parent=None, *, menu_bar=True, ribbon=True, sidebar=True,
+ShellCentralWidget(parent=None, *, menu_bar=True, ribbon=True, sidebar=True,
                log_dock=True, status_bar=True, home=True, theme=None)
 ```
 
 | Option | Meaning |
 |---|---|
-| `settings_entry` | Show File › Settings…. `False` for a host that shows SSH Central's settings on a page of its own ([Settings](#settings)); `show_settings()` still opens the dialog. Change later with `set_chrome()`. |
+| `settings_entry` | Show File › Settings…. `False` for a host that shows Shell Central's settings on a page of its own ([Settings](#settings)); `show_settings()` still opens the dialog. Change later with `set_chrome()`. |
 | `menu_bar`, `ribbon`, `sidebar`, `log_dock`, `status_bar` | Show that part around the tabs. Change later with `set_chrome()`. `ribbon` is the tab row's tools (New, Quick connect, the work area button); `sidebar` the Sessions icon and its panel (it opens from the icon, or pinned); `log_dock` the log and its chip in the status bar (the log itself starts hidden; `set_chrome(log_dock=True)` shows it). |
 | `home` | Show the start page while no session is open. It fits the space it is given, without a scroll bar while it can shrink: the full card where there is room, else a compact one (the logo and name over the four tiles' titles), else the tiles alone. It adapts on every resize; there is nothing to call. |
-| `theme` | `None`: the user's saved SSH Central theme. A name from `sshcentral.gui.theme.THEME_NAMES`: `dark` (Black) or `light` (White); the themes of 1.1 (`midnight`, `paper`, `nord`, `nord-light`, `solarized-dark`, `solarized-light`, `dracula`) and the labels `Black` / `White` are still taken and open as the one of their kind (`current_theme()` then says `dark` or `light`): that theme, for this run only, and the theme switches are hidden. With an SSH Central theme (saved or named), SSH Central's own window uses Segoe UI 10.5 pt on Windows (the one look with ADB Central) (Qt's default there is drawn as Tahoma); the host's own font is left alone. `"inherit"`: no SSH Central stylesheet at all, so it takes the host's look (its palette and font too); icon and log colours follow the host's palette. Its text is then as clear as the host's palette makes it: for SSH Central's own Black or White look inside a host, pass the theme that matches the host's mode (`dark` or `light`, and `set_theme()` when the host switches). The Files tab's buttons and folder links are flat buttons, so they show no box in the host's style either. Only the boxes of SSH Central's check boxes and the rings of its radio buttons are drawn by SSH Central (a proxy style on those widgets) where the host's style is Fusion or Windows, or hidden behind an application stylesheet, from the palette as it is when painted: some styles, Fusion among them, draw a radio button's ring from a dark palette in a colour that does not show. A host stylesheet rule for `::indicator` still wins. |
+| `theme` | `None`: the user's saved Shell Central theme. A name from `shellcentral.gui.theme.THEME_NAMES`: `dark` (Black) or `light` (White); the themes of 1.1 (`midnight`, `paper`, `nord`, `nord-light`, `solarized-dark`, `solarized-light`, `dracula`) and the labels `Black` / `White` are still taken and open as the one of their kind (`current_theme()` then says `dark` or `light`): that theme, for this run only, and the theme switches are hidden. With an Shell Central theme (saved or named), Shell Central's own window uses Segoe UI 10.5 pt on Windows (the one look with ADB Central) (Qt's default there is drawn as Tahoma); the host's own font is left alone. `"inherit"`: no Shell Central stylesheet at all, so it takes the host's look (its palette and font too); icon and log colours follow the host's palette. Its text is then as clear as the host's palette makes it: for Shell Central's own Black or White look inside a host, pass the theme that matches the host's mode (`dark` or `light`, and `set_theme()` when the host switches). The Files tab's buttons and folder links are flat buttons, so they show no box in the host's style either. Only the boxes of Shell Central's check boxes and the rings of its radio buttons are drawn by Shell Central (a proxy style on those widgets) where the host's style is Fusion or Windows, or hidden behind an application stylesheet, from the palette as it is when painted: some styles, Fusion among them, draw a radio button's ring from a dark palette in a colour that does not show. A host stylesheet rule for `::indicator` still wins. |
 
 An unknown theme raises `ValueError` straight away.
 
-## `SSHCentralWidget`
+## `ShellCentralWidget`
 
 ### Signals
 
@@ -413,7 +413,7 @@ An unknown theme raises `ValueError` straight away.
 | `session_opened` | `EmbeddedSession` | a tab was opened, from code or by the user |
 | `session_closed` | `EmbeddedSession` | a tab went away, by any route |
 | `current_session_changed` | `EmbeddedSession` or `None` | another tab came to the front: the user switched tabs (`None`: no session tab, e.g. the start page; the Split tab: the session working there), or a new one opened (then right after its `session_opened`) |
-| `log_message` | `str` | every line written to SSH Central's log, also with the log dock hidden |
+| `log_message` | `str` | every line written to Shell Central's log, also with the log dock hidden |
 | `theme_changed` | `str` | the theme changed |
 | `settings_changed` | `list` of keys | settings in the schema changed (see [Settings](#settings)) |
 
@@ -426,11 +426,11 @@ Each returns an [`EmbeddedSession`](#embeddedsession) and shows the new tab.
 | `connect_ssh(host, *, username=None, password=None, port=22, domain=None, key_file=None, name=None, jump_host=None, jump_username=None, jump_password=None, jump_port=22, jump_domain=None, legacy_algorithms=False, ignore_host_key=False, quick_commands=())` | An SSH tab (Terminal, File transfer and Logs). Nothing is saved: not the session, not the password. With no password it logs in with `key_file`, the SSH agent or the default keys. The host key is checked as the library does: known hosts are verified and a changed key is refused; `ignore_host_key=True` accepts any key, for lab devices that are reimaged and get a new one. `quick_commands` become the one-click buttons above the terminal. |
 | `open_serial(device, *, baudrate=115200, name=None, quick_commands=())` | A serial port on this machine (`"COM5"`, `"/dev/ttyUSB0"`). Returns `None` when that port is already open in another tab and the user chose to leave it there. |
 | `open_serial_over_ssh(device, host, *, username=None, password=None, port=22, domain=None, key_file=None, baudrate=115200, name=None, ignore_host_key=False, quick_commands=())` | A serial port on another machine, over SSH (see "Serial over RDP" in the README). |
-| `open_saved(name)` | A session the user saved in SSH Central, with its stored passwords. `KeyError` if there is none by that name. With Settings › Defaults › "A saved session that is open" set to go to it, the session of that name that is open already (it comes to the front). |
+| `open_saved(name)` | A session the user saved in Shell Central, with its stored passwords. `KeyError` if there is none by that name. With Settings › Defaults › "A saved session that is open" set to go to it, the session of that name that is open already (it comes to the front). |
 | `open_local_terminal()` | A shell on this machine. |
 | `open_home()` | Shows the start page: with sessions open, as a Start tab of its own (focused if it is open already). Returns nothing. |
-| `new_session_dialog()` | SSH Central's own New session dialog. |
-| `show_settings()` | SSH Central's own Settings dialog. An option the host decided (`theme=`) is read-only there. |
+| `new_session_dialog()` | Shell Central's own New session dialog. |
+| `show_settings()` | Shell Central's own Settings dialog. An option the host decided (`theme=`) is read-only there. |
 
 ### What is open
 
@@ -438,7 +438,7 @@ Each returns an [`EmbeddedSession`](#embeddedsession) and shows the new tab.
 |---|---|
 | `sessions()` | Every open tab, in the order they were opened. A session whose pages are in the Split tab is still that session: it keeps its own tab and stays here, and closing it closes its panes. |
 | `current_session()` | The tab the user is working in, or `None`. On the Split tab, the session whose pane has the keyboard focus (else its first pane's). |
-| `saved_session_names()` | Names of the sessions saved in SSH Central, re-read from disk when the file has changed (so sessions saved meanwhile in the desktop app count too; `open_saved` does the same). Cheap to poll: the Sessions list is rebuilt only on a change, and keeps the user's selection. |
+| `saved_session_names()` | Names of the sessions saved in Shell Central, re-read from disk when the file has changed (so sessions saved meanwhile in the desktop app count too; `open_saved` does the same). Cheap to poll: the Sessions list is rebuilt only on a change, and keeps the user's selection. |
 
 ### Look
 
@@ -453,8 +453,8 @@ Each returns an [`EmbeddedSession`](#embeddedsession) and shows the new tab.
 | | |
 |---|---|
 | `action_names()` | The names `action()` accepts. |
-| `action(name)` | An SSH Central command as a `QAction`, to put on the host's own toolbar or menu. It is the window's own action (the one in its menus), so it follows SSH Central's state. `KeyError` for an unknown name. |
-| `menus()` | SSH Central's menus (File, Edit, View, Session, Themes, Help) as `QMenu`s (Themes is hidden while the host decides the theme): `host.menuBar().addMenu(menu)`. Pair it with `menu_bar=False`. Their shortcuts still only work while the focus is inside SSH Central. |
+| `action(name)` | An Shell Central command as a `QAction`, to put on the host's own toolbar or menu. It is the window's own action (the one in its menus), so it follows Shell Central's state. `KeyError` for an unknown name. |
+| `menus()` | Shell Central's menus (File, Edit, View, Session, Themes, Help) as `QMenu`s (Themes is hidden while the host decides the theme): `host.menuBar().addMenu(menu)`. Pair it with `menu_bar=False`. Their shortcuts still only work while the focus is inside Shell Central. |
 | `main_window` | The `MainWindow` inside, for anything this API does not cover. Its methods are internal and can change in any release. |
 
 Action names:
@@ -476,16 +476,16 @@ toolbar = self.addToolBar("Bench")
 for name in ("session", "local", "split"):
     toolbar.addAction(central.action(name))
 
-central = SSHCentralWidget(self, menu_bar=False)
+central = ShellCentralWidget(self, menu_bar=False)
 for menu in central.menus():
     self.menuBar().addMenu(menu)
 ```
 
 ### Settings
 
-A host with one Settings page of its own can show SSH Central's settings there,
-drawn from SSH Central's own description of them, and leave SSH Central's dialog out
-(`settings_entry=False`). SSH Central stays their owner: the values are kept where it
+A host with one Settings page of its own can show Shell Central's settings there,
+drawn from Shell Central's own description of them, and leave Shell Central's dialog out
+(`settings_entry=False`). Shell Central stays their owner: the values are kept where it
 keeps them (`settings.json`, the jump password in the system's password vault), and
 are only read, checked and written through it. A setting a later version adds is in
 the description with it, so a page drawn from it shows that setting without a change
@@ -494,10 +494,10 @@ of the host's own.
 | | |
 |---|---|
 | `settings_schema()` | `{"schema_version": 1, "tool_version", "sections", "actions"}`. A section is `{"key", "title", "help", "fields"}`. A field is `{"key", "label", "help", "type", "choices", "min", "max", "step", "unit", "default", "applies", "scope", "list_fields"}`, `null` where one does not apply. `type`: `bool`, `int`, `float`, `text`, `choice` (`choices`: `[{"value", "label"}]`), `file`, `folder`, `font`, `secret` (a password: written, never read back) or `list` (of objects with the `list_fields`). `applies`: `now`, or `next_start` (when the desktop app next starts). `scope`: `user`, or `host`: a setting the host decides for its users (the theme, the layout, what the desktop app does on its first run), which a host's page does not show. An action is `{"key", "label", "help", "section"}`. |
-| `settings()` | `{key: value}` for every field, as saved now (also what another SSH Central process saved). A `secret` as `{"set": true\|false}`. |
-| `apply_settings(changes, persist=True)` | Change settings: `{key: value}`, any number. Every change is checked first (a known key, its type, `min` / `max`, a `choice`'s values, a `list`'s fields); with one wrong, none is applied. Then all are, and saved where SSH Central keeps them; `persist=False` applies them for this run only. The jump host, user, domain and password are kept together: one changed keeps the others as saved. Returns `{"ok", "applied": [keys], "errors": {key: "the reason"}, "next_start": [keys]}`. An empty `secret` removes the password. |
+| `settings()` | `{key: value}` for every field, as saved now (also what another Shell Central process saved). A `secret` as `{"set": true\|false}`. |
+| `apply_settings(changes, persist=True)` | Change settings: `{key: value}`, any number. Every change is checked first (a known key, its type, `min` / `max`, a `choice`'s values, a `list`'s fields); with one wrong, none is applied. Then all are, and saved where Shell Central keeps them; `persist=False` applies them for this run only. The jump host, user, domain and password are kept together: one changed keeps the others as saved. Returns `{"ok", "applied": [keys], "errors": {key: "the reason"}, "next_start": [keys]}`. An empty `secret` removes the password. |
 | `run_settings_action(key)` | Run one of the schema's actions: `test_jump_host` logs in to the jump host with the saved host, user and password, and logs out. Returns `{"ok", "message", "values"}` (`values`: settings it changed). It blocks until done (up to about 15 s) and touches no widget: run it on a worker thread to keep the window responsive. |
-| `settings_changed` | The signal: the keys of the schema that changed, in SSH Central's own dialog or menus, through `apply_settings`, or saved by another SSH Central process (taken in when SSH Central next reads the file, e.g. when `settings()` is called). Refresh the page from `settings()`. |
+| `settings_changed` | The signal: the keys of the schema that changed, in Shell Central's own dialog or menus, through `apply_settings`, or saved by another Shell Central process (taken in when Shell Central next reads the file, e.g. when `settings()` is called). Refresh the page from `settings()`. |
 
 The settings of 1.1.0, by section: **Appearance** `theme` (host), `compact_ribbon`
 (host), `term_font`, `term_font_size`, `term_scrollback`, `highlight_keywords`;
@@ -584,13 +584,13 @@ One open tab. It stays valid after the tab closes (its `state` is then
   loop, like any other widget. `handler` calls are the exception: they block, so
   make them from a worker thread.
 - **Saved data.** The widget reads and writes the same saved sessions and
-  settings as the desktop app (`~/.sshcentral`). To keep a host's SSH Central data
-  apart, set the `SSHCENTRAL_HOME` environment variable before `sshcentral.gui` is
+  settings as the desktop app (`~/.shellcentral`). To keep a host's Shell Central data
+  apart, set the `SHELLCENTRAL_HOME` environment variable before `shellcentral.gui` is
   imported. Passwords stay in the OS credential vault either way.
-- **One theme per process.** `theme=` applies to every SSH Central widget in the
+- **One theme per process.** `theme=` applies to every Shell Central widget in the
   process; the last one created wins, and it stays until the last widget with a
   `theme=` is shut down.
-- **Dialogs.** SSH Central's own dialogs (new session, settings, file editor) are
+- **Dialogs.** Shell Central's own dialogs (new session, settings, file editor) are
   parented to the widget, so they carry its theme and centre on the host window.
 - **Errors.** An exception that escapes a slot goes to `sys.excepthook`. If the
   host has not replaced it, the widget installs a hook that prints the traceback

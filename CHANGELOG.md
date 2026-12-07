@@ -1,18 +1,77 @@
 # Changelog
 
-All notable changes to SSH Central. Dates are ISO-8601. SSH Central carries on
-from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section.
+All notable changes to Shell Central. Dates are ISO-8601. Shell Central carries
+on from SSH Central 1.2.0 under a new name (SSH Central carried on from TurboSSH
+2.7.0); their own histories follow its sections.
 
-## 1.2.1 — 2026-12-07
+## 1.0.0 — 2026-12-07
 
-### Fixed
+Shell Central is SSH Central under a new name, as a new project. Everything has
+it: the PyPI project (`pip install shellcentral`, `"shellcentral[gui]"` for the
+GUI), the import name (`import shellcentral`), the commands (`shellcentral`,
+`shellcentral-gui`, `shellcentral-setup`, `shellcentral-docs`,
+`shellcentral-shortcut`), the GUI exe (`shellcentral-gui.exe`), what a host
+program uses (`ShellCentralWidget`, `shellcentral.embed_client.ShellCentralProcess`,
+`ShellCentralError`), the environment variables (`SHELLCENTRAL_HOME`,
+`SHELLCENTRAL_PASSWORD` and the others that started with `SSHCENTRAL_`), the app
+id (`ShellCentral.Terminal.1`) and the website
+(github.com/nvnkennedy/shellcentral). Its data is its own: settings and sessions
+in `~/.shellcentral`, passwords under `shellcentral-sessions` in the system's
+password vault, so it starts with no saved sessions. The files it keeps on a
+target while it works carry the new name too (a serial bridge's
+`/tmp/shellcentral_ser_*.pid`, a transfer's `.shellcentral-part`).
+
+What is new since SSH Central 1.1.1, its last release on PyPI:
+
+### Fixed — Files tab
 - **A picture, a PDF, an office document, media or an archive double-clicked in
   the Files tab opens in its app on this PC** (Photos, the PDF reader...), its
-  saves going back to the remote file, as the Open button does. It went to SSH
-  Central's text editor, which only said "looks like a binary file" (a PNG on a
+  saves going back to the remote file, as the Open button does. It went to the
+  text editor, which only said "looks like a binary file" (a PNG on a
   head unit). Any other file still opens in the editor; one the editor finds is
   not text opens in its app instead, and one that no app on this PC opens says
   so once: download it to look at it.
+
+### Changed — GUI
+- **Two themes, Black and White: one look with ADB Central.** Black: a black
+  page, white text (secondary text #e4e4ea), vivid colours; White: a white page,
+  near-black text. The same colour tokens, icon colours and text sizes as ADB
+  Central: body 10.5 pt (Segoe UI), hints 9.5 pt, section captions 10 pt, card
+  titles 12 pt, dialog titles 14 pt; filled buttons, one blue primary per dialog;
+  surfaces told apart by their fill, fields with a hairline edge; the terminal
+  on #0e0e10, 10 pt by default. Labels are in the text colour (they were all in
+  the dim secondary colour, some under WCAG AA's 4.5:1). The seven other themes
+  are retired: a saved choice, a host's `theme=` / `--theme` / `set_theme()`
+  naming one opens as Black or White, never an error.
+- **The New connection dialog, redrawn**: a header with the connection type's
+  icon, what the dialog does and a line on the type chosen; SSH and Serial as two
+  cards with their icons; the session's name, icon and quick commands together
+  at the end, the icon large (its name as the list's tooltip); Save and Cancel.
+  Its hints are in the theme's secondary colour, not a fixed grey (2.9:1 on
+  a light background).
+- **Shift+R reconnects** a session that is down (the remote shell ended, or the
+  reconnect window passed); Ctrl+R still does. While the session is up, both are
+  the shell's (a capital R, reverse search). The tab's More › Reconnect works at
+  any time.
+
+### Fixed
+- **A session on a head unit's QNX**: the line Shell Central types at a session's
+  start (the prompt's set-up for the Tab list) showed up with
+  `sh: printf: cannot execute` after a 3 s wait. QNX's sh is a ksh without
+  printf: on a ksh the line now ends with ksh's own `print`, and the line's echo
+  is never shown, also when its mark does not come or its echo comes late.
+- sshd's `Could not chdir to home directory /root: No such file or directory`
+  (a login whose home folder does not exist) goes to the log, not the terminal.
+- **Opening a session is quicker on a target whose exec sessions cannot start
+  programs** (a head unit's QNX): its shell's "uname: cannot execute" now says
+  it is a Unix, so no second probe for Windows. The log says where the time to
+  open a session went (sign-in, shell, system check) and when the first prompt
+  came.
+
+## SSH Central's history
+
+The entries below are SSH Central's (Shell Central's earlier name), as they were published (1.2.0 on
+GitHub only).
 
 ## 1.2.0 — 2026-12-07
 

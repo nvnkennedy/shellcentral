@@ -22,7 +22,7 @@ def test_a_run_leaves_no_test_home_in_the_temporary_folder(tmp_path):
                           "tests/test_suite_hygiene.py", "-k", "no_test_has_this_name"],
                          cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
     assert out.returncode == 5, out.stdout + out.stderr
-    left = [p.name for p in temp.iterdir() if p.name.startswith("sshcentral-tests-")]
+    left = [p.name for p in temp.iterdir() if p.name.startswith("shellcentral-tests-")]
     assert not left
 
 

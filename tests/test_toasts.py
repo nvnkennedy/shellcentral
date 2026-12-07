@@ -26,7 +26,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QLineEdit, QMainWindow,  # noqa: E402
                                QPushButton, QStatusBar, QVBoxLayout, QWidget)
 
-from sshcentral.gui import toast  # noqa: E402
+from shellcentral.gui import toast  # noqa: E402
 
 
 def wait_until(predicate, timeout=5.0):
@@ -99,7 +99,7 @@ def _inside(card, widget):
 # the saved card
 # --------------------------------------------------------------------------- #
 def test_the_saved_card_names_the_file_its_folder_and_size(window, tmp_path):
-    from sshcentral.gui.transfer_log import human_size
+    from shellcentral.gui.transfer_log import human_size
     path = _file(tmp_path)
     card = toast.saved_toast(window.edit, path, "log")      # from any widget inside
     assert card is not None and card.isVisible()
@@ -412,8 +412,8 @@ def test_cancel_stops_the_work_shown_when_it_was_pressed(window):
 def test_show_log_is_offered_only_while_the_log_is_the_windows(qapp):
     """A host that turned the log off: Show log on a card opened it anyway, and
     with its chip hidden the user could not close it again."""
-    from sshcentral.gui.embed import SSHCentralWidget
-    widget = SSHCentralWidget(log_dock=False)
+    from shellcentral.gui.embed import ShellCentralWidget
+    widget = ShellCentralWidget(log_dock=False)
     try:
         host = widget.main_window._toasts
         assert host.show_log is None

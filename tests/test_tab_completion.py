@@ -1,4 +1,4 @@
-"""Tab in an SSH tab: SSH Central's list of folders, files and programs.
+"""Tab in an SSH tab: Shell Central's list of folders, files and programs.
 
 The list marks each option by its type, offers the programs of the current
 folder as ./name on the first word, shows only when the setting and the shell
@@ -50,7 +50,7 @@ def rows(term):
 @pytest.fixture()
 def mode():
     """Set the tab_completion setting for this test only (never saved)."""
-    from sshcentral.gui import settings
+    from shellcentral.gui import settings
 
     def set_mode(value):
         settings._run_only["tab_completion"] = value
@@ -63,7 +63,7 @@ def mode():
 
 @pytest.fixture()
 def term(qapp):
-    from sshcentral.gui.vt100 import Vt100Terminal
+    from shellcentral.gui.vt100 import Vt100Terminal
     sent = []
     widget = Vt100Terminal(send_fn=sent.append, cols=80, rows=12)
     widget.sent = sent
@@ -91,12 +91,12 @@ def show(term, data: bytes):
     ("ls", "cmd", ""),
 ])
 def test_each_option_has_the_mark_of_its_type(name, kind, mark):
-    from sshcentral.gui.tab_completion import Completion, completion_mark
+    from shellcentral.gui.tab_completion import Completion, completion_mark
     assert completion_mark(Completion(name, name, 0, kind, name)) == mark
 
 
 def test_ls_F_tells_folders_programs_and_links_apart():
-    from sshcentral.gui.tab_completion import parse_ls
+    from shellcentral.gui.tab_completion import parse_ls
     assert parse_ls(["./", "../", "src/", "run.sh*", "lib@", "fifo|", "sock=",
                      "notes.txt"]) == [
         ("src", "dir"), ("run.sh", "exec"), ("lib", "link"), ("fifo", "file"),
@@ -105,12 +105,12 @@ def test_ls_F_tells_folders_programs_and_links_apart():
 
 # ------------------------------------------------------- what the list offers
 def _entries(folder):
-    from sshcentral.gui.tab_completion import parse_ls
+    from shellcentral.gui.tab_completion import parse_ls
     return parse_ls(LISTING[folder])
 
 
 def test_the_first_word_offers_commands_then_the_programs_here_as_dot_slash():
-    from sshcentral.gui.tab_completion import build_options, plan_for
+    from shellcentral.gui.tab_completion import build_options, plan_for
     plan = plan_for("ru", HOME)
     assert plan.commands and plan.folder == HOME
     options = build_options(plan, _entries(HOME), {"ls", "rm", "run-parts", "rustc"})
@@ -125,7 +125,7 @@ def test_the_first_word_offers_commands_then_the_programs_here_as_dot_slash():
 
 
 def test_a_path_lists_its_folder_folders_first_and_dotfiles_only_when_asked():
-    from sshcentral.gui.tab_completion import build_options, plan_for
+    from shellcentral.gui.tab_completion import build_options, plan_for
     plan = plan_for("vi src/", HOME)
     assert plan.folder == HOME + "/src" and plan.base == "" and plan.dirpart == "src/"
     options = build_options(plan, _entries(HOME + "/src"))
@@ -148,7 +148,7 @@ def test_a_path_lists_its_folder_folders_first_and_dotfiles_only_when_asked():
     ("cat 'My", "'My File.txt'"),
 ])
 def test_a_name_with_a_space_goes_on_the_line_as_one_word(line, text):
-    from sshcentral.gui.tab_completion import build_options, plan_for
+    from shellcentral.gui.tab_completion import build_options, plan_for
     (option,) = build_options(plan_for(line, HOME), _entries(HOME))
     assert option == text and option.display == "My File.txt"
 
@@ -159,19 +159,19 @@ def test_a_name_with_a_space_goes_on_the_line_as_one_word(line, text):
     ("a;b|c", r"a\;b\|c"),
 ])
 def test_special_characters_are_quoted(name, written):
-    from sshcentral.gui.tab_completion import word_for_line
+    from shellcentral.gui.tab_completion import word_for_line
     assert word_for_line(name) == written
 
 
 def test_what_is_typed_is_the_rest_or_backspaces_and_the_new_word():
-    from sshcentral.gui.tab_completion import keystrokes
+    from shellcentral.gui.tab_completion import keystrokes
     assert keystrokes("cat My", "cat My\\ File.txt ") == "\\ File.txt "
     assert keystrokes("cat my", "cat My\\ File.txt ") == "\x7f\x7fMy\\ File.txt "
 
 
 # ------------------------------------------------------------------ the prompt
 def test_the_osc_7_is_never_drawn_and_tells_the_folder_and_the_line(term):
-    from sshcentral.gui.tab_completion import PromptTracker
+    from shellcentral.gui.tab_completion import PromptTracker
     tracker = PromptTracker(term.screen)
     term.feed_filter = tracker.filter
     show(term, b"Welcome\r\n" + PROMPT + b"\x1b]7;file://box/home/u/My%20Dir\x07")
@@ -196,7 +196,7 @@ def test_the_osc_7_is_never_drawn_and_tells_the_folder_and_the_line(term):
 def test_kshs_prompt_delimiters_around_the_osc_7_take_no_text_with_them(term, pieces):
     """ksh's PS1 has ^A around what takes no room; the screen drops the
     text after a ^A in its run, so the ^A next to the OSC 7 go with it."""
-    from sshcentral.gui.tab_completion import PromptTracker
+    from shellcentral.gui.tab_completion import PromptTracker
     tracker = PromptTracker(term.screen)
     term.feed_filter = tracker.filter
     for piece in pieces:
@@ -206,7 +206,7 @@ def test_kshs_prompt_delimiters_around_the_osc_7_take_no_text_with_them(term, pi
 
 
 def test_a_line_longer_than_the_terminal_is_read_whole(term):
-    from sshcentral.gui.tab_completion import PromptTracker
+    from shellcentral.gui.tab_completion import PromptTracker
     tracker = PromptTracker(term.screen)
     term.feed_filter = tracker.filter
     show(term, PROMPT + OSC7_HOME)
@@ -223,8 +223,8 @@ def test_the_setup_is_one_command_that_fits_the_start_line(kind):
     start: a single command group; with the mark that line stays under QNX's
     255-character input buffer (with the ls alias too long, the line holds
     the set-up alone: see SshSessionWidget._ls_try_send)."""
-    from sshcentral.gui import session_widgets as sw
-    from sshcentral.gui.tab_completion import probe_answer, probe_path, setup_part
+    from shellcentral.gui import session_widgets as sw
+    from shellcentral.gui.tab_completion import probe_answer, probe_path, setup_part
     part = setup_part(kind)
     assert part and "\r" not in part and "\n" not in part and part.rstrip().endswith("}")
     assert len(" " + "; ".join([part, sw._LS_END]) + "\r") <= sw._LINE_MAX < 255
@@ -241,7 +241,7 @@ class _NoConnection:
 
 
 def _completer(term, kind, mode_value, mode, typed=b"cat r"):
-    from sshcentral.gui.tab_completion import TabCompleter
+    from shellcentral.gui.tab_completion import TabCompleter
     mode(mode_value)
     completer = TabCompleter(term, _NoConnection(), term.sent.append)
     QTest.qWait(50)                                  # (its probe: no answer)
@@ -277,7 +277,7 @@ def test_the_setting_and_the_shell_decide_who_takes_the_tab(term, mode, mode_val
 
 
 def test_without_a_reported_prompt_the_tab_is_the_shells(term, mode):
-    from sshcentral.gui.tab_completion import TabCompleter
+    from shellcentral.gui.tab_completion import TabCompleter
     mode("list")
     completer = TabCompleter(term, _NoConnection(), term.sent.append)
     try:
@@ -326,7 +326,7 @@ def test_the_only_match_is_typed_at_once_quoted(term, mode):
 def _target(ssh_server, kind="ash", hang=0.0, shell_log=None):
     """The loopback server as a small target: its exec channel answers the
     probe and the listings; its shell prints a prompt and runs the setup."""
-    from sshcentral.gui import tab_completion as tc
+    from shellcentral.gui import tab_completion as tc
     server = ssh_server.server
 
     def run(channel, cmd):
@@ -397,7 +397,7 @@ class _ScriptedShell:
                         if b"7;file://" in line:         # the prompt's set-up
                             self.set_up = True
                         if b"7719" in line:              # the start line's mark
-                            reply += b"\x1b]7719;sshcentral\x07"
+                            reply += b"\x1b]7719;shellcentral\x07"
                         out += reply + self.prompt()
                         line = b""
                     elif ch == b"\x7f":
@@ -434,12 +434,12 @@ def ssh_tab(qapp, ssh_server, mode, monkeypatch):
     """Opens SSH tabs on the loopback server. A busy test machine can take
     longer than the 2 s a Tab waits: here it waits longer (but in the test
     of that wait)."""
-    from sshcentral.gui import qtutil
-    from sshcentral.gui.session_widgets import SshSessionWidget
-    from sshcentral.gui.tab_completion import TabCompleter
+    from shellcentral.gui import qtutil
+    from shellcentral.gui.session_widgets import SshSessionWidget
+    from shellcentral.gui.tab_completion import TabCompleter
     monkeypatch.setattr(TabCompleter, "FALLBACK_S", 15.0)
     monkeypatch.setattr(TabCompleter, "LOOKUP_S", 15.0)
-    from sshcentral.gui import session_widgets
+    from shellcentral.gui import session_widgets
     monkeypatch.setattr(session_widgets, "_LS_GIVE_UP_S", 60.0)
     monkeypatch.setattr(session_widgets, "_LS_HOLD_MS", 30000)
     # The loopback server forgets a channel it accepted at its next accept
@@ -473,7 +473,7 @@ def ssh_tab(qapp, ssh_server, mode, monkeypatch):
 
 
 def test_end_to_end_the_list_opens_inserts_and_the_setup_stays_hidden(ssh_server, ssh_tab):
-    from sshcentral.gui.tab_completion import TabCompleter
+    from shellcentral.gui.tab_completion import TabCompleter
     shell = _target(ssh_server, "ash")
     widget = ssh_tab()
     assert wait_until(lambda: widget._tabs is not None and widget._tabs.tracker.cwd == HOME), \
@@ -506,7 +506,7 @@ def test_end_to_end_the_list_opens_inserts_and_the_setup_stays_hidden(ssh_server
 
 
 def test_one_ls_per_folder_within_the_cache_time(ssh_server, ssh_tab, monkeypatch):
-    from sshcentral.gui.tab_completion import ListingCache
+    from shellcentral.gui.tab_completion import ListingCache
     shell = _target(ssh_server, "ash")
     widget = ssh_tab()
     assert wait_until(lambda: widget._tabs is not None and widget._tabs.tracker.cwd == HOME), \
@@ -530,14 +530,14 @@ def test_one_ls_per_folder_within_the_cache_time(ssh_server, ssh_tab, monkeypatc
 
 
 def test_a_tab_waits_two_seconds_for_the_target_at_most():
-    from sshcentral.gui.tab_completion import ListingCache, TabCompleter
+    from shellcentral.gui.tab_completion import ListingCache, TabCompleter
     assert TabCompleter.FALLBACK_S == 2.0 and TabCompleter.LOOKUP_S <= 5.0
     assert 2.0 <= ListingCache.TTL <= 10.0           # "a few seconds" per folder
 
 
 def test_a_target_that_does_not_answer_in_time_gets_the_tab_itself(ssh_server, ssh_tab,
                                                                     monkeypatch):
-    from sshcentral.gui.tab_completion import TabCompleter
+    from shellcentral.gui.tab_completion import TabCompleter
     shell = _target(ssh_server, "ash", hang=3.0)
     widget = ssh_tab()
     assert wait_until(lambda: widget._tabs is not None and widget._tabs.tracker.cwd == HOME), \
@@ -560,8 +560,8 @@ def test_a_target_that_does_not_answer_in_time_gets_the_tab_itself(ssh_server, s
 
 def test_bash_on_auto_keeps_its_own_tab_with_programs_added(ssh_server, ssh_tab):
     """bash keeps its own Tab; the start line only adds the first-word rule
-    (./programs), and the prompt is not set up for SSH Central's list."""
-    from sshcentral.gui.tab_completion import BASH_FIRST_WORD
+    (./programs), and the prompt is not set up for Shell Central's list."""
+    from shellcentral.gui.tab_completion import BASH_FIRST_WORD
     shell = _target(ssh_server, "bash")
     widget = ssh_tab()
     assert wait_until(lambda: widget._tabs is not None and widget._tabs.kind == "bash")
@@ -576,7 +576,7 @@ def test_bash_on_auto_keeps_its_own_tab_with_programs_added(ssh_server, ssh_tab)
 
 # ------------------------------------------- never: Windows, serial, local
 def test_a_windows_target_gets_no_lookup_and_keeps_its_tab(ssh_server, ssh_tab):
-    from sshcentral.gui.tab_completion import PROBE, TabCompleter
+    from shellcentral.gui.tab_completion import PROBE, TabCompleter
     shell = _target(ssh_server, "ash")
     windows = ssh_server.server._run
 
@@ -608,8 +608,8 @@ def test_a_windows_target_gets_no_lookup_and_keeps_its_tab(ssh_server, ssh_tab):
 
 def test_a_serial_tab_has_no_list(qapp, monkeypatch):
     from PySide6.QtCore import QThread
-    from sshcentral.gui import session_widgets as sw
-    from sshcentral.gui.tab_completion import TabCompleter
+    from shellcentral.gui import session_widgets as sw
+    from shellcentral.gui.tab_completion import TabCompleter
 
     class NoOpen(QThread):
         ok = sw._SerialConnectThread.ok
@@ -636,8 +636,8 @@ def test_a_serial_tab_has_no_list(qapp, monkeypatch):
 
 
 def test_a_local_terminal_has_no_list(qapp, monkeypatch):
-    from sshcentral.gui import local_terminal
-    from sshcentral.gui.tab_completion import TabCompleter
+    from shellcentral.gui import local_terminal
+    from shellcentral.gui.tab_completion import TabCompleter
     sent = []
     monkeypatch.setattr(local_terminal.LocalTerminalWidget, "_start", lambda self: None)
     monkeypatch.setattr(local_terminal.LocalTerminalWidget, "_on_keys",
@@ -655,8 +655,8 @@ def test_a_local_terminal_has_no_list(qapp, monkeypatch):
 
 # ------------------------------------------------------------------ the setting
 def test_the_setting_is_offered_in_settings_and_the_dialog(qapp, mode):
-    from sshcentral.gui import settings, settings_api
-    from sshcentral.gui.settings_dialog import SettingsDialog
+    from shellcentral.gui import settings, settings_api
+    from shellcentral.gui.settings_dialog import SettingsDialog
     assert settings.DEFAULTS["tab_completion"] == "auto"
     field = {f["key"]: f for s in settings_api.schema()["sections"]
              for f in s["fields"]}["tab_completion"]
@@ -677,13 +677,13 @@ def test_the_setting_is_offered_in_settings_and_the_dialog(qapp, mode):
 def test_a_file_name_with_a_control_character_is_never_offered():
     """ls writes names as they are: a carriage return in a name, typed into
     the shell, ran what followed it ('aa\\rreboot\\rb' ran reboot)."""
-    from sshcentral.gui.tab_completion import parse_ls
+    from shellcentral.gui.tab_completion import parse_ls
     assert parse_ls(["aa\rreboot\rb", "ok.txt", "esc\x1b[2Jx", "tab\there", "del\x7f"]) == [
         ("ok.txt", "file")]
 
 
 def test_a_command_name_that_is_not_plain_is_never_offered():
-    from sshcentral.gui.tab_completion import Completion, build_options, plan_for
+    from shellcentral.gui.tab_completion import Completion, build_options, plan_for
     plan = plan_for("ev", "/home/u")
     options = build_options(plan, [], ["evil;reboot", "evince", "ev$(x)"])
     offered = [str(o) for o in options if isinstance(o, Completion)]
@@ -716,7 +716,7 @@ def test_bash_offers_the_folders_programs_on_the_first_word(tmp_path, posix):
     (bash as sh), and a user's noglob stays as it was."""
     import os
     import subprocess
-    from sshcentral.gui.tab_completion import BASH_FIRST_WORD
+    from shellcentral.gui.tab_completion import BASH_FIRST_WORD
     # process substitution is not parsed in POSIX mode before bash 5.1: the
     # whole start line would fail there
     assert "<(" not in BASH_FIRST_WORD and ">(" not in BASH_FIRST_WORD
@@ -756,8 +756,8 @@ def test_ksh_with_the_ls_alias_on_linux_gets_both_in_its_one_line(ssh_server, ss
     4095) the ls alias and the Tab list's set-up go out together; the line was
     cut to the set-up alone, losing the colours. Elsewhere (QNX: 255) the line
     stays under 250: the set-up alone."""
-    from sshcentral.gui import session_widgets as sw
-    from sshcentral.gui.tab_completion import setup_part
+    from shellcentral.gui import session_widgets as sw
+    from shellcentral.gui.tab_completion import setup_part
     shell = _target(ssh_server, "ksh")
     run = ssh_server.server._run
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """
-Release helper for sshcentral:  check -> test -> build -> upload.
+Release helper for shellcentral:  check -> test -> build -> upload.
 
 A release is the commit at the tip of main, exactly as GitHub's CI tested it.
 Before anything is built, this checks, and lists everything that is not so:
@@ -9,11 +9,11 @@ Before anything is built, this checks, and lists everything that is not so:
     git does not have, nothing ignored inside the package but the bundled
     app's zip), and
     main is pushed (HEAD is where main is on GitHub);
-  * sshcentral/__init__.py already says the version - the bump is a commit of
+  * shellcentral/__init__.py already says the version - the bump is a commit of
     its own, so CI tests it - and CHANGELOG.md has a "## X.Y.Z" section;
   * the version is not on PyPI yet, and a vX.Y.Z tag, if there is one, is on
     this commit;
-  * sshcentral/bin/sshcentral-gui.zip - the bundled Windows app, one folder
+  * shellcentral/bin/shellcentral-gui.zip - the bundled Windows app, one folder
     zipped (python scripts/build_exe.py writes it) - is there, is that app, and
     is newer than the last change to the package (an app built before the last
     commit is not that commit);
@@ -28,7 +28,7 @@ asks for the PyPI token unless TWINE_PASSWORD is set; the token is never
 written down here. At the end it prints the tag and GitHub release steps, and
 the release notes are in build/release-notes-X.Y.Z.md. The GitHub release
 carries the single-file exe (python scripts/build_exe.py --onefile writes
-dist/sshcentral-gui.exe; building the wheel leaves it there).
+dist/shellcentral-gui.exe; building the wheel leaves it there).
 
 Usage
 -----
@@ -57,16 +57,16 @@ from pathlib import Path
 from typing import Callable, Optional
 
 ROOT = Path(__file__).resolve().parent.parent
-INIT = ROOT / "sshcentral" / "__init__.py"
+INIT = ROOT / "shellcentral" / "__init__.py"
 CHANGELOG = ROOT / "CHANGELOG.md"
-# the bundled Windows app (one folder, zipped) the wheel ships: sshcentral/bundled.py
-APP_ZIP = ROOT / "sshcentral" / "bin" / "sshcentral-gui.zip"
-APP_ZIP_IN_WHEEL = "sshcentral/bin/sshcentral-gui.zip"
-APP_EXE = "sshcentral-gui.exe"            # at the zip's top level, beside _internal/
+# the bundled Windows app (one folder, zipped) the wheel ships: shellcentral/bundled.py
+APP_ZIP = ROOT / "shellcentral" / "bin" / "shellcentral-gui.zip"
+APP_ZIP_IN_WHEEL = "shellcentral/bin/shellcentral-gui.zip"
+APP_EXE = "shellcentral-gui.exe"            # at the zip's top level, beside _internal/
 # the single-file exe for the GitHub release page (build_exe.py --onefile)
-ONEFILE = ROOT / "dist" / "sshcentral-gui.exe"
+ONEFILE = ROOT / "dist" / "shellcentral-gui.exe"
 CI_WORKFLOW = ".github/workflows/ci.yml"
-PACKAGE = "sshcentral"
+PACKAGE = "shellcentral"
 
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 CI_POLL_SECONDS = 60             # 45 polls fit in the anonymous 60 an hour
@@ -110,7 +110,7 @@ def tree_problems() -> list:
         if code == "??":
             unknown.append(path)
         elif code == "!!":
-            if (path.startswith("sshcentral/") and path not in PACKED_THOUGH_IGNORED
+            if (path.startswith("shellcentral/") and path not in PACKED_THOUGH_IGNORED
                     and "__pycache__/" not in path and not path.endswith(".pyc")):
                 packed.append(path)
         elif code.strip():
@@ -130,11 +130,11 @@ def tree_problems() -> list:
 
 
 def current_version() -> str:
-    # The version lives ONLY in sshcentral/__init__.py; pyproject reads it
+    # The version lives ONLY in shellcentral/__init__.py; pyproject reads it
     # dynamically (tool.setuptools.dynamic), so there's a single source of truth.
     m = re.search(r'__version__\s*=\s*"([^"]+)"', INIT.read_text(encoding="utf-8"))
     if not m:
-        raise ReleaseError("Could not find __version__ in sshcentral/__init__.py")
+        raise ReleaseError("Could not find __version__ in shellcentral/__init__.py")
     return m.group(1)
 
 
@@ -163,7 +163,7 @@ def github_repo(url: str) -> Optional[tuple]:
 
 
 def _get_json(url: str, token: Optional[str] = None):
-    headers = {"User-Agent": "sshcentral-release", "Accept": "application/vnd.github+json"}
+    headers = {"User-Agent": "shellcentral-release", "Accept": "application/vnd.github+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, headers=headers)
@@ -297,7 +297,7 @@ def app_problem() -> Optional[str]:
     wrong = zip_is_app(APP_ZIP)
     if wrong:
         return f"{APP_ZIP} is not the bundled app - {wrong}: build it with {build}."
-    changed = int(git("log", "-1", "--format=%ct", "--", "sshcentral") or 0)
+    changed = int(git("log", "-1", "--format=%ct", "--", "shellcentral") or 0)
     built = APP_ZIP.stat().st_mtime
     if built + 1 < changed:
         return (f"{APP_ZIP} was built {time.ctime(built)}, before the last change to the "
@@ -312,7 +312,7 @@ def preflight(version: str, args) -> str:
     current = current_version()
     if current != version:
         problems.append(
-            f'sshcentral/__init__.py says {current}. Set __version__ = "{version}" in a '
+            f'shellcentral/__init__.py says {current}. Set __version__ = "{version}" in a '
             f"commit of its own (with the changelog), push it, and let CI pass.")
     if not args.skip_changelog and changelog_section(version) is None:
         problems.append(f"CHANGELOG.md has no '## {version}' section.")
@@ -371,10 +371,10 @@ def wheel_app_problem() -> Optional[str]:
             return f"the wheel does not contain {APP_ZIP_IN_WHEEL}"
         if wheel.getinfo(APP_ZIP_IN_WHEEL).file_size != APP_ZIP.stat().st_size:
             return f"the wheel's {APP_ZIP_IN_WHEEL} is not {APP_ZIP}"
-        old = [n for n in names if n.startswith("sshcentral/bin/") and n.endswith(".exe")]
+        old = [n for n in names if n.startswith("shellcentral/bin/") and n.endswith(".exe")]
         if old:
             return (f"the wheel carries {', '.join(old)} as well: a single-file exe left "
-                    f"in sshcentral/bin - remove it")
+                    f"in shellcentral/bin - remove it")
     return None
 
 
@@ -419,13 +419,13 @@ def write_notes(version: str) -> Optional[Path]:
 
 def next_steps(version: str, head: str, notes: Optional[Path]) -> str:
     repo = github_repo(git("remote", "get-url", "origin", check=False)) or ("OWNER", "REPO")
-    lines = [f'  git -C "{ROOT}" tag -a v{version} -m "SSH Central {version}" {head[:7]}',
+    lines = [f'  git -C "{ROOT}" tag -a v{version} -m "Shell Central {version}" {head[:7]}',
              f'  git -C "{ROOT}" push origin v{version}',
              f"  GitHub release: https://github.com/{repo[0]}/{repo[1]}/releases/new"
-             f"?tag=v{version}&title=SSH Central%20{version}"]
+             f"?tag=v{version}&title=Shell Central%20{version}"]
     if notes:
         lines.append(f"    notes:  {notes}")
-    changed = int(git("log", "-1", "--format=%ct", "--", "sshcentral", check=False) or 0)
+    changed = int(git("log", "-1", "--format=%ct", "--", "shellcentral", check=False) or 0)
     if ONEFILE.is_file() and ONEFILE.stat().st_mtime + 1 >= changed:
         digest = hashlib.sha256(ONEFILE.read_bytes()).hexdigest().upper()
         lines.append(f"    attach: {ONEFILE}  (SHA256 {digest[:16]}...)")
@@ -437,8 +437,8 @@ def next_steps(version: str, head: str, notes: Optional[Path]) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Check, build and publish sshcentral.")
-    ap.add_argument("version", help="X.Y.Z: the version sshcentral/__init__.py says")
+    ap = argparse.ArgumentParser(description="Check, build and publish shellcentral.")
+    ap.add_argument("version", help="X.Y.Z: the version shellcentral/__init__.py says")
     ap.add_argument("--dry-run", action="store_true",
                     help="every check, the tests and the build; no upload")
     ap.add_argument("--wait-ci", action="store_true",
@@ -453,11 +453,11 @@ def main(argv=None) -> int:
                     help="release even if CHANGELOG.md has no section for it")
     ap.add_argument("--no-exe", action="store_true",
                     help="allow a wheel without the bundled Windows app "
-                         "(sshcentral/bin/sshcentral-gui.zip)")
+                         "(shellcentral/bin/shellcentral-gui.zip)")
     args = ap.parse_args(argv)
     version = args.version.strip()
     if not VERSION_RE.match(version):
-        print("Give the version as X.Y.Z - the one sshcentral/__init__.py says.",
+        print("Give the version as X.Y.Z - the one shellcentral/__init__.py says.",
               file=sys.stderr)
         return 2
     uploading = False

@@ -36,7 +36,7 @@ def wait_until(predicate, timeout=20.0):
 
 @pytest.fixture()
 def term(qapp):
-    from sshcentral.gui import vt100
+    from shellcentral.gui import vt100
     window = Window()
     widget = vt100.Vt100Terminal(send_fn=lambda data: None)
     window.setCentralWidget(widget)
@@ -53,7 +53,7 @@ def copied(term):
 
 
 def test_copy_all_is_the_whole_history_as_save_output_has_it(term, tmp_path, monkeypatch):
-    from sshcentral.gui import settings
+    from shellcentral.gui import settings
     monkeypatch.setattr(settings, "get", lambda key, _real=settings.get:
                         2000 if key == "term_scrollback" else _real(key))
     for i in range(3000):
@@ -76,7 +76,7 @@ def test_a_small_history_is_copied_without_a_question(term, monkeypatch):
 
 
 def big(term, monkeypatch, answer):
-    from sshcentral.gui import vt100
+    from shellcentral.gui import vt100
     monkeypatch.setattr(vt100, "_COPY_ALL_MAX", 4000)
     asked = []
     monkeypatch.setattr(term, "_ask_big_copy",
@@ -123,7 +123,7 @@ def test_above_the_limit_save_as_zipped_html(term, monkeypatch):
 
 def test_every_terminal_row_has_copy_all_before_save_output(qapp):
     from PySide6.QtWidgets import QAbstractButton
-    from sshcentral.gui.session_widgets import SerialSessionWidget, SshSessionWidget
+    from shellcentral.gui.session_widgets import SerialSessionWidget, SshSessionWidget
 
     def labels(widget):
         return [b.text().strip() or b.toolTip() for b in widget.toolbar.findChildren(
@@ -141,6 +141,6 @@ def test_every_terminal_row_has_copy_all_before_save_output(qapp):
             widget.close_session()
             widget.deleteLater()
     import inspect
-    from sshcentral.gui import local_terminal
+    from shellcentral.gui import local_terminal
     source = inspect.getsource(local_terminal.LocalTerminalWidget.__init__)
     assert "row.addWidget(copy_all); row.addWidget(save)" in source

@@ -59,8 +59,8 @@ def answer(monkeypatch):
 # --------------------------------------------------------------------------- #
 @pytest.fixture()
 def window(qapp):
-    from sshcentral.gui import settings
-    from sshcentral.gui.main_window import MainWindow
+    from shellcentral.gui import settings
+    from shellcentral.gui.main_window import MainWindow
     settings.save({"sessions_pinned": False, "compact_ribbon": False})
 
     class Window(MainWindow):
@@ -122,7 +122,7 @@ def test_a_click_outside_closes_the_floating_panel(window):
 
 
 def test_pinned_the_panel_sits_beside_the_page_and_is_remembered(window):
-    from sshcentral.gui import settings
+    from shellcentral.gui import settings
     window.toggle_sidebar(True)
     window._sessions_panel.pin_button.click()               # pin the open panel
     assert not window._sidebar_dock.isHidden()
@@ -147,7 +147,7 @@ def test_the_sessions_dock_cannot_be_closed_or_floated_away(window):
 
 
 def test_the_shortcut_works_in_a_terminal_and_ctrl_b_stays_the_shells(window):
-    from sshcentral.gui.vt100 import Vt100Terminal
+    from shellcentral.gui.vt100 import Vt100Terminal
     keys = [k.toString() for k in window._sidebar_act.shortcuts()]
     assert keys == ["Ctrl+Shift+B", "Ctrl+B"]
     claims = Vt100Terminal._claims
@@ -161,7 +161,7 @@ def test_the_shortcut_works_in_a_terminal_and_ctrl_b_stays_the_shells(window):
 
 
 def test_open_now_and_saved(window):
-    from sshcentral.gui.sessions_panel import ROLE_COUNT, ROLE_KIND, ROLE_PAGE
+    from shellcentral.gui.sessions_panel import ROLE_COUNT, ROLE_KIND, ROLE_PAGE
     window.store.save({"name": "count-me", "type": "ssh", "host": "10.0.0.9",
                        "user": "myuser"})
     page = _Page("count-me")
@@ -192,7 +192,7 @@ def test_open_now_and_saved(window):
 
 
 def test_a_group_folds(window):
-    from sshcentral.gui.sessions_panel import ROLE_KIND
+    from shellcentral.gui.sessions_panel import ROLE_KIND
     window.store.save({"name": "fold-me", "type": "ssh", "host": "10.0.0.9"})
     try:
         window.refresh_sessions()
@@ -210,7 +210,7 @@ def test_a_group_folds(window):
 
 
 def test_split_view_keeps_the_tab_row_and_the_panel(window):
-    from sshcentral.gui.vt100 import Vt100Terminal
+    from shellcentral.gui.vt100 import Vt100Terminal
     pages = []
     for i in range(2):
         page = _Page(f"s{i}")
@@ -256,13 +256,13 @@ def test_the_start_page_tiles_do_what_they_say(window, monkeypatch):
     calls = []
     monkeypatch.setattr(window, "new_session", lambda *a, **k: calls.append("new"))
     monkeypatch.setattr(window, "open_local_terminal", lambda *a: calls.append("local"))
-    from sshcentral.gui.start_page import StartPage
+    from shellcentral.gui.start_page import StartPage
     page = StartPage(window, window.store)
     try:
         page.tiles["new"].click()
         page.tiles["local"].click()
         assert calls == ["new", "local"]
-        assert "SSH Central" in page.footer.text()
+        assert "Shell Central" in page.footer.text()
     finally:
         page.deleteLater()
 
@@ -285,7 +285,7 @@ def test_the_new_menu_has_a_row_for_each_way_in_and_no_camera(window):
 
 
 def test_save_a_session_does_not_connect(window, monkeypatch):
-    from sshcentral.gui import main_window as module
+    from shellcentral.gui import main_window as module
 
     class Dialog:
         rb = {}
@@ -319,7 +319,7 @@ def test_save_a_session_does_not_connect(window, monkeypatch):
 
 
 def test_quick_connect_reads_what_was_typed():
-    from sshcentral.gui.main_window import quick_connect_fields as fields
+    from shellcentral.gui.main_window import quick_connect_fields as fields
     assert fields("myuser@10.0.0.5:2222") == {"prefer_type": "ssh", "prefill_user": "myuser",
                                               "prefill_host": "10.0.0.5", "prefill_port": 2222}
     assert fields("target-ecu") == {"prefer_type": "ssh", "prefill_host": "target-ecu"}
@@ -346,8 +346,8 @@ def test_quick_connect_opens_a_saved_session_by_its_name(window, monkeypatch):
 
 
 def test_compact_layout_reaches_every_page_and_is_remembered(window):
-    from sshcentral.gui import settings
-    from sshcentral.gui.session_tabs import COMPACT_ROW_HEIGHT, ROW_HEIGHT
+    from shellcentral.gui import settings
+    from shellcentral.gui.session_tabs import COMPACT_ROW_HEIGHT, ROW_HEIGHT
     page = _Page()
     window._host_session_widget(page, "fake", name="fake")
     assert page.compact is False and window._tab_row.height() == ROW_HEIGHT
@@ -411,7 +411,7 @@ def test_a_tab_shows_its_kind_and_its_state(window):
 
 
 def test_a_page_bar_mirrors_its_pages(qapp):
-    from sshcentral.gui.page_bar import PageBar, PageTabs
+    from shellcentral.gui.page_bar import PageBar, PageTabs
     tabs = PageTabs()
     bar = PageBar(tabs)
     try:
@@ -439,7 +439,7 @@ def test_a_page_bar_mirrors_its_pages(qapp):
 
 def test_the_intro_is_three_lines_and_leaves_chips_out_when_narrow():
     import re
-    from sshcentral.gui import intro
+    from shellcentral.gui import intro
     chips = intro.ssh_chips({"name": "target-ecu", "host": "10.0.0.12", "port": 22,
                              "user": "myuser", "use_jump": True, "jhost": "10.0.0.5"},
                             "Linux")
@@ -451,7 +451,7 @@ def test_the_intro_is_three_lines_and_leaves_chips_out_when_narrow():
         return plain[:-2].split("\r\n")
 
     wide = lines(140)
-    assert len(wide) == 3 and "SSH Central" in wide[0] and "toolkit" in wide[2]
+    assert len(wide) == 3 and "Shell Central" in wide[0] and "toolkit" in wide[2]
     assert all(len(line) == len(wide[0]) for line in wide)   # a closed frame
     for part in ("SSH session", "target-ecu", "myuser@10.0.0.12:22", "Linux", "via 10.0.0.5"):
         assert part in wide[1]
@@ -461,7 +461,7 @@ def test_the_intro_is_three_lines_and_leaves_chips_out_when_narrow():
 
 
 def test_a_host_that_hides_the_sessions_gets_no_icon(qapp):
-    from sshcentral.gui.main_window import MainWindow, WindowOptions
+    from shellcentral.gui.main_window import MainWindow, WindowOptions
     holder = QWidget()
     win = MainWindow(holder, WindowOptions(embedded=True, sidebar=False, home=False))
     holder.show()
@@ -486,7 +486,7 @@ def test_a_host_that_hides_the_sessions_gets_no_icon(qapp):
 # --------------------------------------------------------------------------- #
 @pytest.fixture()
 def browser(qapp, ssh, ssh_server, tmp_path):
-    from sshcentral.gui.file_browser import FileBrowser
+    from shellcentral.gui.file_browser import FileBrowser
     root = ssh_server.root
     (root / "docs").mkdir()
     (root / "docs" / "inner.txt").write_text("inner")
@@ -527,7 +527,7 @@ def test_both_panes_have_turboadbs_buttons_with_icons(browser):
 
 
 def test_the_button_row_wraps_rather_than_widen_the_pane(qapp):
-    from sshcentral.gui.widgets import ops_row
+    from shellcentral.gui.widgets import ops_row
     row, buttons = ops_row([(name, lambda: None, "") for name in OPS[:-1]], lambda: None)
     layout = row.layout()
     wide = sum(b.sizeHint().width() for b in buttons)
@@ -536,7 +536,7 @@ def test_the_button_row_wraps_rather_than_widen_the_pane(qapp):
 
 
 def test_a_standalone_remote_browser_keeps_download_and_upload(qapp, ssh):
-    from sshcentral.gui.sftp_browser import SftpBrowser
+    from shellcentral.gui.sftp_browser import SftpBrowser
     pane = SftpBrowser(ssh)
     try:
         assert list(pane.ops_buttons) == ["New folder", "New file", "Edit", "Rename",
@@ -649,7 +649,7 @@ def test_remote_new_file_never_replaces_one(browser):
 
 
 def test_remote_copy_paste_copies_on_the_remote_host(browser, answer):
-    from sshcentral.gui import transfer_log as tl
+    from shellcentral.gui import transfer_log as tl
     remote = browser.remote
     select(remote.tree, "alpha.txt")
     browser.copy_remote()
@@ -719,7 +719,7 @@ def test_the_lists_claim_ctrl_c_and_ctrl_v_over_a_hosts_shortcut(browser):
 
 
 def test_open_copies_a_remote_file_and_sends_its_saves_back(browser, monkeypatch, answer):
-    from sshcentral.gui import file_open
+    from shellcentral.gui import file_open
     opened = []
     monkeypatch.setattr(file_open, "how_to_open", lambda name: (file_open.OPEN, ""))
     monkeypatch.setattr(file_open, "start", lambda path: opened.append(path) or True)
@@ -782,7 +782,7 @@ def _put(browser, name, data):
 def test_a_double_clicked_picture_opens_in_its_app_not_the_editor(browser, monkeypatch):
     """The bench (a head unit's QNX): a PNG double-clicked in the Files tab
     went to the text editor, which only said it "looks like a binary file"."""
-    from sshcentral.gui import file_open
+    from shellcentral.gui import file_open
     entry = _put(browser, "logo.png", b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
     opened, edited = [], []
     monkeypatch.setattr(file_open, "how_to_open", lambda name: (file_open.OPEN, ""))
@@ -807,7 +807,7 @@ def test_a_double_clicked_text_file_opens_in_the_editor(browser, monkeypatch):
 def test_a_file_the_editor_finds_binary_opens_in_its_app(browser, monkeypatch):
     """No extension says what it is (common on a target): the editor reads it,
     finds it is not text, and hands it to its app on this PC."""
-    from sshcentral.gui import file_open
+    from shellcentral.gui import file_open
     entry = _put(browser, "splash", b"\0\1\2 not text")
     opened = []
     monkeypatch.setattr(file_open, "how_to_open", lambda name: (file_open.OPEN, ""))
@@ -821,7 +821,7 @@ def test_a_file_the_editor_finds_binary_opens_in_its_app(browser, monkeypatch):
 def test_a_binary_file_no_app_opens_says_so_once(browser, monkeypatch):
     """Not text, and no app on this PC for it: one message, no loop between
     the editor and the app."""
-    from sshcentral.gui import file_open
+    from shellcentral.gui import file_open
     entry = _put(browser, "blob.bin", b"\0" * 64)
     asked = []
     monkeypatch.setattr(file_open, "how_to_open",
@@ -834,7 +834,7 @@ def test_a_binary_file_no_app_opens_says_so_once(browser, monkeypatch):
 
 def test_remote_rows_get_icons_by_kind():
     import stat as st
-    from sshcentral.gui.sftp_browser import kind_glyph
+    from shellcentral.gui.sftp_browser import kind_glyph
     assert kind_glyph("docs", True) == ("folder", "amber")
     assert kind_glyph("lib", True, True) == ("link", "teal")
     assert kind_glyph("photo.JPG", False) == ("image", "purple")
@@ -845,7 +845,7 @@ def test_remote_rows_get_icons_by_kind():
 
 
 def test_copies_are_named_as_explorer_names_them():
-    from sshcentral.gui.sftp_browser import copy_name
+    from shellcentral.gui.sftp_browser import copy_name
     assert copy_name("notes.txt", set()) == "notes - Copy.txt"
     assert copy_name("notes.txt", {"notes - Copy.txt"}) == "notes - Copy (2).txt"
     assert copy_name("my.dir", set(), is_dir=True) == "my.dir - Copy"
@@ -854,7 +854,7 @@ def test_copies_are_named_as_explorer_names_them():
 
 
 def test_a_copy_has_its_own_labels_in_the_history():
-    from sshcentral.gui import transfer_log as tl
+    from shellcentral.gui import transfer_log as tl
     log = tl.TransferLog()
     item_id = log.add("copy", "/srv/a - Copy.txt", "/srv/a.txt")
     log.start(item_id)
@@ -866,7 +866,7 @@ def test_a_copy_has_its_own_labels_in_the_history():
 
 
 def test_programs_are_never_opened_and_scripts_are_edited():
-    from sshcentral.gui import file_open
+    from shellcentral.gui import file_open
     assert file_open.how_to_open("setup.exe")[0] == file_open.REFUSE
     assert file_open.how_to_open("flash.apk")[0] == file_open.REFUSE
     assert file_open.how_to_open("start.sh")[0] == file_open.EDIT
@@ -874,7 +874,7 @@ def test_programs_are_never_opened_and_scripts_are_edited():
 
 
 def test_an_application_wide_sheet_keeps_flat_pane_buttons(qapp):
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     sheet = theme.stylesheet("dark")
     assert 'QPushButton#paneOp[role="ghost"] {' in sheet
     assert "QSplitter#filePanes::handle" in sheet
@@ -888,7 +888,7 @@ def test_an_application_wide_sheet_keeps_flat_pane_buttons(qapp):
 # What the review of the above found
 # --------------------------------------------------------------------------- #
 def _opened(browser, monkeypatch):
-    from sshcentral.gui import file_open
+    from shellcentral.gui import file_open
     opened = []
     monkeypatch.setattr(file_open, "how_to_open", lambda name: (file_open.OPEN, ""))
     monkeypatch.setattr(file_open, "start", lambda path: opened.append(path) or True)
@@ -921,7 +921,7 @@ def test_a_save_waiting_on_a_dropped_look_up_is_sent_after_a_reconnect(browser, 
 
 
 def test_a_cancelled_save_back_is_reported_and_the_next_one_goes(browser, monkeypatch, tmp_path):
-    from sshcentral.gui import sftp_browser as sb
+    from shellcentral.gui import sftp_browser as sb
     copy = _opened(browser, monkeypatch)
     original = sb._TransferThread._download
 
@@ -958,7 +958,7 @@ def test_keeping_the_remote_change_asks_again_at_the_next_save(browser, monkeypa
 
 def test_a_remote_copy_never_writes_its_own_source_in_place(browser, monkeypatch, answer):
     from test_fixes_round2_core import _report_link_counts
-    from sshcentral.gui import transfer_log as tl
+    from shellcentral.gui import transfer_log as tl
     root = browser.root
     (root / "data.bin").write_bytes(b"precious")
     try:
@@ -988,7 +988,7 @@ def test_local_edit_through_a_link_edits_the_file(browser):
         os.symlink(str(target), str(link))
     except (OSError, NotImplementedError):
         pytest.skip("cannot make symbolic links here")
-    from sshcentral.gui.remote_edit import read_local_text, write_local_text
+    from shellcentral.gui.remote_edit import read_local_text, write_local_text
     loaded = read_local_text(str(link))
     write_local_text(str(link), b"edited", stamp=loaded.stamp, mode=loaded.mode)
     assert os.path.islink(str(link))
@@ -996,7 +996,7 @@ def test_local_edit_through_a_link_edits_the_file(browser):
 
 
 def test_hosted_only_ctrl_shift_b_and_not_while_the_host_hides_the_list(qapp):
-    from sshcentral.gui.main_window import MainWindow, WindowOptions
+    from shellcentral.gui.main_window import MainWindow, WindowOptions
     holder = QWidget()
     win = MainWindow(holder, WindowOptions(embedded=True, home=False))
     try:
@@ -1019,7 +1019,7 @@ def test_remote_new_file_folds_case_where_the_remote_does(browser, monkeypatch):
 
 
 def test_windows_names_with_a_colon_are_refused(browser, monkeypatch):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     monkeypatch.setattr(file_browser, "_WINDOWS", True)
     for name in ("C:x", "note.txt:hidden", "a|b"):
         assert not browser.local.do_new_file(name)
@@ -1029,7 +1029,7 @@ def test_windows_names_with_a_colon_are_refused(browser, monkeypatch):
 def test_the_white_delete_glyph_shows_on_a_light_button(qapp):
     from PySide6.QtCore import QSize
     from PySide6.QtGui import QColor, QImage, QPainter
-    from sshcentral.gui import glyphs
+    from shellcentral.gui import glyphs
     image = QImage(QSize(32, 32), QImage.Format_ARGB32)
     image.fill(QColor("#f0f0f0"))
     painter = QPainter(image)
@@ -1041,8 +1041,8 @@ def test_the_white_delete_glyph_shows_on_a_light_button(qapp):
 
 
 def test_opened_copies_go_where_the_environment_says(monkeypatch, tmp_path):
-    from sshcentral.gui import file_open
-    monkeypatch.setenv("SSHCENTRAL_OPENED_DIR", str(tmp_path / "copies"))
+    from shellcentral.gui import file_open
+    monkeypatch.setenv("SHELLCENTRAL_OPENED_DIR", str(tmp_path / "copies"))
     folder = file_open.new_copy_folder()
     assert os.path.dirname(folder) == str(tmp_path / "copies")
 
@@ -1096,7 +1096,7 @@ def test_a_folder_copy_skips_a_file_it_may_not_replace_and_goes_on(browser, monk
 
 
 def test_a_retried_open_still_opens(browser, monkeypatch):
-    from sshcentral.gui import file_open
+    from shellcentral.gui import file_open
     opened = []
     monkeypatch.setattr(file_open, "how_to_open", lambda name: (file_open.OPEN, ""))
     monkeypatch.setattr(file_open, "start", lambda path: opened.append(path) or True)
@@ -1115,7 +1115,7 @@ def test_a_retried_open_still_opens(browser, monkeypatch):
 
 
 def test_reserved_windows_names_are_refused(browser, monkeypatch):
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     monkeypatch.setattr(file_browser, "_WINDOWS", True)
     for name in ("NUL", "con.txt", "COM1", "trailing."):
         assert not browser.local.do_new_file(name), name
@@ -1123,8 +1123,8 @@ def test_reserved_windows_names_are_refused(browser, monkeypatch):
 
 
 def test_only_folders_made_for_opened_files_are_tidied(monkeypatch, tmp_path):
-    from sshcentral.gui import file_open
-    monkeypatch.setenv("SSHCENTRAL_OPENED_DIR", str(tmp_path))
+    from shellcentral.gui import file_open
+    monkeypatch.setenv("SHELLCENTRAL_OPENED_DIR", str(tmp_path))
     ours = file_open.new_copy_folder()
     theirs = tmp_path / "keep-me"
     theirs.mkdir()
@@ -1149,9 +1149,9 @@ def test_remote_rows_get_the_systems_icon_by_type(qapp, ssh, ssh_server, tmp_pat
     """As on TurboADB's device pane: a remote folder gets the system's folder
     icon and a file its type's, looked up by extension on a thread of their own
     (a remote file does not exist here); the ".." row keeps its arrow."""
-    from sshcentral.gui import file_icons
-    from sshcentral.gui.file_browser import FileBrowser
-    from sshcentral.gui.shell_icons import ShellIcons
+    from shellcentral.gui import file_icons
+    from shellcentral.gui.file_browser import FileBrowser
+    from shellcentral.gui.shell_icons import ShellIcons
     colours = {".txt": "#00aa00", "": "#0000aa"}
     asked = []
 
@@ -1194,7 +1194,7 @@ def test_remote_rows_get_the_systems_icon_by_type(qapp, ssh, ssh_server, tmp_pat
 
 def test_a_row_waits_with_its_glyph_and_takes_the_icon_when_it_comes(qapp):
     from PySide6.QtGui import QIcon
-    from sshcentral.gui import file_icons
+    from shellcentral.gui import file_icons
 
     class Shell:
         changed = None
@@ -1238,7 +1238,7 @@ def test_the_parent_rows_say_dir(browser):
 
 def test_this_pcs_owner_column_is_hidden_on_windows(qapp, monkeypatch, tmp_path):
     """Windows keeps no owner a listing can show: the column was always empty."""
-    from sshcentral.gui import file_browser
+    from shellcentral.gui import file_browser
     for windows in (True, False):
         monkeypatch.setattr(file_browser, "_WINDOWS", windows)
         pane = file_browser.LocalPane(str(tmp_path))
@@ -1262,11 +1262,11 @@ def test_the_files_tab_buttons_are_flat_in_any_look(browser):
     assert len(ghost) >= 14 and all(b.isFlat() for b in ghost)
 
 
-def test_sshcentrals_own_windows_use_segoe_ui_not_tahoma(qapp, monkeypatch):
-    """Qt 5 on Windows starts from MS Shell Dlg 2, drawn as Tahoma: SSH Central
+def test_shellcentrals_own_windows_use_segoe_ui_not_tahoma(qapp, monkeypatch):
+    """Qt 5 on Windows starts from MS Shell Dlg 2, drawn as Tahoma: Shell Central
     uses Segoe UI there, as TurboADB (10.5 pt from 1.2: ADB Central's look);
     other systems keep their own font."""
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     monkeypatch.setattr(theme, "_ON_WINDOWS", True)
     font = theme.ui_font()
     assert (font.family(), font.pointSizeF()) == ("Segoe UI", 10.5)
@@ -1276,8 +1276,8 @@ def test_sshcentrals_own_windows_use_segoe_ui_not_tahoma(qapp, monkeypatch):
 
 def test_a_themed_window_takes_the_ui_font_and_inherit_gives_it_back(qapp, monkeypatch):
     from PySide6.QtGui import QFont
-    from sshcentral.gui import theme
-    from sshcentral.gui.main_window import INHERIT_THEME, MainWindow, WindowOptions
+    from shellcentral.gui import theme
+    from shellcentral.gui.main_window import INHERIT_THEME, MainWindow, WindowOptions
     monkeypatch.setattr(theme, "ui_font", lambda: QFont("Segoe UI", 9))
     holder = QWidget()
     win = MainWindow(holder, WindowOptions(embedded=True, home=False, theme="dark"))
@@ -1295,7 +1295,7 @@ def test_a_themed_window_takes_the_ui_font_and_inherit_gives_it_back(qapp, monke
 
 
 def test_the_text_is_turboadbs_size_and_weight(qapp):
-    from sshcentral.gui import theme
+    from shellcentral.gui import theme
     sheet = theme.stylesheet("dark")
     # 10.5 pt from 1.2 (it was 9 pt): the one look with ADB Central
     assert "font-size: 10.5pt" in sheet.split("QWidget {", 1)[1].split("}", 1)[0]
@@ -1317,7 +1317,7 @@ def test_the_text_is_turboadbs_size_and_weight(qapp):
 def test_odd_suffixes_are_no_file_type(qapp):
     """A Maildir message, core.1234 or x.001 would each be a type of its own,
     looked up and kept for good: they get the generic file icon."""
-    from sshcentral.gui.file_icons import type_of
+    from shellcentral.gui.file_icons import type_of
     assert type_of("notes.TXT") == ".txt" and type_of("a.tar.gz") == ".gz"
     for name in ("1700000000.M1P2.host,S=1234:2,S", "core.1234", "x.001", "README",
                  "dump.verylongext", ".bashrc", "f.\u00e9t\u00e9"):
@@ -1325,7 +1325,7 @@ def test_odd_suffixes_are_no_file_type(qapp):
 
 
 def test_waiting_rows_are_grouped_by_what_they_wait_for(qapp):
-    from sshcentral.gui.file_icons import FileIcons
+    from shellcentral.gui.file_icons import FileIcons
     key = FileIcons.wait_key
     assert key("a.txt", False, False) == key("b.TXT", False, False)
     assert key("a.txt", False, False) != key("a.txt", False, True)
@@ -1334,11 +1334,11 @@ def test_waiting_rows_are_grouped_by_what_they_wait_for(qapp):
 
 
 def test_the_owner_column_steps_aside_for_the_names_in_a_narrow_pane(browser):
-    """TurboADB's lists have no Owner column: SSH Central's remote one steps aside
+    """TurboADB's lists have no Owner column: Shell Central's remote one steps aside
     while the names would be cut short, and is back once there is room. (Done
     once a resize is over: hidden from inside the header's own resize, Qt
     crashed.)"""
-    from sshcentral.gui import sftp_browser as sb
+    from shellcentral.gui import sftp_browser as sb
     tree = browser.remote.tree
     head = tree.header()
 

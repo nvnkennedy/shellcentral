@@ -14,9 +14,9 @@ import paramiko
 import pytest
 
 import sshserver
-from sshcentral import SSHConfig, SSHHandler, _transfer
-from sshcentral.exceptions import SSHCommandError, SSHTransferError
-from sshcentral.results import CommandResult
+from shellcentral import SSHConfig, SSHHandler, _transfer
+from shellcentral.exceptions import SSHCommandError, SSHTransferError
+from shellcentral.results import CommandResult
 
 
 def _leftovers(root):
@@ -121,7 +121,7 @@ def test_the_setuid_bit_is_asked_for_only_after_the_data(ssh, ssh_server, tmp_pa
     """What the upload asks the server for, in order (runs on every system):
     the copy's mode without the setuid bit before the data, the exact mode
     after it — then the rename."""
-    import sshcentral._transfer as transfer
+    import shellcentral._transfer as transfer
     target = ssh_server.root / "tool"
     target.write_bytes(b"old")
     old_mode = os.stat(str(target)).st_mode
@@ -186,7 +186,7 @@ def test_a_probe_on_a_dead_link_ends_with_the_transport(make_config, ssh_server,
                         lambda kind, chanid: block.wait(30) and original(kind, chanid))
 
     def probes():
-        return sum(t.name == "sshcentral-liveness" for t in threading.enumerate())
+        return sum(t.name == "shellcentral-liveness" for t in threading.enumerate())
     before = probes()
     handler._link_alive(handler.transport, 0.3)
     assert probes() == before + 1               # still waiting for its answer
@@ -200,7 +200,7 @@ def test_a_probe_on_a_dead_link_ends_with_the_transport(make_config, ssh_server,
 
 # ---------------------------------------------------------------- Paramiko's read-ahead race
 @pytest.mark.skipif(not getattr(_transfer, "_CAN_STOP_PREFETCH", False),
-                    reason="this Paramiko's read-ahead is not driven by SSH Central")
+                    reason="this Paramiko's read-ahead is not driven by Shell Central")
 @pytest.mark.parametrize("lag", [0.0, 0.002, 0.01, 0.03])
 def test_a_late_read_ahead_thread_does_not_fetch_the_file_twice(ssh, ssh_server, tmp_path,
                                                                 monkeypatch, lag):

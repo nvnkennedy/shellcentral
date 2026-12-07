@@ -10,5 +10,5 @@ pyte>=0.8.1       # VT100 emulation for the GUI terminal
 # the GUI's Qt bindings, on Windows where PySide6-Essentials has wheels (see pyproject.toml)
 PySide6-Essentials>=6.5; sys_platform == 'win32' and platform_python_implementation == 'CPython' and python_version < '3.16' and (platform_machine == 'AMD64' or (platform_machine == 'ARM64' and python_version >= '3.9'))
 
-# Optional — the GUI elsewhere: pip install "PySide6-Essentials>=6.5"  (or: pip install "sshcentral[gui]")
-# Optional — the tests: pip install pytest          (or: pip install "sshcentral[test]")
+# Optional — the GUI elsewhere: pip install "PySide6-Essentials>=6.5"  (or: pip install "shellcentral[gui]")
+# Optional — the tests: pip install pytest          (or: pip install "shellcentral[test]")
