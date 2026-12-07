@@ -185,7 +185,7 @@ def test_the_terminal_saves_its_history_with_its_colours(qapp, tmp_path):
         html = (tmp_path / "t.html").read_text(encoding="utf-8")
         red = vt100._PALETTE["red"]
         assert f"color:{red}" in html and ">failed</span> to start" in html
-        assert "background-color:#000000" in html
+        assert f"background-color:{vt100._BG_DEFAULT}" in html       # the terminal's own
         ansi = (tmp_path / "t.dat").read_text(encoding="utf-8")
         assert "\x1b[31mfailed\x1b[0m" in ansi
     finally:
