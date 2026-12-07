@@ -46,9 +46,9 @@ from .exceptions import (
 # how a "force" open finds OUR stale readers on the remote machine without
 # touching any other PowerShell there. Its length must stay a multiple of 3
 # characters (6 UTF-16 bytes -> 8 base64 characters each), or its base64 is no
-# prefix of the command's: 21 characters -> 42 bytes -> exactly 56 base64
-# characters (the space pads "#shellcentral-serial" to that).
-_SERIAL_PS_TAG = "#shellcentral-serial \n\n"
+# prefix of the command's: 24 characters -> 48 bytes -> exactly 64 base64
+# characters (two spaces pad "#shellcentral-serial" to that).
+_SERIAL_PS_TAG = "#shellcentral-serial  \n\n"
 
 
 def _ps_b64(text: str) -> str:
