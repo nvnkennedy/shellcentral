@@ -194,6 +194,23 @@ def test_a_line_whose_mark_never_comes_is_still_not_shown(qapp):
     assert _without_echo(b"other output", echo) == b"other output"
 
 
+def test_an_echo_that_comes_after_the_hold_is_still_left_out():
+    """A slow target echoed the line after the hold had ended: it was shown
+    (seen as a flaky test on a loaded machine)."""
+    from types import SimpleNamespace
+    from sshcentral.gui.session_widgets import SshSessionWidget
+    drop = SshSessionWidget._drop_late_echo
+    echo = b" [ -n \"$KS"
+    me = SimpleNamespace(_late_echo=(echo, time.monotonic() + 5, False))
+    assert drop(me, b"other\r\n") == b"other\r\n"
+    assert drop(me, b" [ -n \"$KSH_VER") == b"\r\x1b[K"            # it begins
+    assert me._late_echo[2] is True
+    assert drop(me, b"SION\" ]; x\r\n# ") == b"# "                  # ... and ends
+    assert me._late_echo is None
+    me._late_echo = (echo, time.monotonic() - 1, False)              # too late: shown
+    assert drop(me, b" [ -n \"$KSH\r\n") == b" [ -n \"$KSH\r\n"
+
+
 def _key(term, key, mods, text):
     for kind in (QEvent.KeyPress, QEvent.KeyRelease):
         term.event(QKeyEvent(kind, key, mods, text))

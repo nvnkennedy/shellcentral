@@ -184,6 +184,7 @@ def _without_echo(held: bytes, echo: bytes) -> bytes:
 # to the log instead of the terminal.
 _START_NOISE = re.compile(rb"(?:^|(?<=\n))Could not chdir to home directory [^\r\n]*\r*\n")
 _START_NOISE_BYTES = 4096
+_LATE_ECHO_S = 5.0           # an echo that comes after the hold is left out this long
 
 
 def _ls_colours_wanted(handler) -> bool:
@@ -390,6 +391,7 @@ class SshSessionWidget(QWidget):
         self._line_echo = b""              # how the start line's echo begins
         self._ls_input_seen = False        # typed or sent since this connection opened
         self._start_noise = 0              # bytes of the first output still looked at
+        self._late_echo = None             # (echo, until, dropping): see _drop_late_echo
         self._opened_at = None             # time.monotonic() the connect started
         self._ls_last_output = 0.0
         self._ls_waiting_since = None      # looking for the first prompt since
@@ -491,6 +493,8 @@ class SshSessionWidget(QWidget):
                 if self._start_noise > 0 and reader is self.reader:
                     data = self._drop_start_noise(data)
             if self._ls_hold is None or reader is not self.reader:
+                if self._late_echo is not None and data and reader is self.reader:
+                    data = self._drop_late_echo(data)
                 return data
             held, _since = self._ls_hold
             held += data
@@ -539,9 +543,37 @@ class SshSessionWidget(QWidget):
         if hold is not None and self._ls_hold is not hold:
             return
         hold, self._ls_hold = self._ls_hold, None
-        if hold is not None and hold[0] and not self._closed:
+        if hold is None or self._closed:
+            return
+        held, echo = bytes(hold[0]), self._line_echo
+        at = held.find(echo) if echo else -1
+        if echo and (at < 0 or held.find(b"\n", at) < 0):
+            # the echo has not come (a slow target), or not to its end: it is
+            # still left out when it comes, for a while (see _drop_late_echo)
+            self._late_echo = (echo, time.monotonic() + _LATE_ECHO_S, at >= 0)
+        if held:
             # (through the Tab list's filter; the line's echo is never shown)
-            self.term.feed_output(_without_echo(bytes(hold[0]), self._line_echo))
+            self.term.feed_output(_without_echo(held, echo))
+
+    def _drop_late_echo(self, data: bytes) -> bytes:
+        """*data* without the start line's echo that came after its hold
+        ended: from where it begins to the end of its line."""
+        echo, until, dropping = self._late_echo
+        if time.monotonic() > until:
+            self._late_echo = None
+            return data
+        head = b""
+        if not dropping:
+            at = data.find(echo)
+            if at < 0:
+                return data
+            head, data = data[:at] + b"\r\x1b[K", data[at:]
+        end = data.find(b"\n")
+        if end < 0:                      # its line goes on in the next output
+            self._late_echo = (echo, until, True)
+            return head
+        self._late_echo = None
+        return head + data[end + 1:]
 
     def _drop_reader(self):
         """Stop the current reader without waiting on the GUI thread. It is
@@ -605,6 +637,7 @@ class SshSessionWidget(QWidget):
         self._ls_input_seen = False
         self._ls_last_output = time.monotonic()
         self._start_noise = _START_NOISE_BYTES
+        self._late_echo = None
         self._stop_ls_line()
         self.term.set_source(self._shown_output(self.reader), self.reader.take_dropped)
         probe = self.sender() if hasattr(self.sender(), "ls_colours") else self._ct
