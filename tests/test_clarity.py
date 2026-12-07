@@ -138,3 +138,28 @@ def test_a_disabled_button_keeps_its_label_readable(qapp, name):
         body = sheet[sheet.index(rule):]
         body = body[:body.index("}")]
         assert f"background: {c['raised']}" in body and f"color: {off}" in body, rule
+
+
+def test_nothing_imports_a_theme_name_that_is_gone():
+    """split_view imported DANGER_DEEP, removed with the Black / White themes:
+    a terminal put into a Split pane failed while the pane was built."""
+    import ast
+    import pathlib
+    from sshcentral.gui import theme as theme_mod
+    root = pathlib.Path(theme_mod.__file__).parent
+    for path in root.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and node.module == "theme":
+                for alias in node.names:
+                    assert hasattr(theme_mod, alias.name), (path.name, alias.name)
+            if (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+                    and node.value.id in ("theme", "theme_mod", "_theme")
+                    and node.attr.isupper()):
+                assert hasattr(theme_mod, node.attr), (path.name, node.attr)
+
+
+def test_a_retired_theme_saved_by_1_1_reads_as_its_kind(qapp, monkeypatch):
+    from sshcentral.gui import settings, settings_api
+    monkeypatch.setattr(settings, "refresh", lambda: {"theme": "solarized-light"})
+    assert settings_api.values()["theme"] == "light"
+    assert theme.stylesheet("paper") == theme.stylesheet("light")

@@ -449,8 +449,9 @@ class _PageActions(QWidget):
             button = _icon_button("more", "dim", _label(part), self)
             button.setIcon(part.icon())
             if part.property("role") == "danger":     # Ctrl-C: red, as in its row
-                from .theme import DANGER_DEEP
-                button.setStyleSheet(_DANGER.format(DANGER_DEEP))
+                from . import theme
+                button.setStyleSheet(_DANGER.format(
+                    theme.THEMES[theme.current_name()]["danger"]))
             button.clicked.connect(lambda _=False, b=part: b.click())
             line.addWidget(button, 0, Qt.AlignVCenter)
             self.pairs.append((part, button))

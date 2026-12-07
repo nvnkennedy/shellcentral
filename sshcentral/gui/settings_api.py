@@ -192,6 +192,9 @@ def values() -> dict:
         elif key == "machines":
             out[key] = [_machine(m) for m in (cfg.get("machines") or [])
                         if isinstance(m, dict)]
+        elif key == "theme":                 # a retired one saved by 1.1: its kind
+            from . import theme as _theme
+            out[key] = _theme.resolve_name(cfg.get(key), field["default"])
         else:
             out[key] = copy.deepcopy(cfg.get(key, field["default"]))
     return out

@@ -206,7 +206,8 @@ def _arrow_image(name: str) -> str:
     import os
     from PySide6.QtCore import Qt, QPointF
     from PySide6.QtGui import QPixmap, QPainter, QColor, QPolygonF
-    c = THEMES.get(name, _DARK)
+    name = resolve_name(name)
+    c = THEMES[name]
     try:
         from .. import paths
         cache = paths.state_path("cache")
@@ -532,7 +533,8 @@ def _layout_rules(c: dict, name: str) -> str:
 
 
 def stylesheet(name: str = "dark") -> str:
-    c = THEMES.get(name, _DARK)
+    name = resolve_name(name)
+    c = THEMES[name]
     atext = accent_text(name)        # accent that's readable as text on this bg
     arrow = _arrow_image(name)
     close = _image_rule(_close_image(close_color(name), "normal"))
