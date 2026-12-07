@@ -296,7 +296,7 @@ def visible_pixels(image: QImage, background: QColor, minimum=2.5) -> int:
     return count
 
 
-@pytest.mark.parametrize("name", ["dark", "light", "midnight", "paper"])
+@pytest.mark.parametrize("name", ["dark", "light"])
 def test_tab_close_buttons_are_plain_to_see(qapp, styled, name):
     from sshcentral.gui import theme
     styled(name)
@@ -328,7 +328,7 @@ def test_tab_close_buttons_are_plain_to_see(qapp, styled, name):
     tabs.deleteLater()
 
 
-@pytest.mark.parametrize("name", ["dark", "light", "nord", "solarized-light"])
+@pytest.mark.parametrize("name", ["dark", "light"])
 def test_checkboxes_show_their_state_clearly(qapp, styled, name):
     from sshcentral.gui import theme
     styled(name)
@@ -359,7 +359,7 @@ def test_checkboxes_show_their_state_clearly(qapp, styled, name):
     # over the box, so it can be drawn hovered
     accent = sum(1 for y in range(on.height()) for x in range(30)
                  if min(contrast(on.pixelColor(x, y).name(), shade)
-                        for shade in (theme.ACCENT, theme.ACCENT_2)) < 1.2)
+                        for shade in (c["accent"], c["accent_hover"])) < 1.2)
     assert accent >= 60
     box.deleteLater()
 
@@ -517,7 +517,7 @@ def test_fifos_are_not_listed_or_uploaded(qapp, tmp_path):
 
 def test_disabled_ticked_boxes_still_show_their_tick(qapp):
     from sshcentral.gui import theme
-    for name in ("dark", "light", "midnight", "solarized-dark"):
+    for name in ("dark", "light"):
         c = theme.THEMES[name]
         sheet = theme.stylesheet(name)
         rule = sheet.split("QCheckBox::indicator:checked:disabled {", 1)[1].split("}", 1)[0]
@@ -1205,7 +1205,7 @@ def test_file_urls_must_be_on_a_fixed_disk(qapp, tmp_path, monkeypatch):
     assert url(4, "file:///Z:/icons/x.ico")
 
 
-@pytest.mark.parametrize("name", ["dark", "light", "midnight", "dracula"])
+@pytest.mark.parametrize("name", ["dark", "light"])
 def test_radio_buttons_show_a_ring_and_a_filled_choice(qapp, styled, name):
     from PySide6.QtCore import QRect
     from PySide6.QtWidgets import QRadioButton

@@ -276,7 +276,7 @@ def test_a_save_keeps_what_another_process_saved_meanwhile(settings_file):
     other["machines"] = [{"name": "rig", "host": "10.0.0.9", "user": "", "domain": ""}]
     other["jump_host"] = "jump-from-the-other-process"
     atomic_write_json(s._FILE, other)
-    new_theme = "nord" if mine["theme"] != "nord" else "paper"
+    new_theme = "light" if mine["theme"] != "light" else "dark"
     mine["theme"] = new_theme                                 # cfg = load(); cfg[k] = v
     s.save(mine)                                              # save(cfg): the whole dict
     saved = _on_disk(s)
@@ -405,7 +405,7 @@ def test_a_theme_change_redraws_the_log_once_and_fast(qapp):
     assert took < 3.0, f"a full re-draw took {took:.1f} s"   # line by line: ~5 s here
     redraws = []
     panel._recolor.timeout.connect(lambda: redraws.append(1))
-    for name in ("paper", "nord", "light", "dark"):  # arrowing through the list
+    for name in ("light", "dark", "light", "dark"):  # arrowing through the list
         panel.set_theme(name)
     assert wait_until(lambda: redraws)
     pause(300)
@@ -425,15 +425,15 @@ def test_the_settings_theme_list_applies_once_it_rests(window, monkeypatch):
     applied = []
     monkeypatch.setattr(window, "apply_theme", applied.append)
     dlg = SettingsDialog(window)
-    for name in ("paper", "nord", "light"):
-        dlg.theme.setCurrentText(name)
+    for label in ("White", "Black", "White"):          # the list shows the labels
+        dlg.theme.setCurrentText(label)
     assert applied == []
     assert wait_until(lambda: applied)
     pause(300)
     assert applied == ["light"]
-    dlg.theme.setCurrentText("dracula")
+    dlg.theme.setCurrentText("Black")
     dlg.done(0)                                      # picked just before Cancel: applies
-    assert applied == ["light", "dracula"]
+    assert applied == ["light", "dark"]
     dlg.deleteLater()
 
 
@@ -457,7 +457,7 @@ def test_closing_the_hosted_window_ends_the_process(hosted, monkeypatch, embedde
     widget.close()
     assert wait_until(lambda: quits)
     assert widget.is_shut_down and b.ended
-    rid = b.request("set_theme", name="nord")
+    rid = b.request("set_theme", name="light")
     reply = b.out.reply(rid)
     assert reply["ok"] is False and "shut down" in reply["error"]
     rid = b.request("ping")
@@ -627,7 +627,7 @@ def test_an_unknown_theme_is_refused_on_the_command_line():
     from sshcentral.gui import options
     with pytest.raises(SystemExit):
         options.parse(["--control", "stdio", "--theme", "bogus"])
-    for name in ("inherit", "nord"):
+    for name in ("inherit", "light"):
         assert options.parse(["--control", "stdio", "--theme", name]).theme == name
 
 

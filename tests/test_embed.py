@@ -122,14 +122,14 @@ def test_a_hosted_gui_leaves_the_application_alone(qapp, host, embed):
     icon = qapp.windowIcon().cacheKey()
     try:
         turbo = embed()
-        turbo.main_window.apply_theme("nord")
+        turbo.main_window.apply_theme("light")
         turbo.main_window._apply_app_icon()                 # what showEvent re-asserts
         assert qapp.styleSheet() == "QPushButton { color: red; }"
         assert qapp.windowIcon().cacheKey() == icon
         assert host.windowTitle() == "Host"
         assert not turbo.main_window.isWindow()
         assert turbo.main_window.window() is host
-        assert turbo.main_window.styleSheet() == theme.stylesheet("nord")
+        assert turbo.main_window.styleSheet() == theme.stylesheet("light")
     finally:
         qapp.setStyleSheet("")
 
@@ -226,11 +226,11 @@ def test_actions_join_the_hosts_toolbar(host, embed):
 
 def test_settings_dialog_defers_to_the_host(embed):
     from sshcentral.gui.settings_dialog import SettingsDialog
-    dlg = SettingsDialog(embed(theme="nord").main_window)
+    dlg = SettingsDialog(embed(theme="light").main_window)
     names = [dlg.nav.item(i).text() for i in range(dlg.nav.count())]
     assert "Startup" not in names
     assert not dlg.theme.isEnabled()
-    assert dlg.theme.currentText() == "nord"
+    assert dlg.theme.currentData() == "light"
     result = dlg.result_settings()
     assert not {"theme", "open_docs_first_run"} & set(result)
     dlg.done(0)
@@ -248,22 +248,42 @@ def test_a_file_editor_dialog_keeps_the_theme(embed):
 # ------------------------------------------------------------------ theme
 def test_a_theme_set_by_the_host_is_not_saved(embed):
     from sshcentral.gui import settings, theme
-    turbo = embed(theme="nord")
-    assert theme.current_name() == "nord" and turbo.current_theme() == "nord"
-    assert settings.get("theme") == "dark"
+    settings.save({"theme": "light"})                     # the user's own choice
+    turbo = embed(theme="dark")
+    assert theme.current_name() == "dark" and turbo.current_theme() == "dark"
     assert not turbo.main_window._theme_act.isVisible()
-    turbo.set_theme("dracula")
-    assert turbo.current_theme() == "dracula" and settings.get("theme") == "dark"
+    turbo.set_theme("light")
+    turbo.set_theme("dark")
+    assert turbo.current_theme() == "dark" and settings.get("theme") == "light"
     turbo.shutdown()
-    assert theme.current_name() == "dark"
+    assert theme.current_name() == "light"
+    settings.save({"theme": "dark"})
+
+
+def test_a_retired_theme_opens_as_the_one_of_its_kind(embed):
+    """1.2 keeps Black and White: a host or a saved setting may still name a
+    theme of 1.1 (or a label); it opens as Black or White, never an error."""
+    from sshcentral.gui import options, theme
+    assert theme.THEME_NAMES == ["dark", "light"]
+    assert [theme.resolve_name(n) for n in ("nord", "dracula", "midnight", "Black")] == ["dark"] * 4
+    assert [theme.resolve_name(n) for n in ("paper", "solarized-light", "White")] == ["light"] * 3
+    assert theme.resolve_name("no-such", None) is None
+    turbo = embed(theme="nord")
+    assert turbo.current_theme() == "dark"
+    turbo.set_theme("paper")
+    assert turbo.current_theme() == "light"
+    with pytest.raises(ValueError):
+        turbo.set_theme("no-such")
+    args = options.parse(["--control", "stdio", "--theme", "midnight"])    # not an error
+    assert args.theme == "midnight"
 
 
 def test_a_host_theme_lasts_while_any_widget_using_it_is_alive(embed):
     from sshcentral.gui import theme
-    first = embed(theme="nord")
-    embed(theme="nord")
+    first = embed(theme="light")
+    embed(theme="light")
     first.shutdown()
-    assert theme.current_name() == "nord"
+    assert theme.current_name() == "light"
 
 
 def test_the_settings_dialog_never_restyles_the_host(qapp, embed, monkeypatch):
@@ -276,7 +296,7 @@ def test_the_settings_dialog_never_restyles_the_host(qapp, embed, monkeypatch):
     monkeypatch.setattr(win, "apply_theme", broken)
     qapp.setStyleSheet("QPushButton { color: red; }")
     try:
-        dlg._apply_theme_live("paper")
+        dlg._apply_theme_live("light")
         assert qapp.styleSheet() == "QPushButton { color: red; }"
     finally:
         qapp.setStyleSheet("")
@@ -471,7 +491,7 @@ def test_a_theme_of_its_own_gives_the_marks_back(app_look, embed):
     box.show()
     QTest.qWait(20)
     assert box.property("sshcentral_indicator")
-    turbo.set_theme("nord")
+    turbo.set_theme("light")
     assert not box.property("sshcentral_indicator")
     assert turbo.main_window.styleSheet()
 
@@ -521,7 +541,7 @@ def test_the_application_filter_goes_with_the_last_window(embed):
     from sshcentral.gui import indicators
     turbo = embed(theme="inherit")
     assert indicators._installed
-    turbo.set_theme("nord")                             # a look of its own
+    turbo.set_theme("light")                             # a look of its own
     assert not indicators._installed
     turbo.set_theme("inherit")
     assert indicators._installed
@@ -531,7 +551,7 @@ def test_the_application_filter_goes_with_the_last_window(embed):
     assert not indicators._installed
     for _ in range(5):                                  # no pile of filters
         turbo2 = embed(theme="inherit")
-        turbo2.set_theme("nord")
+        turbo2.set_theme("light")
     from sshcentral.gui.indicators import _Polisher
     assert len([c for c in QApplication.instance().children()
                 if isinstance(c, _Polisher)]) == 1
@@ -645,9 +665,9 @@ def test_set_theme_is_the_users_choice_when_the_host_set_none(embed):
     turbo = embed()
     seen = []
     turbo.theme_changed.connect(seen.append)
-    turbo.set_theme("paper")
-    assert settings.get("theme") == "paper" and seen == ["paper"]
-    assert turbo.main_window.styleSheet() == theme.stylesheet("paper")
+    turbo.set_theme("light")
+    assert settings.get("theme") == "light" and seen == ["light"]
+    assert turbo.main_window.styleSheet() == theme.stylesheet("light")
     with pytest.raises(ValueError):
         turbo.set_theme("nonsense")
 

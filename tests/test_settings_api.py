@@ -191,8 +191,8 @@ def test_the_widget_applies_the_theme_it_is_given(qapp, store):
     from sshcentral.gui.embed import SSHCentralWidget
     widget = SSHCentralWidget()
     try:
-        assert widget.apply_settings({"theme": "nord"})["ok"]
-        assert widget.current_theme() == "nord" and on_disk(store)["theme"] == "nord"
+        assert widget.apply_settings({"theme": "light"})["ok"]
+        assert widget.current_theme() == "light" and on_disk(store)["theme"] == "light"
     finally:
         widget.shutdown()
         widget.deleteLater()
@@ -283,7 +283,7 @@ def test_the_protocol_has_the_same_calls_and_the_event(qapp, store):
         raise AssertionError(f"no answer to {cmd}")
     try:
         assert call("settings_schema")["result"]["schema_version"] == 1
-        assert call("settings")["result"]["term_font_size"] == 11
+        assert call("settings")["result"]["term_font_size"] == 10
         answer = call("apply_settings", changes={"term_font_size": 12, "default_baud": 9600})
         assert answer["result"]["ok"] is True
         events = [line for line in out.lines if line.get("event") == "settings_changed"]
@@ -315,9 +315,9 @@ def test_a_run_only_value_passed_back_unchanged_stays_run_only(store):
     only was undone (or, the theme, written)."""
     from sshcentral.gui import settings_api
     store.save({"term_font_size": 12, "theme": "dark"})
-    assert settings_api.apply({"term_font_size": 20, "theme": "nord"}, persist=False)["ok"]
+    assert settings_api.apply({"term_font_size": 20, "theme": "light"}, persist=False)["ok"]
     store.save(store.load())                                   # OK, nothing touched
-    assert store.get("term_font_size") == 20 and store.get("theme") == "nord"
+    assert store.get("term_font_size") == 20 and store.get("theme") == "light"
     saved = on_disk(store)
     assert saved["term_font_size"] == 12 and saved["theme"] == "dark"
 
@@ -350,12 +350,12 @@ def test_a_saved_jump_host_change_keeps_what_is_saved_not_the_runs(store):
 def test_the_hosts_theme_changes_only_once_everything_is_written(qapp, store):
     from sshcentral.gui import theme
     from sshcentral.gui.embed import SSHCentralWidget
-    widget = SSHCentralWidget(theme="nord")                    # the host decides it
+    widget = SSHCentralWidget(theme="light")                    # the host decides it
     original = store._read_for_save
     store._read_for_save = lambda: (None, "settings.json could not be read (locked)")
     try:
-        result = widget.apply_settings({"theme": "dracula", "jump_host": "j"})
-        assert result["ok"] is False and widget.current_theme() == "nord"
+        result = widget.apply_settings({"theme": "dark", "jump_host": "j"})
+        assert result["ok"] is False and widget.current_theme() == "light"
     finally:
         store._read_for_save = original
         store.save_problem = None        # (the window would report it)

@@ -236,8 +236,10 @@ class MainWindow(QMainWindow):
     def set_theme(self, name):
         """Switch theme now: a theme name or INHERIT_THEME. Saved as the user's
         choice unless the embedding application decides the theme."""
-        if name != INHERIT_THEME and name not in theme.THEME_NAMES:
-            raise ValueError(f"unknown theme {name!r}")
+        if name != INHERIT_THEME:
+            if theme.resolve_name(name, None) is None:
+                raise ValueError(f"unknown theme {name!r}")
+            name = theme.resolve_name(name)      # a retired one: the one of its kind
         if self.theme_locked or name == INHERIT_THEME:
             self._set_theme_mode(name)
         else:
@@ -464,15 +466,15 @@ class MainWindow(QMainWindow):
         self._theme_group = QActionGroup(self)
         self._theme_group.setExclusive(True)
         for name in theme.THEME_NAMES:
-            act = self._themes_menu.addAction(name.replace("-", " ").capitalize())
+            act = self._themes_menu.addAction(theme.THEME_LABELS[name])
             act.setCheckable(True)
             act.setData(name)
             act.triggered.connect(lambda _=False, n=name: self.set_theme(n))
             self._theme_group.addAction(act)
         self._themes_menu.addSeparator()
         self._theme_act = self._themes_menu.addAction(self._theme_icon(),
-                                                      "Switch light / dark")
-        self._theme_act.setToolTip("Toggle light / dark theme")
+                                                      "Switch Black / White")
+        self._theme_act.setToolTip("Switch between the Black and the White theme")
         self._theme_act.triggered.connect(self._toggle_theme)
         self._sync_theme_menu()
 

@@ -46,7 +46,7 @@ def _field(key, label, kind, help_text, *, choices=None, minimum=None, maximum=N
 
 def _theme_choices():
     from . import theme
-    return [{"value": name, "label": name.replace("-", " ").capitalize()}
+    return [{"value": name, "label": theme.THEME_LABELS[name]}
             for name in theme.THEME_NAMES]
 
 
@@ -219,6 +219,9 @@ def _check(field: dict, value):
             return f"must be at most {field['max']}", None
         return None, value
     if kind == "choice":
+        if field["key"] == "theme" and isinstance(value, str):
+            from . import theme as _theme            # a retired theme: its kind
+            value = _theme.resolve_name(value, value)
         allowed = [c["value"] for c in field["choices"]]
         if value not in allowed:
             return f"must be one of: {', '.join(map(str, allowed))}", None

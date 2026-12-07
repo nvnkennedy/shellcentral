@@ -79,8 +79,8 @@ def validate(parser: argparse.ArgumentParser, args) -> None:
     if args.theme:
         # here, not when the window is built: by then a hosted run has claimed
         # stdio, and the error would reach the host as a dead process
-        from .theme import THEME_NAMES          # no Qt in there either
-        if args.theme != "inherit" and args.theme not in THEME_NAMES:
+        from .theme import THEME_NAMES, resolve_name     # no Qt in there either
+        if args.theme != "inherit" and resolve_name(args.theme, None) is None:
             parser.error(f"--theme: unknown theme {args.theme!r}; one of "
                          f"{', '.join(THEME_NAMES)} or inherit")
 

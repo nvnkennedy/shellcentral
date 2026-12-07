@@ -25,7 +25,7 @@ _FILE = paths.state_path("settings.json")
 
 DEFAULTS = {
     "theme": "dark",            # any name in theme.THEME_NAMES
-    "term_font_size": 11,
+    "term_font_size": 10,       # the one look with ADB Central: its console's 10 pt
     # crisp modern monospace (ships with Win10/11); falls back to Consolas/Courier
     "term_font": "Cascadia Mono",
     "compact_ribbon": False,    # View › Layout: Compact (icons only, slimmer rows)

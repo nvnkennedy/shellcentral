@@ -249,7 +249,7 @@ class SSHCentralWidget(QWidget):
                  status_bar: bool = True, home: bool = True,
                  settings_entry: bool = True, theme: Optional[str] = None):
         super().__init__(parent)
-        if theme not in (None, INHERIT_THEME) and theme not in theme_mod.THEME_NAMES:
+        if theme not in (None, INHERIT_THEME) and theme_mod.resolve_name(theme, None) is None:
             raise ValueError(f"unknown theme {theme!r}; expected None, "
                              f"{INHERIT_THEME!r} or one of {theme_mod.THEME_NAMES}")
         self._sessions: Dict[QWidget, EmbeddedSession] = {}

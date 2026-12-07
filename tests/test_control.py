@@ -34,7 +34,7 @@ def wait_until(predicate, timeout=20.0):
 def test_hosting_options_parse():
     from sshcentral.gui import options
     args = options.parse(["--embed", "0x1A", "--control", "stdio",
-                          "--hide", "ribbon,log-dock", "--theme", "nord",
+                          "--hide", "ribbon,log-dock", "--theme", "light",
                           "-platform", "offscreen"])
     assert args.embed == 26 and args.control == "stdio" and options.is_hosted(args)
     assert args.hide == ["ribbon", "log_dock"]
@@ -244,10 +244,10 @@ def test_a_failed_open_is_reported_under_its_id(bridge, monkeypatch):
 
 def test_window_commands_happen_after_the_answer(bridge):
     out = bridge.out
-    rid = bridge.request("set_theme", name="nord")
+    rid = bridge.request("set_theme", name="light")
     assert out.reply(rid)["ok"] and not out.events("theme_changed")
     assert wait_until(lambda: out.events("theme_changed"))
-    assert out.events("theme_changed")[-1]["theme"] == "nord"
+    assert out.events("theme_changed")[-1]["theme"] == "light"
     rid = bridge.request("set_chrome", ribbon=False)
     assert wait_until(lambda: not bridge.widget.main_window._ribbon.isVisible())
     rid = bridge.request("open_local_terminal")
@@ -336,10 +336,10 @@ def _launch(**kwargs):
 def test_child_process_end_to_end(ssh_server):
     pytest.importorskip("PySide6")
     from sshcentral.embed_client import SSHCentralError
-    gui = _launch(hide=["log_dock"], theme="paper")
+    gui = _launch(hide=["log_dock"], theme="light")
     try:
         assert gui.ready["protocol"] == 1 and gui.window
-        assert gui.call("current_theme") == "paper"
+        assert gui.call("current_theme") == "light"
         sid = gui.connect_ssh("127.0.0.1", port=ssh_server.port, username="u",
                               password="good", name="child")
         assert gui.wait_for("session_opened", sid)["kind"] == "ssh"

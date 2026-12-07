@@ -412,9 +412,9 @@ class _Card(QFrame):
             QFrame#{self.objectName()} {{ background: {background};
                 border: 1px solid {edge}; border-radius: {_RADIUS}px; }}
             QLabel {{ background: transparent; border: none; color: {c['text']}; }}
-            QLabel#toastTitle {{ font-weight: 600; font-size: 11.5pt; }}
-            QLabel#toastBody {{ font-size: 11pt; }}
-            QLabel#toastDetail, QLabel#toastPercent {{ color: {c['dim']}; font-size: 10.5pt; }}
+            QLabel#toastTitle {{ font-weight: 600; font-size: 10.5pt; }}
+            QLabel#toastBody {{ font-size: 10.5pt; }}
+            QLabel#toastDetail, QLabel#toastPercent {{ color: {c['dim']}; font-size: 9.5pt; }}
             QPushButton#toastButton {{ background: {c['panel']}; color: {c['text']};
                 border: 1px solid {c['border']}; border-radius: 6px; padding: 3px 10px; }}
             QPushButton#toastButton:hover {{ background: {c['sel']}; }}

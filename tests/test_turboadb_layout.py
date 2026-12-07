@@ -1203,12 +1203,12 @@ def test_the_files_tab_buttons_are_flat_in_any_look(browser):
 
 def test_sshcentrals_own_windows_use_segoe_ui_not_tahoma(qapp, monkeypatch):
     """Qt 5 on Windows starts from MS Shell Dlg 2, drawn as Tahoma: SSH Central
-    uses Segoe UI there, as TurboADB (11 pt from 1.2: text that reads clearly);
+    uses Segoe UI there, as TurboADB (10.5 pt from 1.2: ADB Central's look);
     other systems keep their own font."""
     from sshcentral.gui import theme
     monkeypatch.setattr(theme, "_ON_WINDOWS", True)
     font = theme.ui_font()
-    assert (font.family(), font.pointSize()) == ("Segoe UI", 11)
+    assert (font.family(), font.pointSizeF()) == ("Segoe UI", 10.5)
     monkeypatch.setattr(theme, "_ON_WINDOWS", False)
     assert theme.ui_font() is None
 
@@ -1236,8 +1236,8 @@ def test_a_themed_window_takes_the_ui_font_and_inherit_gives_it_back(qapp, monke
 def test_the_text_is_turboadbs_size_and_weight(qapp):
     from sshcentral.gui import theme
     sheet = theme.stylesheet("dark")
-    # 11 pt from 1.2 (it was TurboADB's 9 pt): text that reads clearly
-    assert "font-size: 11pt" in sheet.split("QWidget {", 1)[1].split("}", 1)[0]
+    # 10.5 pt from 1.2 (it was 9 pt): the one look with ADB Central
+    assert "font-size: 10.5pt" in sheet.split("QWidget {", 1)[1].split("}", 1)[0]
     ghost = sheet.split('QPushButton#paneOp[role="ghost"] {', 1)[1].split("}", 1)[0]
     assert "font-weight: 500" in ghost
     link = sheet.split("QPushButton#quickLink {", 1)[1].split("}", 1)[0]
@@ -1245,11 +1245,12 @@ def test_the_text_is_turboadbs_size_and_weight(qapp):
     # the weight is the tab bar's, never a bolder selected tab (clipped labels)
     selected = sheet.split("QTabBar::tab:selected {", 1)[1].split("}", 1)[0]
     assert "font-weight" not in selected
-    # Qt 5 makes CSS 700 weight 87: Segoe UI Black. 600 is bold.
+    # bold (700) only where the one look has it: the primary button, the
+    # start page's name; never heavier (Segoe UI Black)
     import re
     for name in theme.THEME_NAMES:
         weights = {int(w) for w in re.findall(r"font-weight:\s*(\d+)", theme.stylesheet(name))}
-        assert weights and max(weights) <= 600, name
+        assert weights and max(weights) <= 700, name
 
 
 def test_odd_suffixes_are_no_file_type(qapp):

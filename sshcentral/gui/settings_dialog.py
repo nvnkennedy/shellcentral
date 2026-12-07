@@ -122,7 +122,7 @@ class SettingsDialog(QDialog):
         page = QWidget(); v = QVBoxLayout(page)
         v.setContentsMargins(16, 6, 8, 8)
         title = QLabel(name)
-        title.setStyleSheet(f"color:{theme.ACCENT}; font-size:14pt; font-weight:600;")
+        title.setObjectName("dialogTitle")        # (the theme's: 14 pt semibold)
         v.addWidget(title)
         v.addWidget(content)
         v.addStretch(1)
@@ -131,15 +131,17 @@ class SettingsDialog(QDialog):
     # ---- pages ----
     def _page_appearance(self):
         w = QWidget(); f = QFormLayout(w)
-        self.theme = QComboBox(); self.theme.addItems(theme.THEME_NAMES)
-        self.theme.setCurrentText(theme.current_name())
+        self.theme = QComboBox()
+        for name in theme.THEME_NAMES:
+            self.theme.addItem(theme.THEME_LABELS[name], name)
+        self.theme.setCurrentIndex(max(0, self.theme.findData(theme.current_name())))
         # LIVE, but arrowing through the list restyled the whole window and
         # re-drew the log once per step: apply when the choice rests
         self._theme_timer = QTimer(self)
         self._theme_timer.setSingleShot(True)
         self._theme_timer.setInterval(_LIVE_THEME_MS)
         self._theme_timer.timeout.connect(
-            lambda: self._apply_theme_live(self.theme.currentText()))
+            lambda: self._apply_theme_live(self.theme.currentData()))
         self.theme.currentTextChanged.connect(lambda _name: self._theme_timer.start())
         if self._theme_locked:
             self.theme.setEnabled(False)
@@ -255,7 +257,7 @@ class SettingsDialog(QDialog):
         # a theme picked just before OK / Cancel still applies (and sticks)
         if self._theme_timer.isActive():
             self._theme_timer.stop()
-            self._apply_theme_live(self.theme.currentText())
+            self._apply_theme_live(self.theme.currentData())
         super().done(result)
 
     def _apply_theme_live(self, name):
@@ -326,7 +328,7 @@ class SettingsDialog(QDialog):
             "tab_completion": self.tab_mode.currentData() or "auto",
         }
         if not self._theme_locked:
-            result["theme"] = self.theme.currentText()
+            result["theme"] = self.theme.currentData()
         if not self._embedded:
             result["open_docs_first_run"] = self.docs.isChecked()
             result["make_shortcut_first_run"] = self.shortcut.isChecked()

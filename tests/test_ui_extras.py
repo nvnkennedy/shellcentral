@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 def test_every_theme_defines_every_token_and_builds_a_stylesheet(qapp):
     from sshcentral.gui import theme
     tokens = set(theme.THEMES["dark"])
-    assert len(theme.THEME_NAMES) >= 8
+    assert theme.THEME_NAMES == ["dark", "light"]          # Black and White
     for name in theme.THEME_NAMES:
         palette = theme.THEMES[name]
         assert set(palette) == tokens, name
@@ -37,9 +37,9 @@ def test_theme_toggle_pairs_dark_with_light():
         assert other in theme.THEMES
         assert theme.is_light(other) != theme.is_light(name), name
     assert theme.counterpart("dark") == "light" and theme.counterpart("light") == "dark"
-    assert theme.counterpart("nord") == "nord-light"
-    assert theme.counterpart("nord-light") == "nord"
-    assert theme.accent_text("paper") == theme.ACCENT_DARK      # readable on light
+    assert theme.counterpart("dracula") == "light"            # a retired one: its kind's
+    assert theme.counterpart("paper") == "dark"
+    assert theme.accent_text("light") == theme.ACCENT_DARK      # readable on light
 
 
 # ------------------------------------------------------------------ window

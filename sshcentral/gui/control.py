@@ -852,7 +852,7 @@ class ControlBridge(QObject):
         return self.widget.current_theme()
 
     def cmd_set_theme(self, rid, name):
-        if name != INHERIT_THEME and name not in theme_mod.THEME_NAMES:
+        if name != INHERIT_THEME and theme_mod.resolve_name(name, None) is None:
             raise ProtocolError(f"unknown theme {name!r}; one of "
                                 f"{theme_mod.THEME_NAMES} or {INHERIT_THEME!r}")
         self._later(self.widget.set_theme, name)
@@ -1025,8 +1025,8 @@ def build_hosted(args, app, out=None):
     # dialogs closed — a question, Settings, confirm_close.
     app.setQuitOnLastWindowClosed(False)
     try:
-        icon = theme_mod.app_icon(args.theme if args.theme in theme_mod.THEME_NAMES
-                                  else theme_mod.current_name())
+        icon = theme_mod.app_icon(theme_mod.resolve_name(args.theme, None)
+                                  or theme_mod.current_name())
         if icon is not None and not icon.isNull():
             app.setWindowIcon(icon)  # our own dialogs; the host's window keeps its icon
     except Exception:

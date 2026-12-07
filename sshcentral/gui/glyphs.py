@@ -18,25 +18,25 @@ from PySide6.QtGui import QColor, QIcon, QIconEngine, QPainter, QPainterPath, QP
 
 from . import theme
 
-# (dark theme, light theme) for each colour tone: light enough to read on the
-# dark backgrounds, deep enough on the light ones
+# (Black, White) for each colour tone, ADB Central's: vivid, light enough to
+# read on black, deep enough on white
 _HUES = {
-    "blue": ("#7ab0f0", "#2a62a8"),
-    "green": ("#7fcf8e", "#297539"),
-    "amber": ("#e8b84a", "#9a6a00"),
-    "purple": ("#b79cf2", "#6a45b8"),
-    "teal": ("#5fd0c4", "#137a70"),
-    "red": ("#f08a80", "#b3342a"),
-    "pink": ("#f29cc8", "#a8336e"),
-    "orange": ("#f0a060", "#a65412"),
+    "blue": ("#5aa9ff", "#0a5fe0"),
+    "green": ("#3ee584", "#0f8a40"),
+    "amber": ("#ffc61a", "#a86800"),
+    "purple": ("#c08bff", "#7a35e0"),
+    "teal": ("#22e3cf", "#00897d"),
+    "red": ("#ff6474", "#d01f30"),
+    "pink": ("#ff6fb5", "#c2257a"),
+    "orange": ("#ff9233", "#c85200"),
     "on-danger": ("#ffffff", "#ffffff"),
 }
 
 
 def tone_color(tone: str, name: str = None) -> str:
     """The colour of *tone* in theme *name* (default: the theme in force)."""
-    name = name or theme.current_name()
-    palette = theme.THEMES.get(name, theme.THEMES["dark"])
+    name = theme.resolve_name(name or theme.current_name())
+    palette = theme.THEMES[name]
     light = theme.is_light(name)
     if tone in _HUES:
         return _HUES[tone][1 if light else 0]

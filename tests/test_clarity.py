@@ -1,5 +1,6 @@
-"""Text that reads clearly on every theme (WCAG AA and more on dark and light)
-and the New connection dialog's header, type cards and icon choice."""
+"""Text that reads clearly in Black and White (the one look with ADB Central,
+WCAG AA and more) and the New connection dialog's header, type cards and
+icon choice."""
 
 from __future__ import annotations
 
@@ -7,7 +8,9 @@ import re
 
 import pytest
 
-from sshcentral.gui import theme
+pytest.importorskip("PySide6")      # (the core jobs run without it)
+
+from sshcentral.gui import theme  # noqa: E402
 
 SURFACES = ("win", "panel", "raised", "input", "sel", "tab", "ribbon")
 
@@ -23,25 +26,28 @@ def test_every_theme_passes_wcag_aa_on_every_surface(name):
     c = theme.THEMES[name]
     assert least(c["text"], c) >= 7.0
     assert least(c["dim"], c) >= 4.5
-    assert theme.contrast(theme.field_edge(c), c["input"]) >= 3.0      # a control's edge
-    assert theme.contrast(theme.field_edge(c), c["panel"]) >= 3.0
-    assert theme.contrast(theme.placeholder(c), c["input"]) >= 4.5
+    # a check box's edge and a hovered field's (the strong edge): WCAG's 3:1
+    assert theme.contrast(c["frame"], c["input"]) >= 3.0
+    assert theme.contrast(c["frame"], c["panel"]) >= 3.0
+    assert theme.contrast(c["placeholder"], c["input"]) >= 4.5
     assert theme.contrast(theme.accent_text(name), c["panel"]) >= 4.5
+    assert theme.contrast(theme.section_text(name), c["panel"]) >= 4.5
+    assert theme.contrast(c["on_accent"], c["accent"]) >= 4.5         # the primary button
+    assert theme.contrast(c["pick_text"], c["pick"]) >= 4.5           # a selected row
 
 
 @pytest.mark.parametrize("name", ["dark", "light"])
 def test_dark_and_light_are_clearer_than_aa(name):
-    """The bench: "everything is so dull in dark mode and light mode"."""
+    """The bench: "everything is so dull in dark mode and light mode". Black
+    and White, the one look with ADB Central: white / near-black text."""
     c = theme.THEMES[name]
-    assert least(c["text"], c) >= 9.0                              # a selected row too
+    assert least(c["text"], c) >= 9.0                              # a checked control too
     assert least(c["dim"], c) >= 7.5
     for ground in ("win", "panel", "raised"):                      # the main surfaces
-        assert theme.contrast(c["text"], c[ground]) >= 17.0
-        assert theme.contrast(c["dim"], c[ground]) >= 14.0
-    assert theme.contrast(c["border"], c["panel"]) >= 2.7          # dividers that show
-    assert theme.contrast(c["sel"], c["panel"]) >= 1.4             # a selection that shows
-    assert theme.contrast(theme.placeholder(c), c["input"]) >= 7.0
-    assert least(theme.accent_text(name), c) >= 5.5               # headings
+        assert theme.contrast(c["text"], c[ground]) >= 16.5
+        assert theme.contrast(c["dim"], c[ground]) >= 11.5
+    assert theme.contrast(c["sel"], c["panel"]) >= 1.25            # a checked control shows
+    assert least(theme.accent_text(name), c) >= 4.5               # links, focus
 
 
 @pytest.mark.parametrize("name", ["dark", "light"])
@@ -51,7 +57,7 @@ def test_labels_are_in_the_text_colour(qapp, name):
     c = theme.THEMES[name]
     rule = re.search(r"\n\s*QLabel \{([^}]*)\}", sheet).group(1)
     assert f"color: {c['text']}" in rule
-    assert f"placeholder-text-color: {theme.placeholder(c)}" in sheet
+    assert f"placeholder-text-color: {c['placeholder']}" in sheet
 
 
 def test_no_fixed_grey_text_in_the_dialogs():

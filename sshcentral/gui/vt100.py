@@ -42,7 +42,7 @@ _BRIGHT = {
     "magenta": "#d79bf0", "cyan": "#74dbe6", "white": "#ffffff",
     "default": "#ffffff",
 }
-_BG_DEFAULT = "#000000"
+_BG_DEFAULT = "#0e0e10"         # the one look with ADB Central: its console's
 # the 8 colours in SGR order (30-37 / 90-97), for a coloured save
 _SGR_NAMES = ("black", "red", "green", "brown", "blue", "magenta", "cyan", "white")
 _EIGHT = [_PALETTE[n] for n in _SGR_NAMES]

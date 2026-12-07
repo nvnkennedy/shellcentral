@@ -729,9 +729,9 @@ sshcentral-gui
   hidden; click to show it), the sessions open and the version.
 - **Check updates** compares with PyPI and, for a pip-installed copy, updates
   in place and reopens.
-- Nine themes (dark, light, midnight, paper, nord, nord-light, solarized-dark,
-  solarized-light, dracula) in the Themes menu, which also switches light / dark
-  in one click; a desktop and Start-menu shortcut on first run.
+- Two themes, Black and White (one look with ADB Central), in the Themes menu,
+  which also switches between them in one click; a desktop and Start-menu
+  shortcut on first run.
 
 ## Embedding the GUI in your own application
 

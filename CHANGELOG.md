@@ -6,22 +6,22 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
 ## 1.2.0 — 2026-12-07
 
 ### Changed — GUI
-- **Clearer text in every theme.** Labels were all in the secondary (dim) colour
-  and some of it was under WCAG AA's 4.5:1 (3.3:1 to 4.4:1 on a selected row or a
-  tab strip; a fixed grey in two dialogs was 2.9:1 on the light theme). Now every
-  label is in the text colour, and all text is 2 pt larger (Segoe UI 11 pt, the
-  captions 10 to 11 pt), labels, fields, check boxes and radio buttons in
-  semibold. Dark: white text, secondary text #f0f0f0 (at least 7.5:1
-  everywhere, 14:1 on the main surfaces, was 4.4:1), brighter headings. Light:
-  lighter backgrounds, black text, secondary text 12:1 at least (was 4.3:1).
-  Dividers, the edges of text fields (3:1, WCAG's least for a control), the
-  selection and the placeholders (7:1) show clearly. Every other theme now meets
-  AA on every surface too.
+- **Two themes, Black and White: one look with ADB Central.** Black: a black
+  page, white text (secondary text #e4e4ea), vivid colours; White: a white page,
+  near-black text. The same colour tokens, icon colours and text sizes as ADB
+  Central: body 10.5 pt (Segoe UI), hints 9.5 pt, section captions 10 pt, card
+  titles 12 pt, dialog titles 14 pt; filled buttons, one blue primary per dialog;
+  surfaces told apart by their fill, fields with a hairline edge; the terminal
+  on #0e0e10, 10 pt by default. Labels are in the text colour (they were all in
+  the dim secondary colour, some under WCAG AA's 4.5:1). The seven other themes
+  are retired: a saved choice, a host's `theme=` / `--theme` / `set_theme()`
+  naming one opens as Black or White, never an error.
 - **The New connection dialog, redrawn**: a header with the connection type's
   icon, what the dialog does and a line on the type chosen; SSH and Serial as two
   cards with their icons; the session's name, icon and quick commands together
   at the end, the icon large (its name as the list's tooltip); Save and Cancel.
-  Its hints are in the theme's secondary colour, not a fixed grey.
+  Its hints are in the theme's secondary colour, not a fixed grey (2.9:1 on
+  a light background).
 - **Shift+R reconnects** a session that is down (the remote shell ended, or the
   reconnect window passed); Ctrl+R still does. While the session is up, both are
   the shell's (a capital R, reverse search). The tab's More › Reconnect works at
