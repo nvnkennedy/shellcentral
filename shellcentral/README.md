@@ -6,13 +6,15 @@
 [![Python](https://img.shields.io/badge/Python-3.8%2B-blue)](https://pypi.org/project/shellcentral/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/nvnkennedy/shellcentral/blob/main/LICENSE)
 
-> **Shell Central is SSH Central under a new name**, as a new project:
-> `pip install shellcentral` (SSH Central carried on from TurboSSH). Moving
-> over: `import sshcentral` becomes `import shellcentral`, the `sshcentral…`
-> commands become `shellcentral…`, `SSHCentralWidget` / `SSHCentralProcess`
-> become `ShellCentralWidget` / `ShellCentralProcess`, and `SSHCENTRAL_…`
-> environment variables become `SHELLCENTRAL_…`. Shell Central keeps its own
-> settings and saved sessions (in `~/.shellcentral`), so it starts empty.
+> **Shell Central is the successor of TurboSSH** (formerly TurboSSH), as a new
+> project: `pip install shellcentral`. TurboSSH
+> ([github.com/nvnkennedy/turbossh](https://github.com/nvnkennedy/turbossh),
+> `pip install turbossh`) is archived and gets no more updates. Moving over:
+> `import turbossh` becomes `import shellcentral`, the `turbossh…` commands become
+> `shellcentral…`, `TurboSSHWidget` / `TurboSSHProcess` become `ShellCentralWidget` /
+> `ShellCentralProcess`, and `TURBOSSH_…` environment variables become
+> `SHELLCENTRAL_…`. Shell Central keeps its own settings and saved sessions (in
+> `~/.shellcentral`), so it starts empty and both can be installed side by side.
 
 SSH, serial, and SFTP for people who work on embedded and automotive boxes all
 day. One toolkit, three ways to drive it: a **Python library** for your test
