@@ -25,11 +25,11 @@ TERM_BG = "#000000"       # true black terminal
 # which Windows draws as Tahoma: an old look, and its weights between regular
 # and bold come out bold. None elsewhere: the system's own font stays.
 UI_FONT_FAMILY = "Segoe UI"
-UI_FONT_POINTS = 10
+UI_FONT_POINTS = 11
 
 
 def ui_font():
-    """The QFont SSH Central's own windows use (Segoe UI 10 pt), or None off
+    """The QFont SSH Central's own windows use (Segoe UI 11 pt), or None off
     Windows. Widgets with a font of their own (the terminal, the logs) keep it."""
     if not _ON_WINDOWS:
         return None
@@ -474,17 +474,17 @@ def _layout_rules(c: dict, name: str) -> str:
     QScrollArea#pageBarScroll, QScrollArea#pageBarScroll QWidget#qt_scrollarea_viewport,
     QWidget#pageBarList {{ background: transparent; border: none; }}
     QFrame#pageBarRule {{ background: {c['border']}; margin: 0 7px; }}
-    QLabel#pageBarName {{ color: {c['text']}; font-weight: 600; font-size: 8.5pt;
+    QLabel#pageBarName {{ color: {c['text']}; font-weight: 600; font-size: 9.5pt;
         padding: 0 3px; }}
     QToolButton#pageBarIcon {{ background: transparent; border: none; padding: 0; }}
     QToolButton#pageButton {{ background: transparent; border: none; border-radius: 7px;
-        color: {c['dim']}; font-size: 9pt; padding: 3px 0 2px 0; }}
+        color: {c['dim']}; font-size: 10pt; padding: 3px 0 2px 0; }}
     QToolButton#pageButton:hover {{ background: {c['raised']}; color: {c['text']}; }}
     QToolButton#pageButton:checked {{ background: {c['sel']}; color: {c['text']}; }}
     QTabWidget#sessionPages::pane {{ border: none; background: {c['panel']}; }}
     QWidget#pageRow {{ background: {c['panel']}; border: none;
         border-bottom: 1px solid {c['border']}; }}
-    QLabel#rowLabel, QLabel#pageStatus {{ color: {c['dim']}; font-size: 9.5pt; }}
+    QLabel#rowLabel, QLabel#pageStatus {{ color: {c['dim']}; font-size: 10.5pt; }}
     QFrame#rowSep {{ background: {c['border']}; border: none; }}
     QPushButton#rowButton {{ background: transparent; color: {c['text']};
         border: 1px solid transparent; border-radius: 6px; padding: 0 10px; font-weight: 600; }}
@@ -516,34 +516,34 @@ def _layout_rules(c: dict, name: str) -> str:
     QFrame#startCard {{ background: {c['raised']}; border: 1px solid {c['border']};
         border-radius: 12px; }}
     QWidget#startPart {{ background: transparent; }}
-    QLabel#startName {{ color: {atext}; font-size: 18pt; font-weight: 600; }}
-    QLabel#startTagline {{ color: {c['dim']}; font-size: 10.5pt; }}
-    QLabel#startSection {{ color: {c['dim']}; font-size: 9pt; font-weight: 600; }}
+    QLabel#startName {{ color: {atext}; font-size: 19pt; font-weight: 600; }}
+    QLabel#startTagline {{ color: {c['dim']}; font-size: 11.5pt; }}
+    QLabel#startSection {{ color: {c['dim']}; font-size: 10pt; font-weight: 600; }}
     QPushButton#startTile {{ background: {c['panel']}; border: 1px solid {c['border']};
         border-radius: 9px; padding: 0; text-align: left; }}
     QPushButton#startTile:hover {{ border-color: {atext}; background: {c['sel']}; }}
     QPushButton#startTile:pressed {{ background: {c['sel']}; }}
     QPushButton#startTile:disabled {{ background: {c['panel']}; border-color: {c['border']}; }}
-    QLabel#startTileTitle {{ color: {c['text']}; font-weight: 600; font-size: 10.5pt; }}
-    QLabel#startTileText {{ color: {c['dim']}; font-size: 9.5pt; }}
+    QLabel#startTileTitle {{ color: {c['text']}; font-weight: 600; font-size: 11.5pt; }}
+    QLabel#startTileText {{ color: {c['dim']}; font-size: 10.5pt; }}
     {tiles}
     QToolButton#startHintIcon, QToolButton#tileIcon, QToolButton#menuRowIcon {{
         background: transparent; border: none; padding: 0; }}
-    QLabel#startHint {{ color: {c['text']}; font-size: 10pt; }}
-    QLabel#startFooter {{ color: {c['dim']}; font-size: 9.5pt; }}
+    QLabel#startHint {{ color: {c['text']}; font-size: 11pt; }}
+    QLabel#startFooter {{ color: {c['dim']}; font-size: 10.5pt; }}
 
     /* ---- New ▾ (main_window._MenuRow) ---- */
     QMenu#newMenu {{ padding: 5px; }}
     QWidget#menuRow {{ background: transparent; border-radius: 6px; }}
     QWidget#menuRow:hover, QWidget#menuRow:focus {{ background: {c['sel']}; }}
     QLabel#menuRowTitle {{ color: {c['text']}; }}
-    QLabel#menuRowText, QLabel#menuRowKey {{ color: {c['dim']}; font-size: 9pt; }}
+    QLabel#menuRowText, QLabel#menuRowKey {{ color: {c['dim']}; font-size: 10pt; }}
 
     /* ---- the status bar's chips, the log, the split view's panes ---- */
     QStatusBar::item {{ border: none; }}
     QToolButton#statusChip {{ background: {c['raised']}; border: 1px solid {c['border']};
         border-radius: 9px; padding: 0 8px 0 5px; margin: 0 2px; color: {c['text']};
-        font-size: 9pt; }}
+        font-size: 10pt; }}
     QToolButton#statusChip:hover {{ border-color: {atext}; }}
     QMenuBar[compact="true"]::item {{ padding: 4px 10px; }}
     QGroupBox#logPanel {{ margin-top: 0; padding: 0; border: none; border-radius: 0;
@@ -574,7 +574,7 @@ def stylesheet(name: str = "dark") -> str:
     field = field_edge(c)
     tones = _tone_rules(c, name)
     return f"""
-    QWidget {{ background: {c['win']}; color: {c['text']}; font-size: 10pt; }}
+    QWidget {{ background: {c['win']}; color: {c['text']}; font-size: 11pt; }}
     QMainWindow::separator {{ background: {c['border']}; width: 1px; height: 1px; }}
     QToolBar {{
         background: {c['ribbon']}; border: none;
@@ -644,6 +644,8 @@ def stylesheet(name: str = "dark") -> str:
     }}
     QComboBox QAbstractItemView::item {{ min-height: 22px; padding: 2px 6px; color: {c['text']}; }}
     QLabel {{ background: transparent; color: {c['text']}; }}
+    /* text that reads clearly: labels, fields and their options in semibold */
+    QLabel, QCheckBox, QRadioButton, QLineEdit, QComboBox, QSpinBox {{ font-weight: 600; }}
     QPushButton {{
         background: {ACCENT}; color: #042830; border: none; border-radius: 7px;
         padding: 7px 16px; font-weight: 600;
@@ -726,19 +728,19 @@ def stylesheet(name: str = "dark") -> str:
 
     /* ---- the Files tab (file_browser.py / sftp_browser.py) ---- */
     QWidget#pageToolbar {{ background: {c['ribbon']}; border-bottom: 1px solid {c['border']}; }}
-    QLabel#mutedHint {{ color: {c['dim']}; font-size: 10pt; }}
+    QLabel#mutedHint {{ color: {c['dim']}; font-size: 11pt; }}
 
     /* ---- the New connection dialog (session_dialog.py) ---- */
     QWidget#dialogHead {{ background: {c['ribbon']}; border: none;
         border-bottom: 1px solid {c['border']}; }}
-    QLabel#dialogTitle {{ color: {c['text']}; font-size: 14pt; font-weight: 600; }}
+    QLabel#dialogTitle {{ color: {c['text']}; font-size: 15pt; font-weight: 600; }}
     QRadioButton#typeCard {{ background: {c['raised']}; color: {c['text']};
         border: 1px solid {c['border']}; border-radius: 9px; padding: 9px 12px;
-        spacing: 10px; font-size: 10.5pt; }}
+        spacing: 10px; font-size: 11.5pt; }}
     QRadioButton#typeCard:hover {{ border-color: {atext}; }}
     QRadioButton#typeCard:checked {{ background: {c['sel']}; border: 1px solid {ACCENT}; }}
-    QComboBox#iconChoice {{ font-size: 15pt; padding: 1px 9px; }}
-    QComboBox#iconChoice QAbstractItemView {{ font-size: 15pt; }}
+    QComboBox#iconChoice {{ font-size: 16pt; padding: 1px 9px; }}
+    QComboBox#iconChoice QAbstractItemView {{ font-size: 16pt; }}
     QPushButton#quickLink {{ background: transparent; color: {c['text']};
         border: 1px solid transparent; border-radius: 6px; padding: 3px 8px; font-weight: 500; }}
     QPushButton#quickLink:hover {{ background: {c['raised']}; border-color: {c['border']}; }}
@@ -769,7 +771,7 @@ def stylesheet(name: str = "dark") -> str:
     QTreeWidget#fileList::item:selected {{ background: {ACCENT}; color: {ON_ACCENT}; }}
     QTreeWidget#fileList QHeaderView::section {{ background: {c['panel']}; color: {c['dim']};
         padding: 6px 8px; border: none; border-bottom: 1px solid {c['border']};
-        font-weight: 600; font-size: 9.5pt; }}
+        font-weight: 600; font-size: 10.5pt; }}
     QTreeWidget#fileList QHeaderView::section:hover {{ color: {c['text']}; }}
     {tones}
     """

@@ -9,8 +9,9 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
 - **Clearer text in every theme.** Labels were all in the secondary (dim) colour
   and some of it was under WCAG AA's 4.5:1 (3.3:1 to 4.4:1 on a selected row or a
   tab strip; a fixed grey in two dialogs was 2.9:1 on the light theme). Now every
-  label is in the text colour, and all text is 1 pt larger (Segoe UI 10 pt, the
-  captions 9 to 10 pt). Dark: white text, secondary text #f0f0f0 (at least 7.5:1
+  label is in the text colour, and all text is 2 pt larger (Segoe UI 11 pt, the
+  captions 10 to 11 pt), labels, fields, check boxes and radio buttons in
+  semibold. Dark: white text, secondary text #f0f0f0 (at least 7.5:1
   everywhere, 14:1 on the main surfaces, was 4.4:1), brighter headings. Light:
   lighter backgrounds, black text, secondary text 12:1 at least (was 4.3:1).
   Dividers, the edges of text fields (3:1, WCAG's least for a control), the
