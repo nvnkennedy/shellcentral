@@ -397,7 +397,7 @@ class _ScriptedShell:
                         if b"7;file://" in line:         # the prompt's set-up
                             self.set_up = True
                         if b"7719" in line:              # the start line's mark
-                            reply += b"\x1b]7719;shellcentral\x07"
+                            reply += b"\x1b]7719;shc\x07"
                         out += reply + self.prompt()
                         line = b""
                     elif ch == b"\x7f":

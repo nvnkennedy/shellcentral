@@ -65,8 +65,8 @@ class _QnxShell:
                     out = b"\r\n"
                     if b"printf" in line:
                         out += CANNOT.format("printf").replace("\n", "\r\n").encode()
-                    elif b"print -n '\\033]7719;shellcentral\\007'" in line:
-                        out += b"\x1b]7719;shellcentral\x07"
+                    elif b"print -n '\\033]7719;shc\\007'" in line:
+                        out += b"\x1b]7719;shc\x07"
                     channel.sendall(out + b"# ")
                     line = b""
         except Exception:
@@ -140,7 +140,7 @@ def test_the_start_line_ends_in_print_and_nothing_of_it_is_shown(ssh_server, qnx
     line = next(line for line in shell.lines if b"7719" in line)
     from shellcentral.gui import session_widgets as sw
     assert b"printf" not in line and line.endswith(sw._LS_END_KSH.encode())
-    assert b"print -n '\\033]7719;shellcentral\\007' 2>/dev/null" in line
+    assert b"print -n '\\033]7719;shc\\007' 2>/dev/null" in line
     assert len(line) + 1 <= 250                          # QNX reads 255 at most
     # the mark ended the hold (its timer is a minute away)
     assert wait_until(lambda: tab._ls_hold is None, 10), screen(tab.term)

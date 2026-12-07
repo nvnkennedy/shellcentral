@@ -138,7 +138,7 @@ def _close_handler(handler):
 _LS_PROBE = ('echo "$SHELL"; ls --color=auto -d / >/dev/null 2>&1 && echo ls-colour-ok; '
              'uname -s')
 _LS_SHELLS = frozenset(("sh", "ash", "dash", "ksh", "mksh", "pdksh", "busybox", "hush"))
-_LS_MARK = b"\x1b]7719;shellcentral\x07"
+_LS_MARK = b"\x1b]7719;shc\x07"     # (short: the ksh line on QNX must stay under 250)
 # The one line typed at a session's start: the ls alias and/or the Tab list's
 # prompt set-up (tab_completion.setup_part; on bash its first-word rule),
 # then the mark that ends what is not shown. Under 250 characters (a shell
@@ -147,12 +147,12 @@ _LS_MARK = b"\x1b]7719;shellcentral\x07"
 # bash (it reads the line with its line editor, and its rule alone is longer).
 # Over it, the line is the Tab list's set-up alone: under 250 by itself.
 _LS_PART = "alias ls >/dev/null 2>&1 || alias ls='ls --color=auto'"
-_LS_END = "printf '\\033]7719;shellcentral\\007'"
+_LS_END = "printf '\\033]7719;shc\\007'"
 # ksh's own print (-n: no new line after the mark): QNX's sh is a ksh without
 # printf ("sh: printf: cannot execute"), and with no mark the line's echo used
 # to be shown after the hold's 3 s. Its error goes nowhere: a login whose
 # profile starts another shell (no print there) shows none.
-_LS_END_KSH = "print -n '\\033]7719;shellcentral\\007' 2>/dev/null"
+_LS_END_KSH = "print -n '\\033]7719;shc\\007' 2>/dev/null"
 _LINE_MAX = 250
 _ECHO_LEN = 10               # how much of the line's echo identifies it
 # a terminal's own answers to the shell (cursor position, who it is): not typing

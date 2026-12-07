@@ -416,13 +416,16 @@ def test_the_tiles_stack_in_one_column_when_two_would_cut_their_titles(saved_set
             return inner >= 2 * need + grid.horizontalSpacing()
 
         seen = set()
-        for width, pinned in ((1400, False), (900, False), (700, True), (560, True)):
+        # (the narrow pinned ones: where the full card still fits depends on
+        # the name's width in the title; one of them shows it in one column)
+        for width, pinned in ((1400, False), (900, False), (820, True), (780, True),
+                              (740, True), (700, True), (560, True)):
             # tall enough for the full card, also in one column (the rule here
             # is the full card's; the compact one has its own)
             win.resize(width, 1300)
             pin_sessions(win, pinned)
             settle()
-            if width == 560:             # narrower than the full card can be
+            if pinned:                   # maybe narrower than the full card can be
                 assert home.layout_name in ("full", "compact"), home.layout_name
             else:
                 assert home.layout_name == "full", (width, pinned, home.height())
