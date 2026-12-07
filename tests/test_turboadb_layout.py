@@ -1203,11 +1203,12 @@ def test_the_files_tab_buttons_are_flat_in_any_look(browser):
 
 def test_sshcentrals_own_windows_use_segoe_ui_not_tahoma(qapp, monkeypatch):
     """Qt 5 on Windows starts from MS Shell Dlg 2, drawn as Tahoma: SSH Central
-    uses Segoe UI there, as TurboADB; other systems keep their own font."""
+    uses Segoe UI there, as TurboADB (11 pt from 1.2: text that reads clearly);
+    other systems keep their own font."""
     from sshcentral.gui import theme
     monkeypatch.setattr(theme, "_ON_WINDOWS", True)
     font = theme.ui_font()
-    assert (font.family(), font.pointSize()) == ("Segoe UI", 9)
+    assert (font.family(), font.pointSize()) == ("Segoe UI", 11)
     monkeypatch.setattr(theme, "_ON_WINDOWS", False)
     assert theme.ui_font() is None
 
@@ -1235,7 +1236,8 @@ def test_a_themed_window_takes_the_ui_font_and_inherit_gives_it_back(qapp, monke
 def test_the_text_is_turboadbs_size_and_weight(qapp):
     from sshcentral.gui import theme
     sheet = theme.stylesheet("dark")
-    assert "font-size: 9pt" in sheet.split("QWidget {", 1)[1].split("}", 1)[0]
+    # 11 pt from 1.2 (it was TurboADB's 9 pt): text that reads clearly
+    assert "font-size: 11pt" in sheet.split("QWidget {", 1)[1].split("}", 1)[0]
     ghost = sheet.split('QPushButton#paneOp[role="ghost"] {', 1)[1].split("}", 1)[0]
     assert "font-weight: 500" in ghost
     link = sheet.split("QPushButton#quickLink {", 1)[1].split("}", 1)[0]

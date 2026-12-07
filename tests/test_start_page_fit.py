@@ -208,6 +208,9 @@ def pin_sessions(win, pinned):
 
 # the slots an embedding host gives the page (logical px)
 SLOTS = [(932, 567), (719, 416), (719, 303), (600, 250)]
+# a page where the full card must show (1.2's 11 pt text: the card is taller
+# than 1.1's, and the stand-in test font without Windows' fonts is wide)
+LARGE = (1600, 1000)
 
 
 def richer_fits(page):
@@ -227,7 +230,7 @@ def run_slot_checks(expect=None):
     failures = []
     win = desktop_window()
     try:
-        for width, height in SLOTS + [(1400, 900)]:
+        for width, height in SLOTS + [LARGE]:
             page = StartPage(win, win.store)
             page.setStyleSheet(win.styleSheet())
             page.resize(width, height)
@@ -255,7 +258,7 @@ def run_slot_checks(expect=None):
                 richer = richer_fits(page)
                 if richer:
                     failures.append(f"{where}: the {richer} layout would fit")
-                if (width, height) == (1400, 900) and page.layout_name != "full":
+                if (width, height) == LARGE and page.layout_name != "full":
                     failures.append(f"{where}: not the full card on a large page")
                 wanted = (expect or {}).get((width, height))
                 if wanted and page.layout_name != wanted:
