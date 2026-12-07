@@ -1,27 +1,27 @@
 # Changelog
 
-All notable changes to Shell Central. Dates are ISO-8601. Shell Central carries
-on from SSH Central 1.2.0 under a new name (SSH Central carried on from TurboSSH
-2.7.0); their own histories follow its sections.
+All notable changes to Shell Central. Dates are ISO-8601. Shell Central carries on
+from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section.
 
 ## 1.0.0 — 2026-12-07
 
-Shell Central is SSH Central under a new name, as a new project. Everything has
-it: the PyPI project (`pip install shellcentral`, `"shellcentral[gui]"` for the
-GUI), the import name (`import shellcentral`), the commands (`shellcentral`,
-`shellcentral-gui`, `shellcentral-setup`, `shellcentral-docs`,
-`shellcentral-shortcut`), the GUI exe (`shellcentral-gui.exe`), what a host
-program uses (`ShellCentralWidget`, `shellcentral.embed_client.ShellCentralProcess`,
-`ShellCentralError`), the environment variables (`SHELLCENTRAL_HOME`,
-`SHELLCENTRAL_PASSWORD` and the others that started with `SSHCENTRAL_`), the app
-id (`ShellCentral.Terminal.1`) and the website
-(github.com/nvnkennedy/shellcentral). Its data is its own: settings and sessions
-in `~/.shellcentral`, passwords under `shellcentral-sessions` in the system's
-password vault, so it starts with no saved sessions. The files it keeps on a
-target while it works carry the new name too (a serial bridge's
-`/tmp/shellcentral_ser_*.pid`, a transfer's `.shellcentral-part`).
-
-What is new since SSH Central 1.1.1, its last release on PyPI:
+Shell Central is a new tool that carries on from TurboSSH 2.7.0. Everything has
+its new name: the PyPI project (`pip install shellcentral`, `"shellcentral[gui]"`
+for the GUI), the import name (`import shellcentral`), the commands (`shellcentral`,
+`shellcentral-gui`, `shellcentral-setup`, `shellcentral-docs`, `shellcentral-shortcut`),
+the GUI exe (`shellcentral-gui.exe`), what a host program uses (`ShellCentralWidget`,
+`shellcentral.embed_client.ShellCentralProcess`, `ShellCentralError`), the
+environment variables (`SHELLCENTRAL_HOME`, `SHELLCENTRAL_PASSWORD` and the others
+that started with `TURBOSSH_`), the app id (`ShellCentral.Terminal.1`) and
+the website (github.com/nvnkennedy/shellcentral).
+Its data is its own: settings and sessions in `~/.shellcentral`, passwords under
+`shellcentral-sessions` in the system's password vault. So it starts with no saved
+sessions, and TurboSSH's stay where they are; both can be installed side by
+side. The files it keeps on a target while it works carry the new name too (a
+serial bridge's `/tmp/shellcentral_ser_*.pid`, a transfer's `.shellcentral-part`),
+so a port that TurboSSH's bridge holds counts as another program's. A new icon:
+a hub, the terminal prompt in the middle with spokes out to coloured nodes, on a
+dark tile (a light one in the White theme).
 
 ### Fixed — Files tab
 - **A picture, a PDF, an office document, media or an archive double-clicked in
@@ -53,6 +53,88 @@ What is new since SSH Central 1.1.1, its last release on PyPI:
   reconnect window passed); Ctrl+R still does. While the session is up, both are
   the shell's (a capital R, reverse search). The tab's More › Reconnect works at
   any time.
+- **The start page fits the space it is given** — a small window, or the slot an
+  embedding host gives it — without a scroll bar while it can shrink. It was a
+  fixed card of about 600 x 520 in a scroll area, so a host's shorter slot scrolled
+  it. Now the richest of three layouts that fits shows, chosen again on every
+  resize: the full card; a compact card, with the logo and name over the four
+  tiles, each its icon and title (the line under the title becomes the tile's
+  tooltip), four across, else two by two (titles wrapped word by word where
+  needed); or the tiles alone. Only a page smaller than the tiles scrolls. The
+  embedding API is unchanged (`home=True`). Tested at 932 x 567, 719 x 416,
+  719 x 303 and 600 x 250 at 100 % and 125 % scaling, and at the window sizes of
+  1366 x 768 and 1920 x 1080 screens.
+- **The SFTP page is called File transfer** (local | remote, push and pull).
+  Host programs that name it "SFTP" (or "SFTP 2") still find it; its action keeps
+  the name `sftp`.
+- **The line Shell Central types at a session's start** (the ls alias and the Tab
+  list's prompt set-up or bash's first-word rule, on the targets above) goes out only on the first prompt,
+  once the output has gone quiet, and only while nothing has been typed or sent
+  (a host program's first line included); its echo is not shown. It starts with
+  a space, which keeps it out of bash's history; BusyBox ash and ksh keep it in
+  theirs.
+- **Toasts redesigned:** one activity card per window (badge, title, detail,
+  progress with Cancel), "<What> saved" cards with Open / Show in folder / Copy
+  path and a countdown that waits while pointed at, and a red error card with
+  Show log and Copy; none takes the keyboard focus.
+- **Files tab: denser lists.** Folder shortcuts, item count and file buttons
+  (as icons) share each pane's header row (27 rows instead of 20 in a
+  1366 × 728 window); one click on `..` goes up; transfers show their progress
+  with Cancel in the toast.
+- **A row of buttons that does not fit its pane** (a split view's) is no longer
+  cut off at its right end: the labels go first (the icon stays, the label goes
+  into its tooltip and comes back when there is room); only if the icons do not
+  fit either do whole groups wrap, never one icon alone on a line.
+- **Shell Central opens in seconds**: without PySide6 it ran a single-file exe that
+  unpacked 70 MB to the temporary folder on every start. On Windows `pip install
+  shellcentral` now brings PySide6 (the GUI runs from the package), and the wheel
+  ships the app as a folder, unpacked once per version to
+  `%LOCALAPPDATA%\Shell Central\`. **After updating from 1.0.0:** start
+  `shellcentral-gui` once, or run `shellcentral-shortcut`, to mend the Desktop and
+  Start-menu shortcuts (they pointed at the old exe); an update made from inside
+  1.0.0 cannot start the new version by itself. A 32-bit or free-threaded
+  Python (3.13t, 3.14t), which cannot install PySide6, gets 1.0.0 from a plain
+  `pip install shellcentral`: install with `pip install --no-deps shellcentral` and
+  its requirements. Where Windows does not start the unpacked app (a policy
+  that allows no programs under `%LOCALAPPDATA%`), the shortcuts run the GUI
+  from the package, and crash.log says why.
+- **The GUI runs on PySide6 (Qt 6) instead of PyQt5.** `pip install
+  "shellcentral[gui]"` now brings PySide6 6.5 or later (only its Essentials
+  wheel, `PySide6-Essentials`: QtCore, QtGui and QtWidgets are all the GUI uses,
+  so not the 430 MB of Addons, PDF and WebEngine wheels); the bundled Windows exe ships
+  it. Qt 6 scales the whole window with Windows' display scaling. The terminal
+  keeps whole-pixel character cells (Qt 6 measures Cascadia Mono 11 pt at 8.78
+  px; the difference goes in as letter spacing), and its rows are 18 px instead
+  of 20 at 100 %, so the same window shows more of them.
+- **Embedding.** `ShellCentralWidget` (the GUI as a `QWidget` in the host's own
+  process) is now for PySide6 applications. A PyQt5 or PyQt6 application cannot
+  load PySide6 in its process: it embeds the Shell Central process instead
+  (`shellcentral.embed_client.ShellCentralProcess`, or `--embed` / `--control stdio`),
+  which works from any toolkit. `examples/pyqt5_demo.py` is now
+  `examples/pyside6_demo.py`.
+- **A new window layout with more room for the pages.** No toolbar row and no
+  row of page tabs: under the menu bar one tab row holds the Sessions icon, the
+  session tabs (each with its kind's icon, a dot for its state and, open, a
+  stripe in its kind's colour), New ▾ right after them (New SSH session, New
+  serial session, Save a session without connecting — Ctrl+N —, Local
+  terminal, Set up SSH server), Quick connect (`user@host[:port]`, a saved
+  session's name or a COM port; Enter connects) and the work area button (F11:
+  only the tabs and the page). Each tab has its pages down its left edge
+  (Terminal, SFTP, Logs; Split and More at the foot), the page's buttons in one
+  row above it. The Sessions panel (Open now / Saved, one line per session with
+  its host or port) floats over the page, or stays beside it when pinned. A
+  start page shows while no session is open (File › Start page). View › Layout:
+  Standard or Compact (icons only, slimmer rows), remembered. A Themes menu. The
+  log starts hidden; its chip in the status bar counts the errors meanwhile and
+  opens it. A new terminal starts with a three-line intro (Shell Central's name and version, then
+  the session's kind, name, address, OS or USB adapter and jump host). At 1366 ×
+  768 the terminal shows 35 rows × 142 columns. Every menu item, shortcut and
+  feature stays; for a host program the parts keep their names (`ribbon`: the tab
+  row's tools, `sidebar`: the Sessions icon and panel, `home`: the start page).
+- **The exe build leaves out what the app never runs.** The one-folder build
+  (`scripts/shellcentral-gui.spec`, the default) now skips pywinrm's own tests and
+  the test tools they import (pytest, numpy where installed), as the single-file
+  build already did; neither build ever takes another Qt binding along.
 
 ### Fixed
 - **A session on a head unit's QNX**: the line Shell Central types at a session's
@@ -67,66 +149,37 @@ What is new since SSH Central 1.1.1, its last release on PyPI:
   it is a Unix, so no second probe for Windows. The log says where the time to
   open a session went (sign-in, shell, system check) and when the first prompt
   came.
-
-## SSH Central's history
-
-The entries below are SSH Central's (Shell Central's earlier name), as they were published (1.2.0 on
-GitHub only).
-
-## 1.2.0 — 2026-12-07
-
-### Changed — GUI
-- **Two themes, Black and White: one look with ADB Central.** Black: a black
-  page, white text (secondary text #e4e4ea), vivid colours; White: a white page,
-  near-black text. The same colour tokens, icon colours and text sizes as ADB
-  Central: body 10.5 pt (Segoe UI), hints 9.5 pt, section captions 10 pt, card
-  titles 12 pt, dialog titles 14 pt; filled buttons, one blue primary per dialog;
-  surfaces told apart by their fill, fields with a hairline edge; the terminal
-  on #0e0e10, 10 pt by default. Labels are in the text colour (they were all in
-  the dim secondary colour, some under WCAG AA's 4.5:1). The seven other themes
-  are retired: a saved choice, a host's `theme=` / `--theme` / `set_theme()`
-  naming one opens as Black or White, never an error.
-- **The New connection dialog, redrawn**: a header with the connection type's
-  icon, what the dialog does and a line on the type chosen; SSH and Serial as two
-  cards with their icons; the session's name, icon and quick commands together
-  at the end, the icon large (its name as the list's tooltip); Save and Cancel.
-  Its hints are in the theme's secondary colour, not a fixed grey (2.9:1 on
-  a light background).
-- **Shift+R reconnects** a session that is down (the remote shell ended, or the
-  reconnect window passed); Ctrl+R still does. While the session is up, both are
-  the shell's (a capital R, reverse search). The tab's More › Reconnect works at
-  any time.
-
-### Fixed
-- **A session on a head unit's QNX**: the line SSH Central types at a session's
-  start (the prompt's set-up for the Tab list) showed up with
-  `sh: printf: cannot execute` after a 3 s wait. QNX's sh is a ksh without
-  printf: on a ksh the line now ends with ksh's own `print`, and the line's echo
-  is never shown, also when its mark does not come or its echo comes late.
-- sshd's `Could not chdir to home directory /root: No such file or directory`
-  (a login whose home folder does not exist) goes to the log, not the terminal.
-- **Opening a session is quicker on a target whose exec sessions cannot start
-  programs** (a head unit's QNX): its shell's "uname: cannot execute" now says
-  it is a Unix, so no second probe for Windows. The log says where the time to
-  open a session went (sign-in, shell, system check) and when the first prompt
-  came.
-
-## 1.1.1 — 2026-12-06
-
-### Changed — GUI
-- **The start page fits the space it is given** — a small window, or the slot an
-  embedding host gives it — without a scroll bar while it can shrink. It was a
-  fixed card of about 600 x 520 in a scroll area, so a host's shorter slot scrolled
-  it. Now the richest of three layouts that fits shows, chosen again on every
-  resize: the full card; a compact card, with the logo and name over the four
-  tiles, each its icon and title (the line under the title becomes the tile's
-  tooltip), four across, else two by two (titles wrapped word by word where
-  needed); or the tiles alone. Only a page smaller than the tiles scrolls. The
-  embedding API is unchanged (`home=True`). Tested at 932 x 567, 719 x 416,
-  719 x 303 and 600 x 250 at 100 % and 125 % scaling, and at the window sizes of
-  1366 x 768 and 1920 x 1080 screens.
-
-## 1.1.0 — 2026-12-06
+- **What Clear put in the scrollback could be lost**: Clear leaves the cursor at
+  the top, and a change of the terminal's size then brought those lines back
+  onto the screen, where a new console's screen wipe (Restart of a local
+  terminal) erased them. The toolbar wrapping as its status changed was such
+  a change. What Clear puts in the scrollback now stays there.
+- **Quitting while a worker thread still ran ended the app with Qt's abort**
+  (exit code 0xC0000409, a Windows error report) instead of 0: closing the
+  window while an SSH tab was still connecting to a machine that does not
+  answer, or while a transfer was being cancelled. The same for the process a
+  host program starts with `--control`, which reads that exit code. Such a
+  worker now gets up to 3 s, and the process then ends with its own code; with
+  none still running, the app ends the ordinary way (text copied in Shell Central
+  stays on the clipboard).
+- **A program with Shell Central in its own window (`ShellCentralWidget`) that quit
+  while an SSH tab was still connecting was aborted by Qt** at its end. Closing
+  a tab now stops its connect at once (it went on for the whole timeout, every
+  retry), and the quit waits a moment for such workers.
+- **A host program's first line, sent as an SSH or serial tab announced it was
+  connected, was dropped**: the tab announced it before it could send.
+- **A window a host program dropped at once could crash it** when settings.json
+  could not be read (its start-up report ran on the deleted window), and a tab
+  closed while it waited to reconnect got its next attempt on a deleted widget.
+- **The start page was not in the middle**: above it, and 5 px left of it with a
+  scroll bar. Now in the middle both ways, the Sessions panel pinned or not.
+- **The start page's tiles were cut on small or scaled screens** (1366 × 768 at
+  125 %, in a host's window): tiles now grow to their text, titles wrap, the
+  tiles stack in one column on a narrow page, and a page too small scrolls.
+- **The app showed no icon** on its Desktop and Start-menu shortcuts, the
+  taskbar, Alt+Tab and Task Manager: the shortcuts pointed at an icon in a
+  deleted temporary folder. They now show the icon, carry the app's ID and
+  start the bundled app; broken ones are mended on the next start.
 
 ### New
 - **A new icon, one family with ADB Central's.** A white hub of six devices,
@@ -175,8 +228,8 @@ GitHub only).
   session's tabs have closed. Settings › Defaults › "A saved session that is
   open" can bring its open tab to the front instead (a host program's
   `open_saved` then answers with that session's id).
-- **For a program SSH Central is embedded in: its settings on the host's own
-  Settings page.** `SSHCentralWidget.settings_schema()` describes every setting
+- **For a program Shell Central is embedded in: its settings on the host's own
+  Settings page.** `ShellCentralWidget.settings_schema()` describes every setting
   (sections, types, bounds, choices, defaults, whether it applies now or at the
   next start, whether the host or the user sets it, actions), `settings()`
   reads them (the jump password only as set or not), `apply_settings(changes,
@@ -184,79 +237,10 @@ GitHub only).
   Central keeps them, or for this run only), `run_settings_action("test_jump_host")`
   tests the jump host, the `settings_changed` signal says what changed, and
   `settings_entry=False` leaves File › Settings… out. The same as commands and
-  an event of the `--control` protocol, and in `sshcentral.embed_client`.
-
-### Changed — GUI
-- **The SFTP page is called File transfer** (local | remote, push and pull).
-  Host programs that name it "SFTP" (or "SFTP 2") still find it; its action keeps
-  the name `sftp`.
-- **The line SSH Central types at a session's start** (the ls alias and the Tab
-  list's prompt set-up or bash's first-word rule, on the targets above) goes out only on the first prompt,
-  once the output has gone quiet, and only while nothing has been typed or sent
-  (a host program's first line included); its echo is not shown. It starts with
-  a space, which keeps it out of bash's history; BusyBox ash and ksh keep it in
-  theirs.
-- **Toasts redesigned:** one activity card per window (badge, title, detail,
-  progress with Cancel), "<What> saved" cards with Open / Show in folder / Copy
-  path and a countdown that waits while pointed at, and a red error card with
-  Show log and Copy; none takes the keyboard focus.
-- **Files tab: denser lists.** Folder shortcuts, item count and file buttons
-  (as icons) share each pane's header row (27 rows instead of 20 in a
-  1366 × 728 window); one click on `..` goes up; transfers show their progress
-  with Cancel in the toast.
-- **A row of buttons that does not fit its pane** (a split view's) is no longer
-  cut off at its right end: the labels go first (the icon stays, the label goes
-  into its tooltip and comes back when there is room); only if the icons do not
-  fit either do whole groups wrap, never one icon alone on a line.
-- **SSH Central opens in seconds**: without PySide6 it ran a single-file exe that
-  unpacked 70 MB to the temporary folder on every start. On Windows `pip install
-  sshcentral` now brings PySide6 (the GUI runs from the package), and the wheel
-  ships the app as a folder, unpacked once per version to
-  `%LOCALAPPDATA%\SSH Central\`. **After updating from 1.0.0:** start
-  `sshcentral-gui` once, or run `sshcentral-shortcut`, to mend the Desktop and
-  Start-menu shortcuts (they pointed at the old exe); an update made from inside
-  1.0.0 cannot start the new version by itself. A 32-bit or free-threaded
-  Python (3.13t, 3.14t), which cannot install PySide6, gets 1.0.0 from a plain
-  `pip install sshcentral`: install with `pip install --no-deps sshcentral` and
-  its requirements. Where Windows does not start the unpacked app (a policy
-  that allows no programs under `%LOCALAPPDATA%`), the shortcuts run the GUI
-  from the package, and crash.log says why.
-
-### Fixed
-- **What Clear put in the scrollback could be lost**: Clear leaves the cursor at
-  the top, and a change of the terminal's size then brought those lines back
-  onto the screen, where a new console's screen wipe (Restart of a local
-  terminal) erased them. The toolbar wrapping as its status changed was such
-  a change. What Clear puts in the scrollback now stays there.
-- **Quitting while a worker thread still ran ended the app with Qt's abort**
-  (exit code 0xC0000409, a Windows error report) instead of 0: closing the
-  window while an SSH tab was still connecting to a machine that does not
-  answer, or while a transfer was being cancelled. The same for the process a
-  host program starts with `--control`, which reads that exit code. Such a
-  worker now gets up to 3 s, and the process then ends with its own code; with
-  none still running, the app ends the ordinary way (text copied in SSH Central
-  stays on the clipboard).
-- **A program with SSH Central in its own window (`SSHCentralWidget`) that quit
-  while an SSH tab was still connecting was aborted by Qt** at its end. Closing
-  a tab now stops its connect at once (it went on for the whole timeout, every
-  retry), and the quit waits a moment for such workers.
-- **A host program's first line, sent as an SSH or serial tab announced it was
-  connected, was dropped**: the tab announced it before it could send.
-- **A window a host program dropped at once could crash it** when settings.json
-  could not be read (its start-up report ran on the deleted window), and a tab
-  closed while it waited to reconnect got its next attempt on a deleted widget.
-- **The start page was not in the middle**: above it, and 5 px left of it with a
-  scroll bar. Now in the middle both ways, the Sessions panel pinned or not.
-- **The start page's tiles were cut on small or scaled screens** (1366 × 768 at
-  125 %, in a host's window): tiles now grow to their text, titles wrap, the
-  tiles stack in one column on a narrow page, and a page too small scrolls.
-- **The app showed no icon** on its Desktop and Start-menu shortcuts, the
-  taskbar, Alt+Tab and Task Manager: the shortcuts pointed at an icon in a
-  deleted temporary folder. They now show the icon, carry the app's ID and
-  start the bundled app; broken ones are mended on the next start.
+  an event of the `--control` protocol, and in `shellcentral.embed_client`.
 
 ### Tests and tools
-- A test run no longer leaves its `sshcentral-tests-*` folder in the temporary
+- A test run no longer leaves its `shellcentral-tests-*` folder in the temporary
   folder, nor PowerShell's module cache in the checkout (the test home now has
   the AppData folders Windows looks for), and the local-terminal tests read a
   line the terminal wrapped whole (a long temporary folder made the prompt wrap
@@ -266,64 +250,6 @@ GitHub only).
 - `scripts/draw_icon.py` draws the icon from its masters; `scripts/build_exe.py`
   builds the app folder the wheel ships (`--onefile` the single exe for the
   GitHub download).
-
-## 1.0.0 — 2026-12-05
-
-SSH Central is a new tool that carries on from TurboSSH 2.7.0. Everything has
-its new name: the PyPI project (`pip install sshcentral`, `"sshcentral[gui]"`
-for the GUI), the import name (`import sshcentral`), the commands (`sshcentral`,
-`sshcentral-gui`, `sshcentral-setup`, `sshcentral-docs`, `sshcentral-shortcut`),
-the GUI exe (`sshcentral-gui.exe`), what a host program uses (`SSHCentralWidget`,
-`sshcentral.embed_client.SSHCentralProcess`, `SSHCentralError`), the
-environment variables (`SSHCENTRAL_HOME`, `SSHCENTRAL_PASSWORD` and the others
-that started with `TURBOSSH_`) and the website (github.com/nvnkennedy/sshcentral).
-Its data is its own: settings and sessions in `~/.sshcentral`, passwords under
-`sshcentral-sessions` in the system's password vault. So it starts with no saved
-sessions, and TurboSSH's stay where they are; both can be installed side by
-side. The files it keeps on a target while it works carry the new name too (a
-serial bridge's `/tmp/sshcentral_ser_*.pid`, a transfer's `.sshcentral-part`),
-so a port that TurboSSH's bridge holds counts as another program's. A new icon:
-a hub, the terminal prompt in the middle with spokes out to coloured nodes, on a
-dark tile (a light one in the light themes).
-
-### Changed — GUI
-- **The GUI runs on PySide6 (Qt 6) instead of PyQt5.** `pip install
-  "sshcentral[gui]"` now brings PySide6 6.5 or later (only its Essentials
-  wheel, `PySide6-Essentials`: QtCore, QtGui and QtWidgets are all the GUI uses,
-  so not the 430 MB of Addons, PDF and WebEngine wheels); the bundled Windows exe ships
-  it. Qt 6 scales the whole window with Windows' display scaling. The terminal
-  keeps whole-pixel character cells (Qt 6 measures Cascadia Mono 11 pt at 8.78
-  px; the difference goes in as letter spacing), and its rows are 18 px instead
-  of 20 at 100 %, so the same window shows more of them.
-- **Embedding.** `SSHCentralWidget` (the GUI as a `QWidget` in the host's own
-  process) is now for PySide6 applications. A PyQt5 or PyQt6 application cannot
-  load PySide6 in its process: it embeds the SSH Central process instead
-  (`sshcentral.embed_client.SSHCentralProcess`, or `--embed` / `--control stdio`),
-  which works from any toolkit. `examples/pyqt5_demo.py` is now
-  `examples/pyside6_demo.py`.
-- **A new window layout with more room for the pages.** No toolbar row and no
-  row of page tabs: under the menu bar one tab row holds the Sessions icon, the
-  session tabs (each with its kind's icon, a dot for its state and, open, a
-  stripe in its kind's colour), New ▾ right after them (New SSH session, New
-  serial session, Save a session without connecting — Ctrl+N —, Local
-  terminal, Set up SSH server), Quick connect (`user@host[:port]`, a saved
-  session's name or a COM port; Enter connects) and the work area button (F11:
-  only the tabs and the page). Each tab has its pages down its left edge
-  (Terminal, SFTP, Logs; Split and More at the foot), the page's buttons in one
-  row above it. The Sessions panel (Open now / Saved, one line per session with
-  its host or port) floats over the page, or stays beside it when pinned. A
-  start page shows while no session is open (File › Start page). View › Layout:
-  Standard or Compact (icons only, slimmer rows), remembered. A Themes menu. The
-  log starts hidden; its chip in the status bar counts the errors meanwhile and
-  opens it. A new terminal starts with a three-line intro (SSH Central's name and version, then
-  the session's kind, name, address, OS or USB adapter and jump host). At 1366 ×
-  768 the terminal shows 35 rows × 142 columns. Every menu item, shortcut and
-  feature stays; for a host program the parts keep their names (`ribbon`: the tab
-  row's tools, `sidebar`: the Sessions icon and panel, `home`: the start page).
-- **The exe build leaves out what the app never runs.** The one-folder build
-  (`scripts/sshcentral-gui.spec`, the default) now skips pywinrm's own tests and
-  the test tools they import (pytest, numpy where installed), as the single-file
-  build already did; neither build ever takes another Qt binding along.
 
 ### Removed
 - **The Camera is gone.** The Camera tab and View → Camera; the `camera-list`
@@ -342,7 +268,7 @@ dark tile (a light one in the light themes).
   Tab, then moves back and writes over it; the saved log kept the Tab (blank
   space) and the overwritten text. Backspaces, carriage returns, Tabs and the
   cursor moves and erases within a line are now applied as the screen applies
-  them (`sshcentral.results.terminal_text`). Lines without such edits are saved
+  them (`shellcentral.results.terminal_text`). Lines without such edits are saved
   as before, so a Tab in a program's output stays a Tab.
 - **A cancelled transfer on a dead link stops within seconds again when
   connecting was slow.** The link's pace (how long a cancel waits for data still
@@ -354,7 +280,7 @@ dark tile (a light one in the light themes).
 
 ## TurboSSH's history
 
-The entries below are TurboSSH's (SSH Central's earlier name), as they were
+The entries below are TurboSSH's (Shell Central's earlier name), as they were
 published.
 
 ## 2.7.0 — 2026-11-26
