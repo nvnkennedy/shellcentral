@@ -758,17 +758,78 @@ def test_open_refuses_programs_and_edits_scripts(browser, monkeypatch):
     browser.remote.refresh()
     settle(browser)
     edited = []
-    monkeypatch.setattr(browser.remote, "edit_selected", lambda: edited.append(1))
+    monkeypatch.setattr(browser.remote, "edit_entry", lambda entry: edited.append(entry.name))
     select(browser.remote.tree, "tool.exe")
     assert browser.open_remote() is None
     assert "program" in browser.remote.status.text()
     assert len(browser.transfers) == 0
     select(browser.remote.tree, "run.sh")
     browser.open_remote()
-    assert edited == [1] and len(browser.transfers) == 0
+    assert edited == ["run.sh"] and len(browser.transfers) == 0
     select(browser.remote.tree, "docs")
     browser.open_remote()                            # a folder is entered
     assert wait_until(lambda: browser.remote.cwd == "/docs")
+
+
+def _put(browser, name, data):
+    (browser.root / name).write_bytes(data)
+    browser.remote.refresh()
+    settle(browser)
+    assert wait_until(lambda: name in browser.remote._entries)
+    return browser.remote._entries[name]
+
+
+def test_a_double_clicked_picture_opens_in_its_app_not_the_editor(browser, monkeypatch):
+    """The bench (a head unit's QNX): a PNG double-clicked in the Files tab
+    went to the text editor, which only said it "looks like a binary file"."""
+    from sshcentral.gui import file_open
+    entry = _put(browser, "logo.png", b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
+    opened, edited = [], []
+    monkeypatch.setattr(file_open, "how_to_open", lambda name: (file_open.OPEN, ""))
+    monkeypatch.setattr(file_open, "start", lambda path: opened.append(path) or True)
+    monkeypatch.setattr(browser.remote, "edit_entry", lambda e: edited.append(e.name))
+    browser.remote._open_file(entry)
+    assert wait_until(lambda: opened) and edited == []
+    with open(opened[0], "rb") as fh:
+        assert fh.read().startswith(b"\x89PNG")
+    assert file_open.is_binary_document("Photo.JPG") and file_open.is_binary_document("a.pdf")
+    assert not file_open.is_binary_document("notes.txt")
+    assert not file_open.is_binary_document("Makefile")
+
+
+def test_a_double_clicked_text_file_opens_in_the_editor(browser, monkeypatch):
+    edited = []
+    monkeypatch.setattr(browser.remote, "edit_entry", lambda e: edited.append(e.name))
+    browser.remote._open_file(browser.remote._entries["alpha.txt"])
+    assert edited == ["alpha.txt"] and len(browser.transfers) == 0
+
+
+def test_a_file_the_editor_finds_binary_opens_in_its_app(browser, monkeypatch):
+    """No extension says what it is (common on a target): the editor reads it,
+    finds it is not text, and hands it to its app on this PC."""
+    from sshcentral.gui import file_open
+    entry = _put(browser, "splash", b"\0\1\2 not text")
+    opened = []
+    monkeypatch.setattr(file_open, "how_to_open", lambda name: (file_open.OPEN, ""))
+    monkeypatch.setattr(file_open, "start", lambda path: opened.append(path) or True)
+    dialog = browser.remote._open_file(entry)
+    assert dialog is not None                        # the editor, first
+    assert wait_until(lambda: opened, 20)
+    assert os.path.basename(opened[0]) == "splash"
+
+
+def test_a_binary_file_no_app_opens_says_so_once(browser, monkeypatch):
+    """Not text, and no app on this PC for it: one message, no loop between
+    the editor and the app."""
+    from sshcentral.gui import file_open
+    entry = _put(browser, "blob.bin", b"\0" * 64)
+    asked = []
+    monkeypatch.setattr(file_open, "how_to_open",
+                        lambda name: asked.append(name) or (file_open.EDIT, "no app"))
+    browser.remote._open_file(entry)
+    assert wait_until(lambda: "download it" in browser.remote.status.text(), 20)
+    QTest.qWait(300)
+    assert asked == ["blob.bin"] and len(browser.transfers) == 0
 
 
 def test_remote_rows_get_icons_by_kind():

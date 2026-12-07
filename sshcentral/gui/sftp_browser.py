@@ -1355,6 +1355,9 @@ class SftpBrowser(QWidget):
         super().__init__(parent)
         self.handler = handler
         self._pane_ops = dict(pane_ops or {})
+        # the Files tab's: open the file *name* in its app on this PC
+        # (``open_file(name, in_app_only=False)``); None: the editor only
+        self.open_file = None
         self.transfers = transfer_log if transfer_log is not None else tl.TransferLog()
         self.local_target = None         # callable -> the local pane's folder
         self.show_inline_progress = True # off when a Transfers panel shows it
@@ -1805,7 +1808,14 @@ class SftpBrowser(QWidget):
         entries = self._selection()
         if len(entries) != 1 or entries[0].is_dir or self._closing:
             return None
-        entry = entries[0]
+        return self.edit_entry(entries[0])
+
+    def edit_entry(self, entry):
+        """Open the remote file *entry* in an editor window (see
+        :meth:`edit_selected`); a file that turns out not to be text opens in
+        its app on this PC instead, where the Files tab can do that."""
+        if entry.is_dir or self._closing:
+            return None
         problem = kind_problem(entry.ftype)
         if problem:
             self._notice(f"{entry.name} {problem} — it cannot be opened in the "
@@ -1814,6 +1824,9 @@ class SftpBrowser(QWidget):
         from .remote_edit import RemoteEditDialog
         dialog = RemoteEditDialog(self._remote, posixpath.join(self.cwd, entry.name),
                                   owner_window(self))
+        if self.open_file is not None:
+            dialog.on_binary = lambda opener=self.open_file, name=entry.name: opener(
+                name, in_app_only=True)
         self._live_editors().append(dialog)
         dialog.show()
         return dialog
@@ -1835,7 +1848,16 @@ class SftpBrowser(QWidget):
         elif name in self._entries and self._entries[name].is_dir:
             self.navigate(posixpath.join(self.cwd, name))
         elif name in self._entries:
-            self.edit_selected()         # double-click a file: view / edit it
+            self._open_file(self._entries[name])
+
+    def _open_file(self, entry):
+        """A double click on a file: a picture, a document, media or an
+        archive opens in its app on this PC (the Files tab); anything else in
+        the editor, which hands a file that is not text on to its app."""
+        from .file_open import is_binary_document
+        if self.open_file is not None and is_binary_document(entry.name):
+            return self.open_file(entry.name)
+        return self.edit_entry(entry)
 
     def _selection(self):
         """The selected entries in listing order; ".." is never one of them."""

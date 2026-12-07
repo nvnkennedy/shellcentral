@@ -64,6 +64,26 @@ _ASSOC_FLAGS = 0x400 | 0x20
 _ASSOC_EXECUTABLE, _ASSOC_APP_NAME = 2, 4
 
 
+# Files no text editor can show (pictures, documents, media, archives, ...): a
+# double click opens them in their app on this PC, not in SSH Central's editor
+# (a PNG was refused there as "a binary file").
+BINARY_DOCUMENT_EXTENSIONS = frozenset("""
+.png .jpg .jpeg .jpe .jfif .gif .bmp .dib .webp .ico .cur .tif .tiff .heic .heif .avif
+.raw .dng .psd .pdf .xps .oxps .epub
+.doc .docx .docm .dot .dotx .xls .xlsx .xlsm .xlsb .ppt .pptx .pptm .odt .ods .odp .odg
+.vsd .vsdx .mp3 .wav .ogg .oga .flac .aac .m4a .wma .opus .mid .midi .amr
+.mp4 .m4v .mkv .avi .mov .wmv .webm .flv .mpg .mpeg .3gp .h264 .h265
+.zip .7z .rar .tar .gz .tgz .bz2 .tbz2 .xz .txz .zst .lz4 .cab .iso .img .vhd .vhdx
+.ttf .otf .woff .woff2 .db .sqlite .sqlite3 .pcap .pcapng .blf .mf4 .mdf
+""".split())
+
+
+def is_binary_document(name: str) -> bool:
+    """Whether *name* is a picture, document, media file or archive by its
+    extension: opened in its app, never in the text editor."""
+    return os.path.splitext(name)[1].lower() in BINARY_DOCUMENT_EXTENSIONS
+
+
 def kind_of(name: str) -> str:
     """:data:`PROGRAM`, :data:`SCRIPT` or :data:`DOCUMENT` for the file *name*."""
     ext = os.path.splitext(name)[1].lower()

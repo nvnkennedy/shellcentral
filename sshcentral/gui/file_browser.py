@@ -1776,6 +1776,7 @@ class FileBrowser(QWidget):
                                             "Copy": self.copy_remote,
                                             "Paste": self.paste_remote})
         self.remote.local_target = lambda: self.local.cwd or None
+        self.remote.open_file = self.open_remote_named
         self.remote.show_inline_progress = False     # the panel below shows it
         self.remote.log.connect(self.log)
         self.remote.notify.connect(self.notify)
@@ -1928,14 +1929,27 @@ class FileBrowser(QWidget):
         app this PC has for it, and each save of that copy goes back to the
         remote file. Programs are refused; scripts and files no app opens
         open in SSH Central's editor (see file_open)."""
-        from . import file_open
-        from .sftp_browser import kind_problem, local_name
         remote = self.remote
         entries = remote._selection()
         if len(entries) != 1:
             remote.hint("Select one file or folder to open.")
             return None
-        entry = entries[0]
+        return self._open_entry(entries[0])
+
+    def open_remote_named(self, name, in_app_only=False):
+        """Open the remote file *name* (in the folder shown) as :meth:`open_remote`
+        does. *in_app_only*: it is not text (the editor said so), so it opens in
+        its app on this PC or not at all."""
+        entry = self.remote._entries.get(name)
+        if entry is None:
+            return None
+        return self._open_entry(entry, in_app_only)
+
+    def _open_entry(self, entry, in_app_only=False):
+        from . import file_open
+        from .remote_edit import BINARY
+        from .sftp_browser import kind_problem, local_name
+        remote = self.remote
         path = posixpath.join(remote.cwd, entry.name)
         if entry.is_dir:
             remote.navigate(path)
@@ -1949,8 +1963,12 @@ class FileBrowser(QWidget):
             remote.hint(why)
             return None
         if how == file_open.EDIT:
+            if in_app_only:              # not text, and no app here shows it
+                remote.hint(f"{entry.name} {BINARY}, and no app on this PC opens it: "
+                            f"download it to look at it.")
+                return None
             self.log.emit(f"[i] {why}")
-            return remote.edit_selected()
+            return remote.edit_entry(entry)
         try:
             folder = file_open.new_copy_folder()
         except OSError as exc:

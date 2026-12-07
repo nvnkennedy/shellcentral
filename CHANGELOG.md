@@ -3,6 +3,17 @@
 All notable changes to SSH Central. Dates are ISO-8601. SSH Central carries on
 from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section.
 
+## 1.2.1 — 2026-12-07
+
+### Fixed
+- **A picture, a PDF, an office document, media or an archive double-clicked in
+  the Files tab opens in its app on this PC** (Photos, the PDF reader...), its
+  saves going back to the remote file, as the Open button does. It went to SSH
+  Central's text editor, which only said "looks like a binary file" (a PNG on a
+  head unit). Any other file still opens in the editor; one the editor finds is
+  not text opens in its app instead, and one that no app on this PC opens says
+  so once: download it to look at it.
+
 ## 1.2.0 — 2026-12-07
 
 ### Changed — GUI

@@ -38,6 +38,9 @@ class NotEditable(Exception):
     """The file is too big, is not text, or is not a regular file."""
 
 
+BINARY = "looks like a binary file"   # (the editor's message when it is not text)
+
+
 class ChangedOnRemote(Exception):
     """The file on the remote is not the one that was loaded any more."""
 
@@ -82,7 +85,7 @@ def _loaded(data, name, mode, stamp) -> Loaded:
         raise NotEditable(f"{name} is more than {MAX_EDIT_BYTES // 1048576} MB — too "
                           f"large to edit here.")
     if b"\0" in data[:8192]:
-        raise NotEditable(f"{name} looks like a binary file.")
+        raise NotEditable(f"{name} {BINARY}.")
     text, encoding, problem = _decode(data)
     crlf = text.count("\r\n")
     if crlf and crlf != text.count("\n") and not problem:
@@ -174,7 +177,7 @@ def read_remote_text(sftp, path) -> Loaded:
     if len(data) > MAX_EDIT_BYTES:       # it grew, or its size was not true
         raise too_large
     if b"\0" in data[:8192]:
-        raise NotEditable(f"{name} looks like a binary file.")
+        raise NotEditable(f"{name} {BINARY}.")
     text, encoding, problem = _decode(data)
     crlf = text.count("\r\n")
     if crlf and crlf != text.count("\n") and not problem:
@@ -368,6 +371,11 @@ class RemoteEditDialog(QDialog):
 
     def _on_failed(self, message):
         self.status.setText(f"⚠ {message}")
+        on_binary = getattr(self, "on_binary", None)
+        if on_binary is not None and BINARY in str(message):
+            # not text: it opens in its app on this PC instead (the Files tab)
+            self.close()
+            on_binary()
 
     def save(self, force=False):
         """Save over the remote file — asking first if it changed there since it
