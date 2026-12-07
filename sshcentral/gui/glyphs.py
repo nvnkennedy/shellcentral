@@ -42,6 +42,8 @@ def tone_color(tone: str, name: str = None) -> str:
         return _HUES[tone][1 if light else 0]
     if tone == "accent":
         return theme.accent_text(name)
+    if tone == "off":                    # a control that cannot be used now
+        return theme.disabled_text(palette)
     return palette.get(tone, palette["dim"])
 
 
@@ -216,14 +218,14 @@ def _paint(painter, rect, name, color, weight=1.9):
 
 
 class _GlyphEngine(QIconEngine):
-    """Paints a glyph in its tone's colour of the moment (disabled: dim)."""
+    """Paints a glyph in its tone's colour of the moment (disabled: "off")."""
 
     def __init__(self, name, tone):
         super().__init__()
         self.name, self.tone = name, tone
 
     def paint(self, painter, rect, mode, state):
-        tone = "dim" if mode == QIcon.Disabled else self.tone
+        tone = "off" if mode == QIcon.Disabled else self.tone
         if tone == "on-danger":
             # white for a red button — with a soft dark edge, so it still
             # shows where the button is not red (a host's own look)

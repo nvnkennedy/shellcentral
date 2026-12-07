@@ -101,3 +101,20 @@ def test_the_type_cards_and_the_icon_choice(dialog):
     assert d.icon.itemData(d.icon.currentIndex(), 0x03) == "Car"     # its name: a tooltip
     assert d.icon.font().pointSizeF() >= 13
     assert d._btns.button(QDialogButtonBox.Ok).text() == "Save"
+
+
+@pytest.mark.parametrize("name", theme.THEME_NAMES)
+def test_a_control_that_is_off_looks_off(qapp, name):
+    """The secondary text came close to the text colour, and disabled buttons,
+    links, check boxes and icons (drawn in it) looked as usable as the rest."""
+    from sshcentral.gui import glyphs
+    c = theme.THEMES[name]
+    off = theme.disabled_text(c)
+    assert theme.contrast(off, c["text"]) >= 2.0
+    assert theme.contrast(off, c["panel"]) >= 2.0
+    sheet = theme.stylesheet(name)
+    for rule in ("QCheckBox:disabled, QRadioButton:disabled", "QPushButton#quickLink:disabled",
+                 "QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled"):
+        body = sheet[sheet.index(rule):]
+        assert f"color: {off}" in body[:body.index("}")], rule
+    assert glyphs.tone_color("off", name) == off

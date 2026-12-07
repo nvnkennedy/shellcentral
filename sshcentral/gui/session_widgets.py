@@ -150,8 +150,9 @@ _LS_PART = "alias ls >/dev/null 2>&1 || alias ls='ls --color=auto'"
 _LS_END = "printf '\\033]7719;sshcentral\\007'"
 # ksh's own print (-n: no new line after the mark): QNX's sh is a ksh without
 # printf ("sh: printf: cannot execute"), and with no mark the line's echo used
-# to be shown after the hold's 3 s
-_LS_END_KSH = "print -n '\\033]7719;sshcentral\\007'"
+# to be shown after the hold's 3 s. Its error goes nowhere: a login whose
+# profile starts another shell (no print there) shows none.
+_LS_END_KSH = "print -n '\\033]7719;sshcentral\\007' 2>/dev/null"
 _LINE_MAX = 250
 _ECHO_LEN = 10               # how much of the line's echo identifies it
 # a terminal's own answers to the shell (cursor position, who it is): not typing
@@ -164,17 +165,31 @@ _LS_HOLD_MS = 3000           # the most the output after the line is held back
 _LS_HOLD_MAX = 64 * 1024     # ... and the most of it
 
 
+def _echo_at(held: bytes, echo: bytes) -> int:
+    """Where the start line's echo begins in *held* (-1: not there), also when
+    only its first few bytes have come, at the end of *held*."""
+    if not echo:
+        return -1
+    at = held.find(echo)
+    if at >= 0:
+        return at
+    for size in range(min(len(echo) - 1, len(held)), 2, -1):
+        if held.endswith(echo[:size]):
+            return len(held) - size
+    return -1
+
+
 def _without_echo(held: bytes, echo: bytes) -> bytes:
     """*held* without the start line's echo (from where *echo* begins to the
     end of that line), for output released with no mark: the line typed at
     the session's start is never shown. The prompt line it was typed on is
-    drawn anew by what follows (the shell's next prompt)."""
-    at = held.find(echo) if echo else -1
+    cleared, drawn anew by what follows (the shell's next prompt)."""
+    at = _echo_at(held, echo)
     if at < 0:
         return held
     end = held.find(b"\n", at)
     if end < 0:                      # the echo has not ended: none of it is shown
-        return held[:at]
+        return held[:at] + b"\r\x1b[K"
     return held[:at] + b"\r\x1b[K" + held[end + 1:]
 
 
@@ -185,6 +200,7 @@ def _without_echo(held: bytes, echo: bytes) -> bytes:
 _START_NOISE = re.compile(rb"(?:^|(?<=\n))Could not chdir to home directory [^\r\n]*\r*\n")
 _START_NOISE_BYTES = 4096
 _LATE_ECHO_S = 5.0           # an echo that comes after the hold is left out this long
+_LATE_ECHO_SLACK = 256       # ... and no more of the output than the line and this
 
 
 def _ls_colours_wanted(handler) -> bool:
@@ -391,7 +407,8 @@ class SshSessionWidget(QWidget):
         self._line_echo = b""              # how the start line's echo begins
         self._ls_input_seen = False        # typed or sent since this connection opened
         self._start_noise = 0              # bytes of the first output still looked at
-        self._late_echo = None             # (echo, until, dropping): see _drop_late_echo
+        self._late_echo = None             # (echo, until, dropping, budget): _drop_late_echo
+        self._line_len = 0                 # the start line's length
         self._opened_at = None             # time.monotonic() the connect started
         self._ls_last_output = 0.0
         self._ls_waiting_since = None      # looking for the first prompt since
@@ -463,6 +480,7 @@ class SshSessionWidget(QWidget):
         # a leading space: shells that honour it keep the line out of their history
         line = (" " + "; ".join(parts + [end]) + "\r").encode()
         self._line_echo = line[:_ECHO_LEN]
+        self._line_len = len(line)
         hold = self._ls_hold = (bytearray(), time.monotonic())
         self._writer.send(line)                  # (not _send: that is the user's input)
         if tabs is not None and tab_part:
@@ -546,19 +564,22 @@ class SshSessionWidget(QWidget):
         if hold is None or self._closed:
             return
         held, echo = bytes(hold[0]), self._line_echo
-        at = held.find(echo) if echo else -1
+        at = _echo_at(held, echo)
         if echo and (at < 0 or held.find(b"\n", at) < 0):
             # the echo has not come (a slow target), or not to its end: it is
             # still left out when it comes, for a while (see _drop_late_echo)
-            self._late_echo = (echo, time.monotonic() + _LATE_ECHO_S, at >= 0)
+            budget = self._line_len + _LATE_ECHO_SLACK - (len(held) - at if at >= 0 else 0)
+            self._late_echo = (echo, time.monotonic() + _LATE_ECHO_S, at >= 0, budget)
         if held:
             # (through the Tab list's filter; the line's echo is never shown)
             self.term.feed_output(_without_echo(held, echo))
 
     def _drop_late_echo(self, data: bytes) -> bytes:
         """*data* without the start line's echo that came after its hold
-        ended: from where it begins to the end of its line."""
-        echo, until, dropping = self._late_echo
+        ended: from where it begins to the end of its line (no more than the
+        line's own length and a little: output that never ends a line, a
+        program in raw mode, is shown)."""
+        echo, until, dropping, budget = self._late_echo
         if time.monotonic() > until:
             self._late_echo = None
             return data
@@ -570,7 +591,10 @@ class SshSessionWidget(QWidget):
             head, data = data[:at] + b"\r\x1b[K", data[at:]
         end = data.find(b"\n")
         if end < 0:                      # its line goes on in the next output
-            self._late_echo = (echo, until, True)
+            if len(data) > budget:       # too long for the echo: not the echo
+                self._late_echo = None
+                return head + data
+            self._late_echo = (echo, until, True, budget - len(data))
             return head
         self._late_echo = None
         return head + data[end + 1:]

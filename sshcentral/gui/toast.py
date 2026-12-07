@@ -290,6 +290,11 @@ def _mix(a: str, b: str, amount: float) -> str:
     return theme._mix(a, b, amount)
 
 
+def _disabled(c: dict) -> str:
+    from . import theme
+    return theme.disabled_text(c)
+
+
 class _Badge(QWidget):
     """The round icon at a card's left, in the colour of its level."""
 
@@ -413,7 +418,7 @@ class _Card(QFrame):
             QPushButton#toastButton {{ background: {c['panel']}; color: {c['text']};
                 border: 1px solid {c['border']}; border-radius: 6px; padding: 3px 10px; }}
             QPushButton#toastButton:hover {{ background: {c['sel']}; }}
-            QPushButton#toastButton:disabled {{ color: {c['dim']}; }}
+            QPushButton#toastButton:disabled {{ color: {_disabled(c)}; }}
             QPushButton#toastButton[role="primary"] {{ background: {accent};
                 color: {on_accent}; border-color: {accent}; font-weight: 600; }}
             QToolButton#toastClose {{ background: transparent; border: none;

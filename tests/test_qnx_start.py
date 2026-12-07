@@ -138,7 +138,9 @@ def test_the_start_line_ends_in_print_and_nothing_of_it_is_shown(ssh_server, qnx
     shell = qnx_target
     assert wait_until(lambda: any(b"7719" in line for line in shell.lines)), screen(tab.term)
     line = next(line for line in shell.lines if b"7719" in line)
-    assert b"printf" not in line and line.endswith(b"print -n '\\033]7719;sshcentral\\007'")
+    from sshcentral.gui import session_widgets as sw
+    assert b"printf" not in line and line.endswith(sw._LS_END_KSH.encode())
+    assert b"print -n '\\033]7719;sshcentral\\007' 2>/dev/null" in line
     assert len(line) + 1 <= 250                          # QNX reads 255 at most
     # the mark ended the hold (its timer is a minute away)
     assert wait_until(lambda: tab._ls_hold is None, 10), screen(tab.term)
@@ -190,7 +192,11 @@ def test_a_line_whose_mark_never_comes_is_still_not_shown(qapp):
     held = b" [ -n \"$KSH_VERSION\" ]&&{ x; }; printf 'm'\r\nsh: printf: x\r\n# "
     assert _without_echo(held, echo) == b"\r\x1b[Ksh: printf: x\r\n# "
     assert _without_echo(b"late\r\n" + held, echo).startswith(b"late\r\n\r\x1b[K")
-    assert _without_echo(b" [ -n \"$KSH_VER", echo) == b""     # not ended: none of it
+    # not ended: none of it, and the prompt line is cleared (the next prompt
+    # was drawn after the old one on its row)
+    assert _without_echo(b" [ -n \"$KSH_VER", echo) == b"\r\x1b[K"
+    # fewer bytes of it than identify it, at the end: still the echo
+    assert _without_echo(b"out\r\n [ -n", echo) == b"out\r\n\r\x1b[K"
     assert _without_echo(b"other output", echo) == b"other output"
 
 
@@ -201,14 +207,19 @@ def test_an_echo_that_comes_after_the_hold_is_still_left_out():
     from sshcentral.gui.session_widgets import SshSessionWidget
     drop = SshSessionWidget._drop_late_echo
     echo = b" [ -n \"$KS"
-    me = SimpleNamespace(_late_echo=(echo, time.monotonic() + 5, False))
+    me = SimpleNamespace(_late_echo=(echo, time.monotonic() + 5, False, 300))
     assert drop(me, b"other\r\n") == b"other\r\n"
     assert drop(me, b" [ -n \"$KSH_VER") == b"\r\x1b[K"            # it begins
     assert me._late_echo[2] is True
     assert drop(me, b"SION\" ]; x\r\n# ") == b"# "                  # ... and ends
     assert me._late_echo is None
-    me._late_echo = (echo, time.monotonic() - 1, False)              # too late: shown
+    me._late_echo = (echo, time.monotonic() - 1, False, 300)         # too late: shown
     assert drop(me, b" [ -n \"$KSH\r\n") == b" [ -n \"$KSH\r\n"
+    # a line that does not end within the echo's length is not its echo: shown
+    # (a program in raw mode printed nothing for 5 s)
+    me._late_echo = (echo, time.monotonic() + 5, True, 40)
+    assert drop(me, b"x" * 30) == b""
+    assert drop(me, b"y" * 30) == b"y" * 30 and me._late_echo is None
 
 
 def _key(term, key, mods, text):

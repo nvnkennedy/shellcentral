@@ -393,6 +393,13 @@ def _toward_text(c: dict, against, least: float) -> str:
     return c["text"]
 
 
+def disabled_text(c: dict) -> str:
+    """Text and glyphs of a control that cannot be used now: half way from
+    the text to the panel, so it reads as off (the secondary text is nearly
+    the text colour on the dark and light themes, and showed nothing)."""
+    return _mix(c["text"], c["panel"], 0.55)
+
+
 def field_edge(c: dict) -> str:
     """The edge of a text field, a spin box or a combo box: 3:1 against the
     field and the panel it sits on (WCAG's least for a control's outline;
@@ -423,7 +430,7 @@ def _tone_rules(c: dict, name: str) -> str:
             f'    QPushButton[tone="{tone}"]:hover {{ background: {hover}; border-color: {hue}; }}\n'
             f'    QPushButton[tone="{tone}"]:pressed {{ background: {edge}; }}\n'
             f'    QPushButton[tone="{tone}"]:disabled {{ background: {c["panel"]};'
-            f' color: {c["dim"]}; border-color: {c["border"]}; }}')
+            f' color: {disabled_text(c)}; border-color: {c["border"]}; }}')
     return "\n    ".join(rules)
 
 
@@ -572,6 +579,7 @@ def stylesheet(name: str = "dark") -> str:
     # an unticked box: an edge that stands out from the field it sits on
     box_edge = _mix(c["input"], c["text"], 0.62 if light else 0.58)
     field = field_edge(c)
+    off = disabled_text(c)
     tones = _tone_rules(c, name)
     return f"""
     QWidget {{ background: {c['win']}; color: {c['text']}; font-size: 11pt; }}
@@ -595,7 +603,7 @@ def stylesheet(name: str = "dark") -> str:
     QToolButton[role="danger"] {{ background: {DANGER}; color: white; border-radius: 8px;
         padding: 6px 12px; font-weight: 600; }}
     QToolButton[role="ok"]:disabled, QToolButton[role="ghost"]:disabled {{
-        background: {c['border']}; color: {c['dim']}; border-color: {c['border']}; }}
+        background: {c['border']}; color: {off}; border-color: {c['border']}; }}
     QToolBar QToolButton {{ padding: 4px 8px; }}
     QToolButton::menu-indicator {{ subcontrol-position: right center;
         subcontrol-origin: padding; right: 5px; }}
@@ -631,7 +639,7 @@ def stylesheet(name: str = "dark") -> str:
     }}
     QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid {ACCENT}; }}
     QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled {{
-        background: {c['panel']}; color: {c['dim']}; border-color: {c['border']};
+        background: {c['panel']}; color: {off}; border-color: {c['border']};
     }}
     QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: top right;
         width: 24px; border-left: 1px solid {field};
@@ -651,7 +659,7 @@ def stylesheet(name: str = "dark") -> str:
         padding: 7px 16px; font-weight: 600;
     }}
     QPushButton:hover {{ background: {ACCENT_2}; }}
-    QPushButton:disabled {{ background: {c['border']}; color: {c['dim']}; }}
+    QPushButton:disabled {{ background: {c['border']}; color: {off}; }}
     QPushButton[role="ok"] {{ background: {ACCENT_2}; }}
     QPushButton[role="danger"] {{ background: {DANGER}; color: white; }}
     QPushButton[role="ghost"] {{
@@ -703,7 +711,7 @@ def stylesheet(name: str = "dark") -> str:
         {check_off} }}
     QRadioButton::indicator:checked:disabled {{ background: {muted}; border-color: {muted};
         {dot_off} }}
-    QCheckBox:disabled, QRadioButton:disabled {{ color: {c['dim']}; }}
+    QCheckBox:disabled, QRadioButton:disabled {{ color: {off}; }}
     QStatusBar {{ background: {c['ribbon']}; color: {c['dim']}; border-top: 1px solid {c['border']}; }}
     QProgressBar {{ border: 1px solid {c['border']}; border-radius: 6px; background: {c['input']};
         text-align: center; color: {c['text']}; height: 14px; }}
@@ -745,14 +753,14 @@ def stylesheet(name: str = "dark") -> str:
         border: 1px solid transparent; border-radius: 6px; padding: 3px 8px; font-weight: 500; }}
     QPushButton#quickLink:hover {{ background: {c['raised']}; border-color: {c['border']}; }}
     QPushButton#quickLink:pressed {{ background: {c['sel']}; }}
-    QPushButton#quickLink:disabled {{ background: transparent; color: {c['dim']}; }}
+    QPushButton#quickLink:disabled {{ background: transparent; color: {off}; }}
     QPushButton#paneOp {{ padding: 4px 6px; }}
     QPushButton#paneOp[role="ghost"] {{ background: transparent; color: {c['text']};
         border: 1px solid transparent; font-weight: 500; }}
     QPushButton#paneOp[role="ghost"]:hover {{ background: {c['raised']};
         border-color: transparent; }}
     QPushButton#paneOp[role="ghost"]:pressed {{ background: {c['sel']}; color: {c['text']}; }}
-    QPushButton#paneOp[role="ghost"]:disabled {{ background: transparent; color: {c['dim']};
+    QPushButton#paneOp[role="ghost"]:disabled {{ background: transparent; color: {off};
         border-color: transparent; }}
     QSplitter#filePanes::handle {{ background: transparent; }}
     QSplitter#filePanes::handle:hover {{ background: {c['border']}; }}
