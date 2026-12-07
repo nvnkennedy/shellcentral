@@ -220,6 +220,12 @@ def test_an_echo_that_comes_after_the_hold_is_still_left_out():
     me._late_echo = (echo, time.monotonic() + 5, True, 40)
     assert drop(me, b"x" * 30) == b""
     assert drop(me, b"y" * 30) == b"y" * 30 and me._late_echo is None
+    me._late_echo = (echo, time.monotonic() + 5, True, 5)            # ... a new line too
+    assert drop(me, b"z" * 10 + b"\r\n") == b"z" * 10 + b"\r\n"
+    # an echo that comes in two pieces, the first shorter than what identifies it
+    me._late_echo = (echo, time.monotonic() + 5, False, 300)
+    assert drop(me, b"# " + b" [ -n \"$K") == b"# \r\x1b[K"
+    assert drop(me, b"SH_VERSION\" ]; x\r\n# ") == b"# " and me._late_echo is None
 
 
 def _key(term, key, mods, text):

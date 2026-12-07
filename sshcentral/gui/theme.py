@@ -603,7 +603,7 @@ def stylesheet(name: str = "dark") -> str:
     QToolButton[role="danger"] {{ background: {DANGER}; color: white; border-radius: 8px;
         padding: 6px 12px; font-weight: 600; }}
     QToolButton[role="ok"]:disabled, QToolButton[role="ghost"]:disabled {{
-        background: {c['border']}; color: {off}; border-color: {c['border']}; }}
+        background: {c['raised']}; color: {off}; border-color: {c['border']}; }}
     QToolBar QToolButton {{ padding: 4px 8px; }}
     QToolButton::menu-indicator {{ subcontrol-position: right center;
         subcontrol-origin: padding; right: 5px; }}
@@ -659,7 +659,7 @@ def stylesheet(name: str = "dark") -> str:
         padding: 7px 16px; font-weight: 600;
     }}
     QPushButton:hover {{ background: {ACCENT_2}; }}
-    QPushButton:disabled {{ background: {c['border']}; color: {off}; }}
+    QPushButton:disabled {{ background: {c['raised']}; color: {off}; }}
     QPushButton[role="ok"] {{ background: {ACCENT_2}; }}
     QPushButton[role="danger"] {{ background: {DANGER}; color: white; }}
     QPushButton[role="ghost"] {{

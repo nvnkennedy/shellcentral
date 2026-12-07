@@ -118,3 +118,17 @@ def test_a_control_that_is_off_looks_off(qapp, name):
         body = sheet[sheet.index(rule):]
         assert f"color: {off}" in body[:body.index("}")], rule
     assert glyphs.tone_color("off", name) == off
+
+
+@pytest.mark.parametrize("name", theme.THEME_NAMES)
+def test_a_disabled_button_keeps_its_label_readable(qapp, name):
+    """A disabled button's label (the "off" colour) was drawn on the border
+    colour: 1.1:1 on the light theme, an empty button."""
+    c = theme.THEMES[name]
+    off = theme.disabled_text(c)
+    assert theme.contrast(off, c["raised"]) >= 2.4
+    sheet = theme.stylesheet(name)
+    for rule in ("QPushButton:disabled {", 'QToolButton[role="ok"]:disabled'):
+        body = sheet[sheet.index(rule):]
+        body = body[:body.index("}")]
+        assert f"background: {c['raised']}" in body and f"color: {off}" in body, rule

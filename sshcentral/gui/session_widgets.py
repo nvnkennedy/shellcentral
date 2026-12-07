@@ -167,13 +167,13 @@ _LS_HOLD_MAX = 64 * 1024     # ... and the most of it
 
 def _echo_at(held: bytes, echo: bytes) -> int:
     """Where the start line's echo begins in *held* (-1: not there), also when
-    only its first few bytes have come, at the end of *held*."""
+    only its first few bytes (5 or more) have come, at the end of *held*."""
     if not echo:
         return -1
     at = held.find(echo)
     if at >= 0:
         return at
-    for size in range(min(len(echo) - 1, len(held)), 2, -1):
+    for size in range(min(len(echo) - 1, len(held)), 4, -1):     # 5 bytes at least
         if held.endswith(echo[:size]):
             return len(held) - size
     return -1
@@ -585,15 +585,15 @@ class SshSessionWidget(QWidget):
             return data
         head = b""
         if not dropping:
-            at = data.find(echo)
+            at = _echo_at(data, echo)
             if at < 0:
                 return data
             head, data = data[:at] + b"\r\x1b[K", data[at:]
         end = data.find(b"\n")
+        if (len(data) if end < 0 else end) > budget:
+            self._late_echo = None       # too long for the echo: not the echo
+            return head + data
         if end < 0:                      # its line goes on in the next output
-            if len(data) > budget:       # too long for the echo: not the echo
-                self._late_echo = None
-                return head + data
             self._late_echo = (echo, until, True, budget - len(data))
             return head
         self._late_echo = None

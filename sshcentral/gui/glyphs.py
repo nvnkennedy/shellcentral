@@ -259,7 +259,7 @@ class _CloseEngine(QIconEngine):
             return
         color = theme.close_color(hover=mode in (QIcon.Active, QIcon.Selected))
         if mode == QIcon.Disabled:
-            color = tone_color("dim")
+            color = tone_color("off")
         image = theme.close_glyph(side, color)
         painter.drawImage(rect.x() + (rect.width() - side) // 2,
                           rect.y() + (rect.height() - side) // 2, image)
