@@ -6,14 +6,15 @@ one-line description so a first-time user knows exactly what to type and when.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import QSize, Qt, QThread, Signal
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout,
                                QLineEdit, QSpinBox, QComboBox, QCheckBox,
                                QDialogButtonBox, QGroupBox, QLabel, QRadioButton,
                                QButtonGroup, QCompleter, QScrollArea, QWidget,
-                               QPushButton, QMessageBox, QFileDialog)
+                               QPushButton, QMessageBox, QFileDialog, QToolButton)
 
-from . import qtutil
+from . import glyphs, qtutil
 from .sessions import SessionStore
 from .widgets import HostCombo
 
@@ -51,18 +52,47 @@ class _PortScanThread(QThread):
 
 
 def _hint(text: str) -> QLabel:
-    """A small dim description line shown under a group title."""
+    """A description line under a group title, in the theme's secondary text
+    (QLabel#mutedHint: readable on every theme, and the host's own label
+    colour when the host's look is kept)."""
     lab = QLabel(text)
+    lab.setObjectName("mutedHint")
     lab.setWordWrap(True)
-    lab.setStyleSheet("color:#8a8a8a; font-size:8.5pt;")
     return lab
+
+
+# The connection types: (key, title, what it is); their icons are the
+# sessions' own (glyphs.KINDS: the Sessions panel and the tabs show the same)
+_TYPES = (("ssh", "SSH", "A shell on a Linux or QNX target"),
+          ("serial", "Serial", "A COM port or debug board"))
+# The icons a session can have, with a name each (the list shows both)
+_ICONS = (("🖥", "Computer"), ("🐧", "Linux"), ("🪟", "Windows"), ("🖧", "Network"),
+          ("🔌", "Plug"), ("📟", "Device"), ("🤖", "Robot"), ("🚗", "Car"),
+          ("🛰", "Satellite"), ("📡", "Antenna"), ("⚙", "Gear"), ("🔧", "Tool"),
+          ("🧪", "Test"), ("🟢", "Green"), ("🔵", "Blue"), ("🟣", "Purple"),
+          ("🟠", "Orange"), ("🔴", "Red"))
+
+
+class _IconChoice(QComboBox):
+    """The session's icon: each emoji large, with its name in the list."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("iconChoice")
+        for emo, name in _ICONS:
+            self.addItem(emo, emo)
+            self.setItemData(self.count() - 1, name, Qt.ToolTipRole)
+        font = self.font()               # (a host's look kept: no stylesheet)
+        font.setPointSizeF(max(font.pointSizeF(), 9.0) * 1.5)
+        self.setFont(font)
+        self.setMinimumWidth(84)
 
 
 class SessionDialog(QDialog):
     def __init__(self, parent=None, existing: dict | None = None):
         super().__init__(parent)
-        self.setWindowTitle("New / edit session")
-        self.setMinimumWidth(620)
+        self.setWindowTitle("Edit connection" if existing else "New connection")
+        self.setMinimumWidth(640)
 
         # The body scrolls ONLY if the dialog gets capped by the screen height
         # (e.g. RDP fields shown on a short screen). Normally it fits and shows
@@ -70,6 +100,8 @@ class SessionDialog(QDialog):
         # they're always visible at the bottom — never pushed off-screen.
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(self._header(bool(existing)))
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
         self._scroll.setFrameShape(QScrollArea.NoFrame)
@@ -77,49 +109,52 @@ class SessionDialog(QDialog):
         self._scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self._body = QWidget()
         lay = QVBoxLayout(self._body)
+        lay.setContentsMargins(16, 12, 16, 8)
+        lay.setSpacing(10)
         self._scroll.setWidget(self._body)
         outer.addWidget(self._scroll, 1)
 
         from . import theme
 
-        # --- name + icon ---
+        # --- name + icon + quick commands (the "Session" group, last) ---
         form = QFormLayout()
         self.name = QLineEdit()
         self.name.setPlaceholderText("optional — defaults to the host / device")
         self.name.setToolTip("A label for this saved session — shown in the Sessions panel. "
                              "Leave blank and it's named after the host (or COM port).")
-        form.addRow("Name", self.name)
-        self.icon = QComboBox()
+        self.icon = _IconChoice()
         self.icon.setToolTip("Pick an icon for this session (shown in the Sessions panel and on its tab).")
-        for emo in ("🖥", "🐧", "🪟", "🖧", "🔌", "📟", "🤖", "🚗", "🛰", "📡",
-                    "⚙", "🔧", "🧪", "🟢", "🔵", "🟣", "🟠", "🔴"):
-            self.icon.addItem(emo, emo)
-        form.addRow("Icon", self.icon)
+        name_row = QHBoxLayout(); name_row.setContentsMargins(0, 0, 0, 0)
+        name_row.addWidget(self.name, 1); name_row.addWidget(self.icon)
+        name_w = QWidget(); name_w.setLayout(name_row)
+        form.addRow("Name and icon", name_w)
         self.quick_cmds = QLineEdit()
         self.quick_cmds.setPlaceholderText("comma-separated, e.g.  mount -uw /mnt, reset, ls -l")
         self.quick_cmds.setToolTip("One-click command buttons shown above the terminal "
                                    "(SSH and serial). Comma-separated. Leave blank for "
                                    "the SSH defaults (slog2info, journalctl, dmesg, ls, ps).")
         form.addRow("Quick commands", self.quick_cmds)
-        lay.addLayout(form)
+        session_box = QGroupBox("Session")
+        QVBoxLayout(session_box).addLayout(form)
 
-        # --- connection-type radio buttons ---
+        # --- the connection type: two cards ---
         type_box = QGroupBox("Connection type")
-        tv = QVBoxLayout(type_box)
-        tv.addWidget(_hint("SSH = log into a Linux/QNX machine and get a terminal.\n"
-                           "Serial = talk to a COM port / debug board (optionally on a remote machine)."))
-        trow = QHBoxLayout()
-        self.rb = {"ssh": QRadioButton("SSH"),
-                   "serial": QRadioButton("Serial")}
+        trow = QHBoxLayout(type_box)
+        trow.setSpacing(10)
+        self.rb = {}
         self._grp = QButtonGroup(self)
-        for k, b in self.rb.items():
-            self._grp.addButton(b)
-            # reserve room so the styled indicator never clips the label
-            # ("Serial" was rendering as "Seria")
-            b.setMinimumWidth(96)
-            trow.addWidget(b)            # connect/check AFTER the field groups exist
-        trow.addStretch(1)
-        tv.addLayout(trow)
+        for key, title, what in _TYPES:
+            glyph, tone = glyphs.KINDS[key]
+            card = QRadioButton(f"{title}\n{what}")
+            card.setObjectName("typeCard")
+            card.setIcon(glyphs.icon(glyph, tone))
+            card.setIconSize(QSize(26, 26))
+            card.setAccessibleName(title)
+            card.setAccessibleDescription(what)
+            card.setCursor(Qt.PointingHandCursor)
+            self.rb[key] = card
+            self._grp.addButton(card)
+            trow.addWidget(card, 1)      # connect/check AFTER the field groups exist
         lay.addWidget(type_box)
 
         # --- SSH group ---
@@ -237,7 +272,7 @@ class SessionDialog(QDialog):
         rf.addRow("Baud", self.baud)
         self.scan_status = QLabel("")
         self.scan_status.setWordWrap(True)
-        self.scan_status.setStyleSheet("color:#8a8a8a; font-size:8.5pt;")
+        self.scan_status.setObjectName("mutedHint")
         rv.addWidget(self.scan_status)
         self.ser_via_ssh = QCheckBox("Port is on the RDP machine (connect to it remotely)")
         self.ser_via_ssh.setToolTip("Tick this when the COM port is plugged into the "
@@ -250,11 +285,14 @@ class SessionDialog(QDialog):
                                   "the COM port there. Use ‘Scan remote’ to list its ports.")
         rv.addWidget(self.ser_ssh_hint)
         lay.addWidget(self.ser_box)
+        lay.addWidget(session_box)
         lay.addStretch(1)
 
         btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        btns.button(QDialogButtonBox.Ok).setText("Save")
+        btns.button(QDialogButtonBox.Cancel).setProperty("role", "ghost")
         btns.accepted.connect(self.accept); btns.rejected.connect(self.reject)
-        btns.setContentsMargins(11, 6, 11, 9)
+        btns.setContentsMargins(16, 10, 16, 14)
         self._btns = btns
         outer.addWidget(btns)            # outside the scroll area → always visible
 
@@ -365,9 +403,57 @@ class SessionDialog(QDialog):
                 return k
         return "ssh"
 
+    # what the header says for each type (and for serial over the RDP machine)
+    _HEADS = {"ssh": "A shell on a Linux or QNX target, with file transfer and logs.",
+              "serial": "A COM port or debug board on this PC.",
+              "serial-ssh": "A COM port on the RDP machine, reached over SSH."}
+
+    def _header(self, editing: bool) -> QWidget:
+        """The band at the top: the type's icon, what the dialog does, and a
+        line on the type chosen (follows the type)."""
+        head = QWidget()
+        head.setObjectName("dialogHead")
+        row = QHBoxLayout(head)
+        row.setContentsMargins(18, 14, 18, 12)
+        row.setSpacing(12)
+        badge = self._head_badge = QToolButton()
+        badge.setObjectName("startTileIcon")             # the start page's tiles' look
+        badge.setIconSize(QSize(24, 24))
+        badge.setFixedSize(44, 44)
+        badge.setFocusPolicy(Qt.NoFocus)
+        badge.setAttribute(Qt.WA_TransparentForMouseEvents)
+        row.addWidget(badge, 0, Qt.AlignVCenter)
+        words = QVBoxLayout()
+        words.setSpacing(2)
+        title = QLabel("Edit connection" if editing else "New connection")
+        title.setObjectName("dialogTitle")
+        font = title.font()              # (a host's look kept: no stylesheet)
+        font.setPointSizeF(max(font.pointSizeF(), 9.0) * 1.45)
+        font.setWeight(QFont.DemiBold)
+        title.setFont(font)
+        self._head_text = QLabel()
+        self._head_text.setObjectName("mutedHint")
+        words.addWidget(title)
+        words.addWidget(self._head_text)
+        row.addLayout(words, 1)
+        self._show_head("ssh")
+        return head
+
+    def _show_head(self, kind: str) -> None:
+        glyph, tone = glyphs.KINDS[kind]
+        text = self._HEADS[kind]
+        badge = self._head_badge
+        badge.setProperty("tone", tone)
+        badge.setIcon(glyphs.icon(glyph, tone))
+        badge.style().unpolish(badge)
+        badge.style().polish(badge)
+        self._head_text.setText(text)
+
     def _toggle(self, kind):
         if not hasattr(self, "ssh_box"):
             return
+        self._show_head("serial-ssh" if kind == "serial" and self.ser_via_ssh.isChecked()
+                        else kind)
         # Serial-over-RDP talks to the RDP machine, so the shared connection box
         # re-brands as "RDP machine" in that mode.
         rdp_mode = (kind == "serial" and self.ser_via_ssh.isChecked())

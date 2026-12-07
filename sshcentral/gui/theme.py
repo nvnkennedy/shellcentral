@@ -12,7 +12,8 @@ _ON_WINDOWS = os.name == "nt"
 # brand accents (clean cyan-teal + speedometer amber/coral redline)
 ACCENT = "#28c2d6"        # cyan-teal (clean, not greenish)
 ACCENT_2 = "#48d6e8"      # brighter cyan
-ACCENT_DARK = "#0c7a88"   # darker cyan — readable as TEXT on a light background
+ACCENT_DARK = "#034a53"   # darker cyan — readable as TEXT on a light background (6:1+)
+ACCENT_TEXT = "#7ee6f2"   # brighter cyan — as TEXT on a dark background (6:1+)
 DANGER = "#ff6b5e"        # coral/redline
 DANGER_DEEP = "#c63b2f"   # a red button's fill (Ctrl-C), white text on it
 CLOSE_RED = "#e81123"     # a hovered close button: Windows' own close red
@@ -24,11 +25,11 @@ TERM_BG = "#000000"       # true black terminal
 # which Windows draws as Tahoma: an old look, and its weights between regular
 # and bold come out bold. None elsewhere: the system's own font stays.
 UI_FONT_FAMILY = "Segoe UI"
-UI_FONT_POINTS = 9
+UI_FONT_POINTS = 10
 
 
 def ui_font():
-    """The QFont SSH Central's own windows use (Segoe UI 9 pt), or None off
+    """The QFont SSH Central's own windows use (Segoe UI 10 pt), or None off
     Windows. Widgets with a font of their own (the terminal, the logs) keep it."""
     if not _ON_WINDOWS:
         return None
@@ -53,7 +54,7 @@ def apply_app_style(app) -> None:
 def accent_text(name: str = "dark") -> str:
     """Accent colour to use for TEXT (group titles, section labels…). The bright
     cyan is fine on dark, but needs a darker shade to be readable on light."""
-    return ACCENT_DARK if is_light(name) else ACCENT
+    return ACCENT_DARK if is_light(name) else ACCENT_TEXT
 
 
 LOG_COLORS = {
@@ -73,51 +74,51 @@ def log_colors(name: str = "dark") -> dict:
 
 # dark = near-black, neutral grays (no blue tint), cyan accent
 _DARK = {
-    "win": "#0a0a0a", "panel": "#131313", "raised": "#1b1b1b",
-    "border": "#2c2c2c", "text": "#e8e8e8", "dim": "#8a8a8a",
-    "sel": "#262626", "input": "#0e0e0e", "tab": "#161616", "ribbon": "#0c0c0c",
+    "win": "#0a0a0a", "panel": "#131313", "raised": "#1c1c1c",
+    "border": "#5c5c5c", "text": "#ffffff", "dim": "#f0f0f0",
+    "sel": "#1d4f57", "input": "#0e0e0e", "tab": "#161616", "ribbon": "#0c0c0c",
 }
 # light = soft, not glaring
 _LIGHT = {
-    "win": "#dcdfe2", "panel": "#e7eaed", "raised": "#f2f4f6",
-    "border": "#bcc3cb", "text": "#1d2329", "dim": "#5a636c",
-    "sel": "#cdeadd", "input": "#f7f9fb", "tab": "#d4d9de", "ribbon": "#d4d9de",
+    "win": "#eef0f2", "panel": "#f6f7f8", "raised": "#ffffff",
+    "border": "#868f98", "text": "#000000", "dim": "#0a0c0e",
+    "sel": "#a3d8e3", "input": "#ffffff", "tab": "#e6e9ec", "ribbon": "#e6e9ec",
 }
 # More palettes on the same ten tokens — so the one stylesheet below renders all
 # of them. Each dark theme has a light counterpart the light / dark switch goes to.
 _MIDNIGHT = {
     "win": "#0b1020", "panel": "#111833", "raised": "#18213f",
-    "border": "#2a3558", "text": "#e3e9f7", "dim": "#8b96b3",
+    "border": "#2a3558", "text": "#e3e9f7", "dim": "#909bb7",
     "sel": "#22305a", "input": "#0d1429", "tab": "#141c38", "ribbon": "#0c1226",
 }
 _NORD = {
     "win": "#2e3440", "panel": "#343b49", "raised": "#3b4252",
-    "border": "#4c566a", "text": "#eceff4", "dim": "#9aa5b8",
+    "border": "#4c566a", "text": "#eceff4", "dim": "#b6becc",
     "sel": "#434c5e", "input": "#2b303b", "tab": "#353c4a", "ribbon": "#2b303b",
 }
 _NORD_LIGHT = {
     "win": "#e5e9f0", "panel": "#eceff4", "raised": "#f4f6f9",
-    "border": "#c2cad8", "text": "#2e3440", "dim": "#5b6577",
+    "border": "#c2cad8", "text": "#2e3440", "dim": "#565f70",
     "sel": "#d0dcec", "input": "#f8f9fb", "tab": "#d8dee9", "ribbon": "#d8dee9",
 }
 _SOLARIZED_DARK = {
     "win": "#002b36", "panel": "#04323d", "raised": "#073642",
-    "border": "#1c4b57", "text": "#e4e0cf", "dim": "#839496",
+    "border": "#1c4b57", "text": "#e4e0cf", "dim": "#a0aba7",
     "sel": "#0d4250", "input": "#00252f", "tab": "#063540", "ribbon": "#00252f",
 }
 _SOLARIZED_LIGHT = {
     "win": "#eee8d5", "panel": "#f4efdc", "raised": "#fdf6e3",
-    "border": "#cfc8b0", "text": "#28424a", "dim": "#657b83",
+    "border": "#cfc8b0", "text": "#28424a", "dim": "#4e656d",
     "sel": "#dfe5c8", "input": "#fffbf0", "tab": "#e6dfc8", "ribbon": "#e6dfc8",
 }
 _DRACULA = {
     "win": "#21222c", "panel": "#282a36", "raised": "#303341",
-    "border": "#44475a", "text": "#f8f8f2", "dim": "#9aa0bd",
+    "border": "#44475a", "text": "#f8f8f2", "dim": "#a4aac3",
     "sel": "#3a3d4f", "input": "#1e1f29", "tab": "#2b2d3a", "ribbon": "#1e1f29",
 }
 _PAPER = {
     "win": "#f3f1ec", "panel": "#f8f6f1", "raised": "#fffdf8",
-    "border": "#d2cdc1", "text": "#26231d", "dim": "#6b665b",
+    "border": "#d2cdc1", "text": "#26231d", "dim": "#6a655a",
     "sel": "#e3ecd9", "input": "#ffffff", "tab": "#e9e5dc", "ribbon": "#e9e5dc",
 }
 THEMES = {
@@ -382,6 +383,29 @@ def contrast(a: str, b: str) -> float:
     return (high + 0.05) / (low + 0.05)
 
 
+def _toward_text(c: dict, against, least: float) -> str:
+    """The theme's field colour mixed toward its text until it has *least*
+    contrast against each colour in *against*."""
+    for step in range(10, 101, 2):
+        colour = _mix(c["input"], c["text"], step / 100)
+        if all(contrast(colour, other) >= least for other in against):
+            return colour
+    return c["text"]
+
+
+def field_edge(c: dict) -> str:
+    """The edge of a text field, a spin box or a combo box: 3:1 against the
+    field and the panel it sits on (WCAG's least for a control's outline;
+    the theme's border, for dividers, is softer)."""
+    return _toward_text(c, (c["input"], c["panel"]), 3.0)
+
+
+def placeholder(c: dict) -> str:
+    """A field's placeholder text: 7:1 on the field (WCAG AAA), still apart
+    from what is typed."""
+    return _toward_text(c, (c["input"],), 7.0)
+
+
 def _tone_rules(c: dict, name: str) -> str:
     """Push / Pull and the other buttons tinted with a tone (``setProperty
     ("tone", "blue")``): a wash of the tone, readable text, a firmer edge."""
@@ -411,7 +435,7 @@ def _layout_rules(c: dict, name: str) -> str:
     atext = accent_text(name)
     arrow = _image_rule(_arrow_image(name))
     tiles = []
-    for tone in ("green", "blue", "teal", "amber"):
+    for tone in ("green", "blue", "teal", "amber", "orange"):
         hue = tone_color(tone, name)
         tiles.append(f'QToolButton#startTileIcon[tone="{tone}"] {{ background: '
                      f'{_mix(c["panel"], hue, 0.22)}; border: 1px solid '
@@ -450,17 +474,17 @@ def _layout_rules(c: dict, name: str) -> str:
     QScrollArea#pageBarScroll, QScrollArea#pageBarScroll QWidget#qt_scrollarea_viewport,
     QWidget#pageBarList {{ background: transparent; border: none; }}
     QFrame#pageBarRule {{ background: {c['border']}; margin: 0 7px; }}
-    QLabel#pageBarName {{ color: {c['text']}; font-weight: 600; font-size: 7.5pt;
+    QLabel#pageBarName {{ color: {c['text']}; font-weight: 600; font-size: 8.5pt;
         padding: 0 3px; }}
     QToolButton#pageBarIcon {{ background: transparent; border: none; padding: 0; }}
     QToolButton#pageButton {{ background: transparent; border: none; border-radius: 7px;
-        color: {c['dim']}; font-size: 8pt; padding: 3px 0 2px 0; }}
+        color: {c['dim']}; font-size: 9pt; padding: 3px 0 2px 0; }}
     QToolButton#pageButton:hover {{ background: {c['raised']}; color: {c['text']}; }}
     QToolButton#pageButton:checked {{ background: {c['sel']}; color: {c['text']}; }}
     QTabWidget#sessionPages::pane {{ border: none; background: {c['panel']}; }}
     QWidget#pageRow {{ background: {c['panel']}; border: none;
         border-bottom: 1px solid {c['border']}; }}
-    QLabel#rowLabel, QLabel#pageStatus {{ color: {c['dim']}; font-size: 8.5pt; }}
+    QLabel#rowLabel, QLabel#pageStatus {{ color: {c['dim']}; font-size: 9.5pt; }}
     QFrame#rowSep {{ background: {c['border']}; border: none; }}
     QPushButton#rowButton {{ background: transparent; color: {c['text']};
         border: 1px solid transparent; border-radius: 6px; padding: 0 10px; font-weight: 600; }}
@@ -492,34 +516,34 @@ def _layout_rules(c: dict, name: str) -> str:
     QFrame#startCard {{ background: {c['raised']}; border: 1px solid {c['border']};
         border-radius: 12px; }}
     QWidget#startPart {{ background: transparent; }}
-    QLabel#startName {{ color: {atext}; font-size: 17pt; font-weight: 600; }}
-    QLabel#startTagline {{ color: {c['dim']}; font-size: 9.5pt; }}
-    QLabel#startSection {{ color: {c['dim']}; font-size: 8pt; font-weight: 600; }}
+    QLabel#startName {{ color: {atext}; font-size: 18pt; font-weight: 600; }}
+    QLabel#startTagline {{ color: {c['dim']}; font-size: 10.5pt; }}
+    QLabel#startSection {{ color: {c['dim']}; font-size: 9pt; font-weight: 600; }}
     QPushButton#startTile {{ background: {c['panel']}; border: 1px solid {c['border']};
         border-radius: 9px; padding: 0; text-align: left; }}
     QPushButton#startTile:hover {{ border-color: {atext}; background: {c['sel']}; }}
     QPushButton#startTile:pressed {{ background: {c['sel']}; }}
     QPushButton#startTile:disabled {{ background: {c['panel']}; border-color: {c['border']}; }}
-    QLabel#startTileTitle {{ color: {c['text']}; font-weight: 600; font-size: 9.5pt; }}
-    QLabel#startTileText {{ color: {c['dim']}; font-size: 8.5pt; }}
+    QLabel#startTileTitle {{ color: {c['text']}; font-weight: 600; font-size: 10.5pt; }}
+    QLabel#startTileText {{ color: {c['dim']}; font-size: 9.5pt; }}
     {tiles}
     QToolButton#startHintIcon, QToolButton#tileIcon, QToolButton#menuRowIcon {{
         background: transparent; border: none; padding: 0; }}
-    QLabel#startHint {{ color: {c['text']}; font-size: 9pt; }}
-    QLabel#startFooter {{ color: {c['dim']}; font-size: 8.5pt; }}
+    QLabel#startHint {{ color: {c['text']}; font-size: 10pt; }}
+    QLabel#startFooter {{ color: {c['dim']}; font-size: 9.5pt; }}
 
     /* ---- New ▾ (main_window._MenuRow) ---- */
     QMenu#newMenu {{ padding: 5px; }}
     QWidget#menuRow {{ background: transparent; border-radius: 6px; }}
     QWidget#menuRow:hover, QWidget#menuRow:focus {{ background: {c['sel']}; }}
     QLabel#menuRowTitle {{ color: {c['text']}; }}
-    QLabel#menuRowText, QLabel#menuRowKey {{ color: {c['dim']}; font-size: 8pt; }}
+    QLabel#menuRowText, QLabel#menuRowKey {{ color: {c['dim']}; font-size: 9pt; }}
 
     /* ---- the status bar's chips, the log, the split view's panes ---- */
     QStatusBar::item {{ border: none; }}
     QToolButton#statusChip {{ background: {c['raised']}; border: 1px solid {c['border']};
         border-radius: 9px; padding: 0 8px 0 5px; margin: 0 2px; color: {c['text']};
-        font-size: 8pt; }}
+        font-size: 9pt; }}
     QToolButton#statusChip:hover {{ border-color: {atext}; }}
     QMenuBar[compact="true"]::item {{ padding: 4px 10px; }}
     QGroupBox#logPanel {{ margin-top: 0; padding: 0; border: none; border-radius: 0;
@@ -547,9 +571,10 @@ def stylesheet(name: str = "dark") -> str:
     dot_off = _image_rule(_dot_image(c['text']))
     # an unticked box: an edge that stands out from the field it sits on
     box_edge = _mix(c["input"], c["text"], 0.62 if light else 0.58)
+    field = field_edge(c)
     tones = _tone_rules(c, name)
     return f"""
-    QWidget {{ background: {c['win']}; color: {c['text']}; font-size: 9pt; }}
+    QWidget {{ background: {c['win']}; color: {c['text']}; font-size: 10pt; }}
     QMainWindow::separator {{ background: {c['border']}; width: 1px; height: 1px; }}
     QToolBar {{
         background: {c['ribbon']}; border: none;
@@ -600,15 +625,16 @@ def stylesheet(name: str = "dark") -> str:
     }}
     QTableCornerButton::section {{ background: {c['ribbon']}; border: none; }}
     QLineEdit, QSpinBox, QComboBox {{
-        background: {c['input']}; border: 1px solid {c['border']}; border-radius: 7px;
+        background: {c['input']}; border: 1px solid {field}; border-radius: 7px;
         padding: 6px 9px; color: {c['text']}; selection-background-color: {ACCENT};
+        placeholder-text-color: {placeholder(c)};
     }}
     QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid {ACCENT}; }}
     QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled {{
         background: {c['panel']}; color: {c['dim']}; border-color: {c['border']};
     }}
     QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: top right;
-        width: 24px; border-left: 1px solid {c['border']};
+        width: 24px; border-left: 1px solid {field};
         border-top-right-radius: 7px; border-bottom-right-radius: 7px; }}
     QComboBox::drop-down:hover {{ background: {c['raised']}; }}
     QComboBox::down-arrow {{ {_image_rule(arrow)} width: 13px; height: 13px; }}
@@ -617,7 +643,7 @@ def stylesheet(name: str = "dark") -> str:
         selection-background-color: {ACCENT}; selection-color: #042830; outline: 0;
     }}
     QComboBox QAbstractItemView::item {{ min-height: 22px; padding: 2px 6px; color: {c['text']}; }}
-    QLabel {{ background: transparent; color: {c['dim']}; }}
+    QLabel {{ background: transparent; color: {c['text']}; }}
     QPushButton {{
         background: {ACCENT}; color: #042830; border: none; border-radius: 7px;
         padding: 7px 16px; font-weight: 600;
@@ -700,7 +726,19 @@ def stylesheet(name: str = "dark") -> str:
 
     /* ---- the Files tab (file_browser.py / sftp_browser.py) ---- */
     QWidget#pageToolbar {{ background: {c['ribbon']}; border-bottom: 1px solid {c['border']}; }}
-    QLabel#mutedHint {{ color: {c['dim']}; font-size: 8.5pt; }}
+    QLabel#mutedHint {{ color: {c['dim']}; font-size: 10pt; }}
+
+    /* ---- the New connection dialog (session_dialog.py) ---- */
+    QWidget#dialogHead {{ background: {c['ribbon']}; border: none;
+        border-bottom: 1px solid {c['border']}; }}
+    QLabel#dialogTitle {{ color: {c['text']}; font-size: 14pt; font-weight: 600; }}
+    QRadioButton#typeCard {{ background: {c['raised']}; color: {c['text']};
+        border: 1px solid {c['border']}; border-radius: 9px; padding: 9px 12px;
+        spacing: 10px; font-size: 10.5pt; }}
+    QRadioButton#typeCard:hover {{ border-color: {atext}; }}
+    QRadioButton#typeCard:checked {{ background: {c['sel']}; border: 1px solid {ACCENT}; }}
+    QComboBox#iconChoice {{ font-size: 15pt; padding: 1px 9px; }}
+    QComboBox#iconChoice QAbstractItemView {{ font-size: 15pt; }}
     QPushButton#quickLink {{ background: transparent; color: {c['text']};
         border: 1px solid transparent; border-radius: 6px; padding: 3px 8px; font-weight: 500; }}
     QPushButton#quickLink:hover {{ background: {c['raised']}; border-color: {c['border']}; }}
@@ -731,7 +769,7 @@ def stylesheet(name: str = "dark") -> str:
     QTreeWidget#fileList::item:selected {{ background: {ACCENT}; color: {ON_ACCENT}; }}
     QTreeWidget#fileList QHeaderView::section {{ background: {c['panel']}; color: {c['dim']};
         padding: 6px 8px; border: none; border-bottom: 1px solid {c['border']};
-        font-weight: 600; font-size: 8.5pt; }}
+        font-weight: 600; font-size: 9.5pt; }}
     QTreeWidget#fileList QHeaderView::section:hover {{ color: {c['text']}; }}
     {tones}
     """

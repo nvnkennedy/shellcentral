@@ -22,7 +22,7 @@ _LIVE_THEME_MS = 200     # the theme list applies once it rests, not on every st
 
 def _wrap(text: str) -> QLabel:
     lab = QLabel(text); lab.setWordWrap(True)
-    lab.setStyleSheet("color:#8a8a8a;")
+    lab.setObjectName("mutedHint")      # the theme's secondary text (readable on all)
     return lab
 
 

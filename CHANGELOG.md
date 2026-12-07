@@ -3,6 +3,43 @@
 All notable changes to SSH Central. Dates are ISO-8601. SSH Central carries on
 from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section.
 
+## 1.2.0 — 2026-12-07
+
+### Changed — GUI
+- **Clearer text in every theme.** Labels were all in the secondary (dim) colour
+  and some of it was under WCAG AA's 4.5:1 (3.3:1 to 4.4:1 on a selected row or a
+  tab strip; a fixed grey in two dialogs was 2.9:1 on the light theme). Now every
+  label is in the text colour, and all text is 1 pt larger (Segoe UI 10 pt, the
+  captions 9 to 10 pt). Dark: white text, secondary text #f0f0f0 (at least 7.5:1
+  everywhere, 14:1 on the main surfaces, was 4.4:1), brighter headings. Light:
+  lighter backgrounds, black text, secondary text 12:1 at least (was 4.3:1).
+  Dividers, the edges of text fields (3:1, WCAG's least for a control), the
+  selection and the placeholders (7:1) show clearly. Every other theme now meets
+  AA on every surface too.
+- **The New connection dialog, redrawn**: a header with the connection type's
+  icon, what the dialog does and a line on the type chosen; SSH and Serial as two
+  cards with their icons; the session's name, icon and quick commands together
+  at the end, the icon large (its name as the list's tooltip); Save and Cancel.
+  Its hints are in the theme's secondary colour, not a fixed grey.
+- **Shift+R reconnects** a session that is down (the remote shell ended, or the
+  reconnect window passed); Ctrl+R still does. While the session is up, both are
+  the shell's (a capital R, reverse search). The tab's More › Reconnect works at
+  any time.
+
+### Fixed
+- **A session on a head unit's QNX**: the line SSH Central types at a session's
+  start (the prompt's set-up for the Tab list) showed up with
+  `sh: printf: cannot execute` after a 3 s wait. QNX's sh is a ksh without
+  printf: on a ksh the line now ends with ksh's own `print`, and the line's echo
+  is never shown, also when its mark does not come or its echo comes late.
+- sshd's `Could not chdir to home directory /root: No such file or directory`
+  (a login whose home folder does not exist) goes to the log, not the terminal.
+- **Opening a session is quicker on a target whose exec sessions cannot start
+  programs** (a head unit's QNX): its shell's "uname: cannot execute" now says
+  it is a Unix, so no second probe for Windows. The log says where the time to
+  open a session went (sign-in, shell, system check) and when the first prompt
+  came.
+
 ## 1.1.1 — 2026-12-06
 
 ### Changed — GUI
