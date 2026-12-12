@@ -152,6 +152,21 @@ def test_a_look_that_failed_is_taken_again():
     assert len(handler.asked) == 4
 
 
+def test_exec_that_refuses_is_not_used_though_the_login_shell_was_slow():
+    """A unit whose exec starts nothing (126) and whose login shell took too
+    long for the look: the log goes through a login shell all the same, and only
+    that is asked again. (It went through exec, and failed with 126.)"""
+    refused = Answer("")
+    refused.exit_code = 126
+    handler = Target(logins=[TimeoutError("slow"), look()])
+    handler.run = lambda script, **_more: (handler.asked.append(("exec", script)), refused)[1]
+    target = log_sources.LogTarget(handler)
+    assert target.ask() is None
+    assert target.login and not target.settled
+    assert target.ask().starts and target.login and target.settled
+    assert [kind for kind, _ in handler.asked] == ["exec", "exec", "login", "login"]
+
+
 def test_a_target_that_never_answers_is_left_alone():
     handler = Target([TimeoutError()] * 4, [TimeoutError()] * 4)
     target = log_sources.LogTarget(handler)
@@ -390,3 +405,45 @@ def test_the_size_holds_under_the_programs_theme(qapp, page):  # noqa: F811
         vt100._pump()._size = None
         settings.save({"term_font_size": old})
         qapp.setStyleSheet(sheet)
+
+
+# ---------------------------------------------------------------- the end of a login shell
+@pytest.mark.parametrize("by_line", [False, True], ids=["run_login", "the Logs page"])
+def test_output_that_comes_with_the_close_is_not_lost(ssh_server, make_config, monkeypatch, by_line):
+    """The wait for output runs out, and in that moment the last of it arrives
+    and the shell closes: it was "closed before the command finished"."""
+    import paramiko
+    import socket
+    ssh_server.server.qnx = True
+    real_recv, real_send = paramiko.Channel.recv, paramiko.Channel.sendall
+    late = set()
+
+    def sendall(channel, data):
+        if "NDK''BEGIN" in (data if isinstance(data, str) else bytes(data).decode()):
+            late.add(id(channel))
+        return real_send(channel, data)
+
+    def recv(channel, size):
+        if id(channel) in late:
+            late.discard(id(channel))
+            deadline = time.monotonic() + 10
+            while not channel.closed and time.monotonic() < deadline:
+                time.sleep(0.01)
+            raise socket.timeout
+        return real_recv(channel, size)
+    monkeypatch.setattr(paramiko.Channel, "sendall", sendall)
+    monkeypatch.setattr(paramiko.Channel, "recv", recv)
+    handler = SSHHandler(make_config(), quiet=True)
+    handler.connect()
+    try:
+        if by_line:
+            lines = []
+            result = handler._login_exec("uname", timeout=20, encoding="utf-8",
+                                         on_line=lines.append)
+            assert lines == ["QNX"]
+        else:
+            result = handler.run_login("uname", timeout=20)
+            assert result.stdout.split() == ["QNX"]
+        assert result.exit_code == 0
+    finally:
+        handler.disconnect()

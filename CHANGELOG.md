@@ -35,6 +35,9 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   `/var/log/messages` on Linux, `sloginfo` on QNX.
 - It works on QNX units where only a login can start programs.
 - Stop, closing the session and a reconnect end the command on the target as well.
+- `run_login()` (and the Logs page on those units) sometimes lost the end of the
+  output and said "closed before the command finished": the last output and the
+  close of the shell arrived in the same moment.
 - A command that fails shows the command, its exit code and its last lines.
 - A very long line no longer freezes the window. The view cuts it at 10,000
   characters; Save writes it whole.

@@ -2531,6 +2531,8 @@ class SSHHandler:
                         try:
                             data = chan.recv(65536)
                         except socket.timeout:
+                            if chan.closed and chan.recv_ready():
+                                continue     # its last output came with the close
                             return True if got or not chan.closed else False
                         if not data:
                             return False

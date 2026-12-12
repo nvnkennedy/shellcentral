@@ -234,6 +234,7 @@ class LogTarget:
         self._lock = threading.Lock()
         self._asks = 0
         self._failed = False            # a look got no answer (a slow link, a busy unit)
+        self._refused = False           # the last look: the shell could not start it (126)
         self._found: Optional[Found] = None
         self.settled = False            # what is known stays: no more looks
         self.login = self.sh = False
@@ -258,18 +259,20 @@ class LogTarget:
                     self._found = None
                 found = self._found
                 self._asks += 1
-                self.settled = (self.login or not self._failed or self._asks >= self._TRIES
+                self.settled = (not self._failed or self._asks >= self._TRIES
                                 or (found is not None and found.starts))
             return self._found
 
     def _ask(self) -> Optional[Found]:
         handler, found = self._handler, None
-        if getattr(handler, "command_way", None) != "login":
+        if not self.login and getattr(handler, "command_way", None) != "login":
             found = self._look(handler.run, probe_command())
             if found is None and not self._failed and not self._cancel.is_set():
                 found = self._look(handler.run, in_sh(probe_command()))
                 self.sh = found is not None
         run_login = getattr(handler, "run_login", None)
+        if found is None and self._refused and run_login is not None:
+            self.login = True            # whatever the look there says: exec is no way
         if (found is None or not found.starts) and run_login is not None \
                 and not self._cancel.is_set():
             again = self._look(run_login, probe_command(login=True))
@@ -291,6 +294,7 @@ class LogTarget:
         except Exception as exc:
             # (cut off, it may be whole: a profile's job can hold the output open)
             result, self._failed = getattr(exc, "result", None), True
+        self._refused = getattr(result, "exit_code", None) == 126
         found = parse(getattr(result, "stdout", "") or "")
         if found is not None:
             self._failed = False
