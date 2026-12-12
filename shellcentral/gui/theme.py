@@ -7,6 +7,7 @@ is embedded in another application, only to its own widget tree."""
 from __future__ import annotations
 
 import os
+import re
 
 _ON_WINDOWS = os.name == "nt"
 # Black and White (tokens as ADB Central's). Surfaces are told apart by their
@@ -78,15 +79,44 @@ UI_FONT_FAMILY = "Segoe UI"
 UI_FONT_POINTS = 10.5        # the body text of the one look with ADB Central
 
 
+# The font a program Shell Central runs inside asked for (--font-family, --font-size):
+# for this process only, never written to settings.json.
+_host_font = (None, None)
+
+
+def set_host_font(family=None, points=None) -> None:
+    """Use *family* / *points* for Shell Central's own text in this process; None
+    leaves that part as it is by itself."""
+    global _host_font
+    _host_font = (family or None, float(points) if points else None)
+
+
+def host_font_set() -> bool:
+    return _host_font != (None, None)
+
+
 def ui_font():
-    """The QFont Shell Central's own windows use (Segoe UI 10.5 pt), or None off
-    Windows. Widgets with a font of their own (the terminal, the logs) keep it."""
-    if not _ON_WINDOWS:
+    """The QFont Shell Central's own windows use (Segoe UI 10.5 pt, or what the host
+    asked for: set_host_font), or None off Windows without such a wish. Widgets
+    with a font of their own (the terminal, the logs) keep it."""
+    family, points = _host_font
+    if not _ON_WINDOWS and not host_font_set():
         return None
     from PySide6.QtGui import QFont
-    font = QFont(UI_FONT_FAMILY)
-    font.setPointSizeF(UI_FONT_POINTS)
+    font = QFont(family or UI_FONT_FAMILY) if family or _ON_WINDOWS else QFont()
+    font.setPointSizeF(points or UI_FONT_POINTS)
     return font
+
+
+def sized(css: str) -> str:
+    """*css* with its font sizes (written for a body text of UI_FONT_POINTS) in
+    proportion to the size the host asked for."""
+    points = _host_font[1]
+    if not points or points == UI_FONT_POINTS:
+        return css
+    return re.sub(r"font-size: ([0-9.]+)pt",
+                  lambda m: f"font-size: {float(m.group(1)) * points / UI_FONT_POINTS:.3g}pt",
+                  css)
 
 
 def apply_app_style(app) -> None:
@@ -549,7 +579,7 @@ def stylesheet(name: str = "dark") -> str:
     box_edge = c["frame"]
     off = disabled_text(c)
     tones = _tone_rules(c, name)
-    return f"""
+    return sized(f"""
     QWidget {{ background: {c['win']}; color: {c['text']}; font-size: 10.5pt; }}
     QMainWindow::separator {{ background: {c['border']}; width: 1px; height: 1px; }}
     QToolBar {{
@@ -755,7 +785,7 @@ def stylesheet(name: str = "dark") -> str:
         font-weight: 600; font-size: 9.5pt; }}
     QTreeWidget#fileList QHeaderView::section:hover {{ color: {c['text']}; }}
     {tones}
-    """
+    """)
 
 
 def attach_eye(line_edit):

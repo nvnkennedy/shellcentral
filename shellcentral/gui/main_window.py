@@ -80,6 +80,7 @@ class WindowOptions:
     home: bool = True               # the start page while no session is open
     settings_entry: bool = True     # File › Settings… (a host may show them itself)
     theme: Optional[str] = None     # None: the saved theme; a name; INHERIT_THEME
+    layout: Optional[str] = None    # None: the saved layout; "standard" / "compact"
 
 
 class _RemoteInstallDialog(QDialog):
@@ -176,7 +177,10 @@ class MainWindow(QMainWindow):
         self._title_numbers = {}         # session name -> the last "(n)" its tabs got
         self._work_area_saved = None     # what F11 hid, to bring back
         from . import settings as _s
-        self._compact_ribbon = bool(_s.get("compact_ribbon"))   # View › Layout: Compact
+        # View › Layout: Compact. Chosen by the host: for this run only, not saved
+        self.layout_locked = self.options.layout is not None
+        self._compact_ribbon = (self.options.layout == "compact" if self.layout_locked
+                                else bool(_s.get("compact_ribbon")))
         self._sessions_pinned = bool(_s.get("sessions_pinned"))
         self.named_actions = {}          # stable name -> QAction, for embedders
         self._build_actions()
@@ -261,7 +265,9 @@ class MainWindow(QMainWindow):
         window, unless the host's look is kept — then the host's."""
         from . import indicators
         from PySide6.QtGui import QFont
-        font = None if self._inherit_style else theme.ui_font()
+        # (with the host's look kept, a font it asked for itself still counts)
+        font = None if self._inherit_style and not theme.host_font_set() \
+            else theme.ui_font()
         # QFont(): nothing of its own, the host's font comes through again
         self.setFont(font if font is not None else QFont())
         if not self.embedded:
@@ -313,6 +319,16 @@ class MainWindow(QMainWindow):
             if value is not None:
                 part.setVisible(bool(value))
         self._sync_sidebar()
+
+    def shown_parts(self) -> dict:
+        """The parts set_chrome() decides, as they are: ``{part: shown}`` (the
+        sidebar: its icon or panel is offered; the log: open, or its chip there)."""
+        return {"menu_bar": not self.menuBar().isHidden(),
+                "ribbon": not self._ribbon.isHidden(),
+                "sidebar": not self._sidebar_by_host,
+                "log_dock": not (self._log_dock.isHidden() and self._log_chip.isHidden()),
+                "status_bar": not self.statusBar().isHidden(),
+                "settings_entry": self.named_actions["settings"].isVisible()}
 
     def _report_store_problems(self):
         """Say so when sessions.json / settings.json could not be read. Staying
@@ -749,14 +765,15 @@ class MainWindow(QMainWindow):
 
     def set_compact_layout(self, compact: bool, save: bool = True) -> None:
         """Compact: the page bars 40 px with icons only, slimmer rows, the
-        pages' buttons as icons. Remembered (unless it is already so, or
-        *save* is False: the setting was written already, or is for this run)."""
+        pages' buttons as icons. Remembered (unless it is already so, the host
+        chose the layout of this run, or *save* is False: the setting was
+        written already, or is for this run)."""
         from . import settings as _s
         compact = bool(compact)
         changed = compact != self._compact_ribbon
         self._compact_ribbon = compact
         self._apply_layout()
-        if changed and save:
+        if changed and save and not self.layout_locked:
             _s.save({"compact_ribbon": compact})
 
     def _toggle_ribbon_density(self):

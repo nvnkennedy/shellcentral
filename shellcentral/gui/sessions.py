@@ -150,6 +150,39 @@ class SessionStore:
         if jump_password is not None:
             self._set_secret(f"{name}::jump", jump_password)
 
+    def save_without_secrets(self, session: dict, overwrite: bool = False) -> None:
+        """Add *session*, or with *overwrite* replace the one of its name in
+        place, leaving the password vault alone: nothing is stored there or
+        removed. ``ValueError``, and nothing saved, when
+
+        * the name is in use (checked against the file as it is now) and
+          *overwrite* is False;
+        * the session replaced has a password in the vault and the new one is for
+          another machine or user: opening it would send that password there."""
+        name = session["name"]
+
+        def change(items: list) -> None:
+            for i, existing in enumerate(items):
+                if existing.get("name") != name:
+                    continue
+                if not overwrite:
+                    raise ValueError(f"a session named {name!r} is saved already "
+                                     f"(overwrite replaces it)")
+                for key, secret in (("", _account(existing) != _account(session)),
+                                    ("::jump", _jump_account(existing)
+                                     != _jump_account(session))):
+                    if secret and self.password(name + key):
+                        raise ValueError(
+                            f"the saved session {name!r} has a stored password for "
+                            f"another machine or user, which this one would be sent: "
+                            f"save it under another name")
+                # its icon is the user's choice in the session dialog
+                items[i] = dict({"icon": existing["icon"]} if "icon" in existing else {},
+                                **session)
+                return
+            items.append(session)
+        self._commit(change)
+
     def rename(self, old: str, new: str) -> bool:
         """Rename a session in place, moving its stored passwords with it.
         Returns False if *old* is missing or *new* is already taken."""
@@ -246,6 +279,20 @@ class SessionStore:
             elif not own and session.get("use_jump"):
                 self._set_secret(f"{name}::jump", old_pw)
         return elsewhere
+
+
+def _account(session: dict) -> tuple:
+    """Whom the session's own password is for."""
+    return tuple(str(session.get(key) or "").strip().lower()
+                 for key in ("host", "user", "domain")) + (session.get("port") or 22,)
+
+
+def _jump_account(session: dict) -> tuple:
+    """Whom its jump password is for (nobody's: no jump host)."""
+    if not session.get("use_jump"):
+        return ()
+    return tuple(str(session.get(key) or "").strip().lower()
+                 for key in ("jhost", "juser", "jdomain")) + (session.get("jport") or 22,)
 
 
 def _same_jump(host_a, user_a, host_b, user_b) -> bool:

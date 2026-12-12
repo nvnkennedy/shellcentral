@@ -131,15 +131,18 @@ class _Pending:
 class ShellCentralProcess:
     """A running Shell Central GUI, embedded in (or next to) your application."""
 
-    def __init__(self, process: subprocess.Popen):
+    def __init__(self, process: subprocess.Popen,
+                 on_event: Optional[Callable[[dict], None]] = None):
         self.process = process
+        self._asked_to_end = False
+        self._crash_log: Optional[tuple] = None      # (path, its size at the start)
         self._ids = itertools.count(1)
         self._pending: Dict[int, _Pending] = {}
         self._lock = threading.Lock()
         self._write_lock = threading.Lock()
         self._history: collections.deque = collections.deque(maxlen=5000)
         self._inbox: collections.deque = collections.deque()
-        self._callbacks: List[Callable[[dict], None]] = []
+        self._callbacks: List[Callable[[dict], None]] = [on_event] if on_event else []
         self._stderr: collections.deque = collections.deque(maxlen=200)
         self.ready: dict = {}
         # (callback, argument) for the dispatcher, in arrival order; None ends it
@@ -156,25 +159,44 @@ class ShellCentralProcess:
     def launch(cls, parent: Optional[int] = None, *, hide: Iterable[str] = (),
                theme: Optional[str] = None,
                command: Optional[Sequence[str]] = None, env: Optional[dict] = None,
-               cwd: Optional[str] = None, timeout: float = 60.0) -> "ShellCentralProcess":
+               cwd: Optional[str] = None, timeout: float = 60.0,
+               hosting: Optional[str] = None, layout: Optional[str] = None,
+               font_family: Optional[str] = None, font_size: Optional[float] = None,
+               on_event: Optional[Callable[[dict], None]] = None) -> "ShellCentralProcess":
         """Start Shell Central. ``parent`` is the native handle of the window it should
         fill (an HWND on Windows: ``frame.winfo_id()``, ``int(widget.winId())``,
         ``panel.Handle``); without one it opens as a window of its own. ``hide``
         names parts not to show (menu_bar, ribbon, sidebar, log_dock,
-        status_bar, home, settings_entry); ``theme`` as for ShellCentralWidget."""
+        status_bar, home, settings_entry); ``theme`` as for ShellCentralWidget.
+
+        ``hosting``: ``"child"`` (the default: a child window of the parent) or
+        ``"owned"`` (Windows: a window of its own kept exactly over the parent,
+        sharing no input with your thread). ``layout`` (``"standard"`` or
+        ``"compact"``), ``font_family`` and ``font_size`` (points, 8 to 14) are
+        Shell Central's for this run, from the first paint, and never saved; its
+        terminals keep their own font. ``on_event`` is registered before the
+        process is read: it misses no event, ``ready`` included."""
         argv = list(command or gui_command()) + ["--control", "stdio"]
         if parent:
             argv += ["--embed", str(int(parent))]
+            if hosting:
+                argv += ["--hosting", hosting]
         hide = list(hide)
         if hide:
             argv += ["--hide", ",".join(hide)]
         if theme:
             argv += ["--theme", theme]
+        if layout:
+            argv += ["--layout", layout]
+        if font_family:
+            argv += ["--font-family", font_family]
+        if font_size:
+            argv += ["--font-size", f"{float(font_size):g}"]
         flags = 0x08000000 if os.name == "nt" else 0       # CREATE_NO_WINDOW
         process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, env=env, cwd=cwd,
                                    creationflags=flags)
-        gui = cls(process)
+        gui = cls(process, on_event)
         try:
             gui.ready = gui.wait_for("ready", timeout=timeout)
         except ShellCentralError:
@@ -184,6 +206,7 @@ class ShellCentralProcess:
             gui.kill()
             raise ShellCentralError(f"Shell Central speaks protocol {gui.ready.get('protocol')}, "
                                 f"this client {PROTOCOL}")
+        gui._remember_crash_log()
         return gui
 
     @property
@@ -202,6 +225,44 @@ class ShellCentralProcess:
     def stderr_tail(self) -> str:
         """The last lines Shell Central wrote to standard error (for diagnostics)."""
         return "\n".join(self._stderr)
+
+    @property
+    def features(self) -> List[str]:
+        """What this Shell Central has beyond the first version of the protocol."""
+        return list(self.ready.get("features") or ())
+
+    @property
+    def asked_to_end(self) -> bool:
+        """Whether this side ended it, or asked it to (``close``, ``kill``, a
+        ``shutdown`` request): the end is then no surprise."""
+        return self._asked_to_end
+
+    def _remember_crash_log(self) -> None:
+        path = self.ready.get("crash_log")
+        if path:
+            try:
+                self._crash_log = (path, os.path.getsize(path))
+            except OSError:
+                self._crash_log = (path, 0)
+
+    def crash_record(self) -> str:
+        """What was written to Shell Central's ``crash.log`` since it started (the
+        last 8000 characters at most): where its threads were in a native crash,
+        and errors it survived. Another Shell Central running meanwhile writes to the
+        same file."""
+        if self._crash_log is None:
+            return ""
+        path, start = self._crash_log
+        try:
+            with open(path, "rb") as fh:
+                fh.seek(0, os.SEEK_END)
+                if fh.tell() >= start:           # (else it was trimmed meanwhile)
+                    fh.seek(start)
+                else:
+                    fh.seek(0)
+                return fh.read().decode("utf-8", "replace")[-8000:].strip()
+        except OSError:
+            return ""
 
     # ---- the wire ----
     def _read(self) -> None:
@@ -273,6 +334,8 @@ class ShellCentralProcess:
         if not self.is_running:
             raise ShellCentralError("Shell Central is not running" + (
                 f":\n{self.stderr_tail()}" if self._stderr else ""))
+        if cmd == "shutdown":
+            self._asked_to_end = True
         rid = next(self._ids)
         pending = _Pending(callback)
         pending.rid = rid
@@ -372,6 +435,21 @@ class ShellCentralProcess:
     def saved_session_names(self) -> List[str]:
         return self.call("saved_session_names")
 
+    def saved_sessions(self) -> List[dict]:
+        """The saved sessions without their passwords: ``{"name", "kind", "host",
+        "device", "username", "port"}`` each."""
+        return self.call("saved_sessions")
+
+    def save_session(self, kind: str, name: str, *, overwrite: bool = False,
+                     **options) -> str:
+        """Save a session without opening it; returns its name. ``kind``:
+        ``"ssh"``, ``"serial"`` or ``"serial_over_ssh"``; options as
+        ``connect_ssh`` / ``open_serial`` / ``open_serial_over_ssh``. No password
+        is stored, and giving one is refused; so is a name in use, unless
+        ``overwrite``."""
+        return self.call("save_session", kind=kind, name=name, overwrite=overwrite,
+                         **options)["name"]
+
     def send(self, session: str, data: Union[str, bytes]) -> None:
         if isinstance(data, str):
             self.call("send", session=session, text=data)
@@ -394,6 +472,7 @@ class ShellCentralProcess:
                              timeout + 15 if timeout else None)
 
     def activate(self, session: str) -> None:
+        self.allow_foreground()
         self.call("activate", session=session)
 
     def close_session(self, session: str) -> None:
@@ -402,7 +481,24 @@ class ShellCentralProcess:
     # ---- the window ----
     def focus(self) -> None:
         """Give Shell Central the keyboard."""
+        self.allow_foreground()
         self.call("focus")
+
+    def allow_foreground(self) -> None:
+        """Windows: let Shell Central's process bring its window to the front, which it
+        needs to take the keyboard with ``hosting="owned"`` (your program can
+        allow it only while it is in front itself). ``focus`` and ``activate``
+        do this themselves."""
+        pid = self.ready.get("pid")
+        if os.name == "nt" and pid:
+            _user32.AllowSetForegroundWindow(wintypes.DWORD(pid))
+
+    def ui(self) -> dict:
+        """The parts that show, ``layout``, ``theme`` and the smallest size Shell Central
+        fits in: ``min_width_px`` / ``min_height_px`` in device pixels,
+        ``min_width`` / ``min_height`` in its logical ones, ``pixel_ratio``. The
+        ``min_size`` event says when that changes."""
+        return self.call("ui")
 
     def set_geometry(self, x: int, y: int, width: int, height: int) -> None:
         """Sit at this rectangle of the parent window (physical pixels) instead of
@@ -450,6 +546,7 @@ class ShellCentralProcess:
         code. The process gets ``timeout`` s to end, and at least ``wait`` + 5;
         only then is it killed (its sessions are not released then)."""
         wait = _shutdown_wait(wait)
+        self._asked_to_end = True
         if self.is_running:
             try:
                 self.call("shutdown", wait=wait, timeout=5.0)
@@ -480,6 +577,7 @@ class ShellCentralProcess:
             pass
 
     def kill(self) -> None:
+        self._asked_to_end = True
         try:
             self.process.kill()
         except OSError:

@@ -18,6 +18,11 @@ thread waits for an answer from here. So:
 * nothing here ever waits on the host; and the embedded window does not notify
   its parent of clicks (WS_EX_NOPARENTNOTIFY), which would be a synchronous
   call into the host's thread.
+
+``--hosting owned`` goes further: Shell Central's window is no child of the host's but
+a window of its own, owned by the host's top-level window and kept exactly over
+the given one (:class:`OwnedWindow`). The two threads then share no input queue,
+so a hang on either side leaves the other working.
 """
 
 from __future__ import annotations
@@ -53,10 +58,14 @@ _QUIT_WAIT = 6.0                # s for remote ports to be released at the end
 _MAX_WAIT = 60.0                # the most a host may ask for that
 _MAX_RUN = 86400.0              # the longest timeout a `run` may have
 _MAX_PIXELS = 1_000_000         # beyond any screen: set_geometry's bound
+_MINIMUM_MS = 50                # a changed minimum size is told once the layout rests
+# what this version has on top of protocol 1's first one (in `ready` and `ping`)
+FEATURES = ("hosting", "start_hints", "save_session", "saved_sessions", "ui", "min_size",
+            "closing", "crash_log")
 # what a host may still ask once Shell Central has shut down; the rest is refused (it
 # used to be answered ok, then silently dropped)
 _AFTER_END = frozenset(("ping", "shutdown", "sessions", "current_session",
-                        "saved_session_names", "current_theme",
+                        "saved_session_names", "saved_sessions", "current_theme",
                         "action_names", "window"))
 
 
@@ -190,6 +199,7 @@ class _NoNative:
 
 class _Win32:
     follows = True
+    _NO_MOVE_ORDER = 0x0004 | 0x0010 | 0x0200    # SWP_NOZORDER | NOACTIVATE | NOOWNERZORDER
 
     def __init__(self):
         import ctypes
@@ -221,6 +231,35 @@ class _Win32:
         self._u, self._get, self._put = user32, get, put
         self._k = kernel32
         self._rect = wintypes.RECT
+        self._point = wintypes.POINT
+        handle, flag, whole = wintypes.HWND, wintypes.BOOL, ctypes.c_int
+        for name, args, result in (
+                ("GetAncestor", [handle, wintypes.UINT], handle),
+                ("GetWindow", [handle, wintypes.UINT], handle),
+                ("IsWindowVisible", [handle], flag),
+                ("IsWindowEnabled", [handle], flag),
+                ("EnableWindow", [handle, flag], flag),
+                ("IsIconic", [handle], flag),
+                ("GetWindowRect", [handle, ctypes.POINTER(wintypes.RECT)], flag),
+                ("ClientToScreen", [handle, ctypes.POINTER(wintypes.POINT)], flag),
+                ("SetWindowPos", [handle, handle, whole, whole, whole, whole,
+                                  wintypes.UINT], flag),
+                ("SetWindowRgn", [handle, ctypes.c_void_p, flag], whole),
+                ("ShowWindow", [handle, whole], flag),
+                ("GetActiveWindow", [], handle),
+                ("GetForegroundWindow", [], handle),
+                ("SetForegroundWindow", [handle], flag),
+                ("PostMessageW", [handle, wintypes.UINT, wintypes.WPARAM,
+                                  wintypes.LPARAM], flag),
+                ("SendNotifyMessageW", [handle, wintypes.UINT, wintypes.WPARAM,
+                                        wintypes.LPARAM], flag),
+                ("UnhookWinEvent", [ctypes.c_void_p], flag)):
+            function = getattr(user32, name)
+            function.argtypes, function.restype = args, result
+        self._gdi = ctypes.WinDLL("gdi32")
+        self._gdi.CreateRectRgn.argtypes = [whole] * 4
+        self._gdi.CreateRectRgn.restype = ctypes.c_void_p
+        self._hook = None                # (handles, the callback: kept alive)
 
     def alive(self, handle):
         return bool(self._u.IsWindow(handle))
@@ -255,6 +294,139 @@ class _Win32:
     def quiet_parent(self, own):
         GWL_EXSTYLE, WS_EX_NOPARENTNOTIFY = -20, 0x00000004
         self._put(own, GWL_EXSTYLE, self._get(own, GWL_EXSTYLE) | WS_EX_NOPARENTNOTIFY)
+
+
+    # ---- a window of its own over the host's (OwnedWindow) ----
+    def root(self, handle):
+        """The top-level window *handle* is in."""
+        return self._u.GetAncestor(handle, 2) or 0           # GA_ROOT
+
+    def owner(self, own):
+        return self._u.GetWindow(own, 4) or 0                # GW_OWNER
+
+    def own_by(self, own, root):
+        """Make *root* the owner of *own* (it then hides with it, stays above it
+        and has no taskbar button), and put it right above: not on top of other
+        programs' windows when the host is behind them."""
+        self._put(own, -8, root)                             # GWLP_HWNDPARENT
+        TOPMOST = 0x00000008
+        above = self._u.GetWindow(root, 3)                   # GW_HWNDPREV
+        if self._get(root, -20) & TOPMOST and not self._get(own, -20) & TOPMOST:
+            above = -1                                       # HWND_TOPMOST
+        if above != own:
+            self._u.SetWindowPos(own, above, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200)
+        self._part(root)
+
+    def part_input(self, own, root):
+        """Keep the two threads' input queues apart. Windows joins them when a
+        window gets an owner in another thread (as for a parent and child):
+        GetActiveWindow then answers the other thread's window here, and a hang
+        in one thread stops the input of both."""
+        active = self._u.GetActiveWindow()
+        mine = self._k.GetCurrentThreadId()
+        if active and self._u.GetWindowThreadProcessId(active, None) != mine:
+            self._part(root)
+
+    def _part(self, root):
+        theirs = self._u.GetWindowThreadProcessId(root, None)
+        mine = self._k.GetCurrentThreadId()
+        if theirs and theirs != mine:
+            self._u.AttachThreadInput(mine, theirs, False)
+
+    def shown(self, handle):
+        """*handle* and everything it is in are visible, its window not minimized."""
+        return bool(self._u.IsWindowVisible(handle)) and not self._u.IsIconic(self.root(handle))
+
+    def show_quietly(self, own):
+        if not self._u.IsWindowVisible(own):
+            self._u.ShowWindow(own, 8)                       # SW_SHOWNA
+
+    def client_rect(self, handle):
+        """Its client area on the screen: ``(left, top, right, bottom)`` or None."""
+        size, corner = self.client_size(handle), self._point(0, 0)
+        if size is None or not self._u.ClientToScreen(handle, self._ct.byref(corner)):
+            return None
+        return corner.x, corner.y, corner.x + size[0], corner.y + size[1]
+
+    def visible_rect(self, handle):
+        """The part of its client area that the windows it is in leave visible."""
+        area = self.client_rect(handle)
+        root = self.root(handle)
+        while area is not None and handle and handle != root:
+            handle = self._u.GetAncestor(handle, 1)          # GA_PARENT
+            around = self.client_rect(handle) if handle else None
+            if around is None:
+                return area
+            area = (max(area[0], around[0]), max(area[1], around[1]),
+                    min(area[2], around[2]), min(area[3], around[3]))
+        return area
+
+    def window_rect(self, own):
+        rect = self._rect()
+        if not self._u.GetWindowRect(own, self._ct.byref(rect)):
+            return None
+        return rect.left, rect.top, rect.right, rect.bottom
+
+    def place(self, own, left, top, width, height):
+        self._u.SetWindowPos(own, None, left, top, width, height, self._NO_MOVE_ORDER)
+
+    def clip(self, own, rect):
+        """Show only *rect* (its own coordinates) of the window; None: all of it."""
+        region = self._gdi.CreateRectRgn(*rect) if rect is not None else None
+        self._u.SetWindowRgn(own, region, True)              # (the system's from here on)
+
+    def enabled(self, handle):
+        return bool(self._u.IsWindowEnabled(handle))
+
+    def enable(self, own, on):
+        self._u.EnableWindow(own, on)
+
+    def foreground(self):
+        return self._u.GetForegroundWindow() or 0
+
+    def bring_forward(self, own):
+        self._u.SetForegroundWindow(own)
+
+    def draw_title_active(self, root, active):
+        """The host's title bar as that of the window being worked in, while the
+        keyboard is in ours over it. Never waits for the host."""
+        self._u.SendNotifyMessageW(root, 0x0086, 1 if active else 0, 0)   # WM_NCACTIVATE
+
+    def ask_to_close(self, root):
+        self._u.PostMessageW(root, 0x0112, 0xF060, 0)        # WM_SYSCOMMAND, SC_CLOSE
+
+    def watch(self, handle, callback):
+        """Call *callback* when a window of *handle*'s thread moved, showed, hid,
+        or was minimized or restored (as a message to this thread; the host is
+        not involved)."""
+        from ctypes import wintypes
+        ct = self._ct
+        kind = ct.WINFUNCTYPE(None, ct.c_void_p, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
+                              wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
+
+        def heard(_hook, _event, window, what, _child, _thread, _time):
+            if window and what == 0:                         # OBJID_WINDOW (not the mouse)
+                callback()
+        function = kind(heard)
+        hook = self._u.SetWinEventHook
+        hook.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.HMODULE, kind, wintypes.DWORD,
+                         wintypes.DWORD, wintypes.DWORD]
+        hook.restype = ct.c_void_p
+        process = wintypes.DWORD()
+        thread = self._u.GetWindowThreadProcessId(handle, ct.byref(process))
+        handles = [hook(first, last, None, function, process, thread, 0)
+                   for first, last in ((0x0016, 0x0017),     # minimize start, end
+                                       (0x8002, 0x8003),     # show, hide
+                                       (0x800B, 0x800B))]    # location change
+        self._hook = (handles, function)
+
+    def unwatch(self):
+        if self._hook is not None:
+            handles, _function = self._hook
+            for found in handles:
+                if found:
+                    self._u.UnhookWinEvent(found)
+            self._hook = None
 
 
 def _native():
@@ -295,6 +467,7 @@ class NativeParent(QObject):
     when it is clicked."""
 
     gone = Signal()              # the host's window no longer exists
+    hosting = "child"
 
     def __init__(self, widget: QWidget, handle: int):
         super().__init__(widget)
@@ -372,6 +545,196 @@ class NativeParent(QObject):
                 not self._native.keyboard_inside(self.own):
             self.take_keyboard()
         return False
+
+    def set_visible(self, visible):
+        self.widget.setVisible(visible)
+
+    def stop(self):
+        self._timer.stop()
+
+
+class OwnedWindow(QObject):
+    """``--hosting owned``: a frameless window of Shell Central's own, owned by the
+    host's top-level window and kept exactly over the host's window *handle*.
+
+    To the user it is the same as a child window: it moves, resizes, hides and
+    minimizes with the host, has no taskbar button, and is cut off where the
+    host's windows around it end. Underneath, nothing is shared. Windows joins
+    the input queues of two threads when one's window owns the other's, and this
+    takes them apart again (``part_input``), so either program can hang while the
+    other goes on. Nothing here sends the host a message it would wait for.
+
+    The host's window is followed by its system events (moves while it is
+    dragged), with a timer behind them for what has no event of its own."""
+
+    gone = Signal()              # the host's window no longer exists
+    hosting = "owned"
+    _TRIES = 5                   # placing again what came out elsewhere, per place
+
+    def __init__(self, widget: QWidget, handle: int):
+        super().__init__(widget)
+        self.widget = widget
+        self.handle = handle
+        self._native = _native()
+        self.follow = True
+        self._manual = None          # (x, y, w, h) the host asked for, in pixels
+        self._wanted = True          # set_visible()
+        self._root = 0
+        self._placed, self._tries = None, 0
+        self._clip = None
+        self._disabled = False       # by us, as the host's window is
+        self._gone = self._busy = False
+        widget.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint)
+        widget.setAttribute(Qt.WA_ShowWithoutActivating, True)
+        size = self._native.client_size(handle) or (1, 1)
+        scale = widget.devicePixelRatioF() or 1.0
+        widget.resize(max(1, round(size[0] / scale)), max(1, round(size[1] / scale)))
+        self._own = int(widget.winId())
+        widget.installEventFilter(self)
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._tick()
+        self._native.watch(handle, self._tick)
+        QApplication.instance().aboutToQuit.connect(self.stop)
+        self._timer.start(_FOLLOW_MS)
+
+    @property
+    def own(self) -> int:
+        return self._own
+
+    def _tick(self):
+        if self._gone or self._busy:     # (placing it runs events of its own)
+            return
+        self._busy = True
+        try:
+            self._follow_host()
+        finally:
+            self._busy = False
+
+    def _follow_host(self):
+        native, own = self._native, self._own
+        # (ours goes with the top-level window that owned it, should the host
+        # destroy that and keep the window we are over)
+        if not native.alive(self.handle) or not native.alive(own):
+            self._gone = True
+            self.stop()
+            self.gone.emit()
+            return
+        self._own_it()
+        area = self._area()
+        shown = self._wanted and area is not None and native.shown(self.handle)
+        if shown:
+            self._place(*area)
+        if shown != self.widget.isVisible():
+            self.widget.setVisible(shown)
+            if shown:
+                self._own_it()           # (showing it, Qt sets the owner it knows: none)
+                self._placed = None
+                self._place(*area)
+        if shown:
+            native.show_quietly(own)     # minimizing the host hid it behind Qt's back
+        self._follow_enabled()
+
+    def _own_it(self):
+        root = self._native.root(self.handle)
+        if root and (root != self._root or self._native.owner(self._own) != root):
+            self._root = root
+            self._native.own_by(self._own, root)
+        self._native.part_input(self._own, self._root)
+
+    def _area(self):
+        """``(the rectangle to fill, the part of it that may show)`` on the screen;
+        None when nothing of it would show."""
+        slot, seen = self._native.client_rect(self.handle), self._native.visible_rect(self.handle)
+        if slot is None or seen is None:
+            return None
+        left, top, right, bottom = slot
+        if self._manual is not None:
+            x, y, width, height = self._manual
+            left, top = left + x, top + y
+            right, bottom = left + width, top + height
+            seen = (max(seen[0], left), max(seen[1], top),
+                    min(seen[2], right), min(seen[3], bottom))
+        if seen[0] >= seen[2] or seen[1] >= seen[3]:
+            return None
+        return (left, top, right, bottom), seen
+
+    def _place(self, rect, seen):
+        """Over *rect*, never smaller than the layout's minimum (as a child
+        window is), showing the part *seen* of it."""
+        left, top, right, bottom = rect
+        least = self.widget.minimumSize().expandedTo(self.widget.minimumSizeHint())
+        scale = self.widget.devicePixelRatioF() or 1.0
+        width = max(right - left, math.ceil(round(least.width() * scale, 6)))
+        height = max(bottom - top, math.ceil(round(least.height() * scale, 6)))
+        want = (left, top, left + width, top + height)
+        if want != self._placed:
+            self._placed, self._tries = want, 0
+        # moving to a screen with another scale, Windows and Qt resize it once
+        # more: put it back, but do not fight for ever
+        if self._native.window_rect(self._own) != want and self._tries < self._TRIES:
+            self._tries += 1
+            self._native.place(self._own, left, top, width, height)
+        clip = None if seen == want else (seen[0] - left, seen[1] - top,
+                                          seen[2] - left, seen[3] - top)
+        if clip != self._clip:
+            self._clip = clip
+            self._native.clip(self._own, clip)
+
+    def _follow_enabled(self):
+        """A dialog of the host's that blocks its window blocks this one too: a
+        click here would otherwise bring this window in front of the dialog.
+        (While a dialog of our own is up, Qt does the blocking.)"""
+        off = not self._native.enabled(self._root)
+        if off == self._disabled or QApplication.activeModalWidget() is not None:
+            return
+        self._disabled = off
+        self._native.enable(self._own, not off)
+
+    # ---- as NativeParent ----
+    def set_geometry(self, x, y, width, height):
+        self._manual = (int(x), int(y), int(width), int(height))
+        self._tick()
+
+    def fill_parent(self):
+        self._manual = None
+        self._tick()
+
+    def set_visible(self, visible):
+        self._wanted = bool(visible)
+        self._tick()
+
+    def take_keyboard(self):
+        """Only while the host is the program in front (the system sees to it, if
+        the host allowed it: see EMBEDDING.md, `focus`)."""
+        self._native.bring_forward(self._own)
+        self.widget.activateWindow()
+
+    def stop(self):
+        self._timer.stop()
+        self._native.unwatch()
+
+    def close_the_host(self) -> bool:
+        """Alt+F4 with the keyboard in here means the window the user sees: the
+        host's. False when it was no key (our window is not the one in front)."""
+        if self._gone or self._native.foreground() != self._own:
+            return False
+        self._native.ask_to_close(self._root)
+        return True
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.WindowActivate:
+            self._native.draw_title_active(self._root, True)
+        elif event.type() == QEvent.WindowDeactivate:
+            QTimer.singleShot(0, self._title_follows)
+        return False
+
+    def _title_follows(self):
+        """The keyboard left: for the host (which draws its own title bar), a
+        dialog of ours, or another program."""
+        if not self._gone and self._native.foreground() != self._root \
+                and QApplication.activeWindow() is None:
+            self._native.draw_title_active(self._root, False)
 
 
 # --------------------------------------------------------------------------- #
@@ -467,6 +830,12 @@ class ControlBridge(QObject):
         self._writer.start()
         self._broken = False
         self._finished = False
+        self._said_closing = False
+        self._minimum = None         # the minimum size last told
+        self._minimum_timer = QTimer(self)
+        self._minimum_timer.setSingleShot(True)
+        self._minimum_timer.setInterval(_MINIMUM_MS)
+        self._minimum_timer.timeout.connect(self._tell_minimum)
         self._ids = {}               # EmbeddedSession -> id
         self._by_id = {}             # id -> EmbeddedSession
         self._count = 0
@@ -763,6 +1132,25 @@ class ControlBridge(QObject):
     def cmd_saved_session_names(self, rid):
         return self.widget.saved_session_names()
 
+    def cmd_saved_sessions(self, rid):
+        return self.widget.saved_sessions()
+
+    def cmd_save_session(self, rid, kind, name, overwrite=False, **options):
+        """The options of the open request of that kind, checked as there."""
+        if kind not in embed_mod.SAVED_KINDS:
+            raise ProtocolError(f"kind must be one of {', '.join(embed_mod.SAVED_KINDS)}, "
+                                f"not {_shown(kind)}")
+        if not isinstance(name, str):
+            raise ProtocolError(f"name must be a string, not {_shown(name)}")
+        options = _open_args(options)
+        overwrite = _flag("overwrite", overwrite)
+        try:
+            return {"name": self.widget.save_session(kind, name, overwrite=overwrite,
+                                                     **options)}
+        except (TypeError, ValueError) as exc:   # an option that kind has not, a name in use
+            raise ProtocolError(f"save_session: {exc}".replace(
+                f"_{kind}_description()", kind)) from exc
+
     def cmd_send(self, rid, session, text=None, data_base64=None):
         if (text is None) == (data_base64 is None):
             raise ProtocolError("send needs exactly one of text or data_base64")
@@ -848,6 +1236,28 @@ class ControlBridge(QObject):
         return _LATER
 
     # ---- commands: the window ----
+    def cmd_ui(self, rid):
+        return self.widget.ui()
+
+    def watch_minimum(self) -> None:
+        """Send ``min_size`` whenever the smallest size Shell Central fits in
+        changes, from what it is now on (``ui`` tells that one)."""
+        self._minimum = self.widget._minimum_report()
+        self.widget.installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if event.type() in _MINIMUM_EVENTS and not self._minimum_timer.isActive():
+            self._minimum_timer.start()
+        return False
+
+    def _tell_minimum(self) -> None:
+        if self.ended:
+            return
+        minimum = self.widget._minimum_report()
+        if minimum != self._minimum:
+            self._minimum = minimum
+            self.send_event("min_size", **minimum)
+
     def cmd_current_theme(self, rid):
         return self.widget.current_theme()
 
@@ -906,7 +1316,9 @@ class ControlBridge(QObject):
             raise ProtocolError("only when started with --embed")
 
     def cmd_set_visible(self, rid, visible):
-        self._later(self.widget.setVisible, _flag("visible", visible))
+        place = self.native if self.native is not None else self.widget
+        show = place.set_visible if self.native is not None else place.setVisible
+        self._later(show, _flag("visible", visible))
         return {}
 
     def cmd_window(self, rid):
@@ -914,6 +1326,7 @@ class ControlBridge(QObject):
         g = self.widget.geometry()
         info = {"window": int(self.widget.winId()),
                 "embedded_in": self.native.handle if self.native else None,
+                "hosting": self.native.hosting if self.native else None,
                 "geometry": [g.x(), g.y(), g.width(), g.height()],
                 "device_pixel_ratio": self.widget.devicePixelRatioF(),
                 "follows_parent": bool(self.native and self.native.follow
@@ -923,7 +1336,8 @@ class ControlBridge(QObject):
         return info
 
     def cmd_ping(self, rid):
-        return {"version": __version__, "protocol": PROTOCOL, "pid": os.getpid()}
+        return {"version": __version__, "protocol": PROTOCOL, "pid": os.getpid(),
+                "features": list(FEATURES)}
 
     def cmd_confirm_close(self, rid):
         self._later(lambda: self.reply(rid, self.widget.confirm_close()),
@@ -945,12 +1359,26 @@ class ControlBridge(QObject):
         if self._finished:
             return
         self._finished = True
+        self.say_closing()
         self._answer_for_the_rest()
         qtutil.close_jobs(self._jobs)
         end_process(self.widget, wait)
 
+    def say_closing(self) -> None:
+        """Once, before the sessions close: what follows (session_closed …) is
+        the end, not the user closing tabs."""
+        if not self._said_closing:
+            self._said_closing = True
+            self.send_event("closing")
+
     def _say_exited(self) -> None:
+        self.say_closing()               # (the system ends the program: nobody asked us)
         self.send_event("exited")
+
+
+# what can change how much room the window needs (the last: Qt 6.6 and later)
+_MINIMUM_EVENTS = tuple(getattr(QEvent, name) for name in (
+    "LayoutRequest", "Resize", "Show", "DevicePixelRatioChange") if hasattr(QEvent, name))
 
 
 class _HostedWidget(ShellCentralWidget):
@@ -962,13 +1390,21 @@ class _HostedWidget(ShellCentralWidget):
     sessions down and leave the process running, empty, answering requests it
     then dropped."""
     in_native_parent = False
+    native = None                        # the NativeParent / OwnedWindow
+    on_closing = None                    # says so, before anything closes
     on_close = None                      # ends the process (ControlBridge.finish)
 
     def closeEvent(self, event):
+        if isinstance(self.native, OwnedWindow) and not self.is_shut_down \
+                and event.spontaneous() and self.native.close_the_host():
+            event.ignore()
+            return
         if not self.in_native_parent and not self.is_shut_down \
                 and not self.confirm_close():
             event.ignore()
             return
+        if self.on_closing is not None:
+            self.on_closing()
         super().closeEvent(event)        # shuts the sessions down
         if self.on_close is not None:
             QTimer.singleShot(0, self.on_close)
@@ -996,6 +1432,10 @@ def run_hosted(args) -> int:
         sys.stderr.write(f"shellcentral-gui: no window with handle {args.embed} "
                          f"to embed into\n") if sys.stderr else None
         return 2
+    if args.hosting == "owned" and os.name != "nt":
+        sys.stderr.write("shellcentral-gui: --hosting owned is for Windows; use child\n") \
+            if sys.stderr else None
+        return 2
     proto_in = proto_out = None
     if args.control == "stdio":
         proto_in, proto_out = claim_stdio()
@@ -1003,7 +1443,9 @@ def run_hosted(args) -> int:
     app = QApplication.instance() or QApplication([sys.argv[0]] + list(qt_args))
     from . import theme
     theme.apply_app_style(app)           # this process is Shell Central's own
-    widget, bridge = build_hosted(args, app, proto_out)
+    from .app import record_native_crashes
+    crash_log = record_native_crashes()
+    widget, bridge = build_hosted(args, app, proto_out, crash_log)
     if bridge is not None:
         bridge.start(proto_in)
     code = app.exec()
@@ -1014,7 +1456,7 @@ def run_hosted(args) -> int:
     return qtutil.end_after_event_loop(code, 0)
 
 
-def build_hosted(args, app, out=None):
+def build_hosted(args, app, out=None, crash_log=None):
     """Everything run_hosted sets up between the QApplication and its event loop:
     ``(widget, bridge)``, the bridge (``None`` without *out*) having sent
     ``ready``. Its reader is not started."""
@@ -1034,13 +1476,20 @@ def build_hosted(args, app, out=None):
     bridge_ref: list = []
     _install_error_hook(bridge_ref)
 
+    # the host's font, for this run: before the window is built, so it never
+    # shows in another. Dialogs take the application's.
+    theme_mod.set_host_font(args.font_family, args.font_size)
+    if theme_mod.host_font_set():
+        app.setFont(theme_mod.ui_font())
     hidden = set(args.hide or ())
     widget = _HostedWidget(**{part: part not in hidden for part in PARTS},
-                           theme=args.theme)
+                           theme=args.theme, layout=args.layout)
     native = None
     if args.embed:
         widget.in_native_parent = True
-        native = NativeParent(widget, args.embed)
+        native = (OwnedWindow if args.hosting == "owned" else NativeParent)(
+            widget, args.embed)
+        widget.native = native
     else:
         widget.setWindowTitle("Shell Central")
         widget.resize(1200, 780)
@@ -1052,6 +1501,7 @@ def build_hosted(args, app, out=None):
         bridge_ref.append(bridge)
         bridge.host_gone.connect(bridge.finish)
         app.aboutToQuit.connect(bridge._say_exited)
+        widget.on_closing = bridge.say_closing
         widget.on_close = bridge.finish
     else:
         ended = []
@@ -1070,5 +1520,8 @@ def build_hosted(args, app, out=None):
     if bridge is not None:
         bridge.send_event("ready", protocol=PROTOCOL, version=__version__, pid=os.getpid(),
                           window=int(widget.winId()),
-                          embedded_in=args.embed or None)
+                          embedded_in=args.embed or None,
+                          hosting=native.hosting if native is not None else None,
+                          features=list(FEATURES), crash_log=crash_log)
+        bridge.watch_minimum()
     return widget, bridge

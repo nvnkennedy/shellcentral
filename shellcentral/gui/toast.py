@@ -408,7 +408,7 @@ class _Card(QFrame):
             edge = _mix(c["border"], c["text"], 0.18)
         from . import theme
         on_accent = theme.ON_ACCENT
-        self.setStyleSheet(f"""
+        self.setStyleSheet(theme.sized(f"""
             QFrame#{self.objectName()} {{ background: {background};
                 border: 1px solid {edge}; border-radius: {_RADIUS}px; }}
             QLabel {{ background: transparent; border: none; color: {c['text']}; }}
@@ -427,7 +427,7 @@ class _Card(QFrame):
             QProgressBar#toastProgress {{ background: {_mix(c['raised'], c['border'], 0.7)};
                 border: none; border-radius: 2px; }}
             QProgressBar#toastProgress::chunk {{ background: {accent}; border-radius: 2px; }}
-        """)
+        """))
 
     # ---- the countdown ----
     def start_countdown(self, seconds: float) -> None:

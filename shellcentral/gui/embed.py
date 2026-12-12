@@ -21,6 +21,7 @@ Everything in this module must be used on the GUI thread.
 
 from __future__ import annotations
 
+import math
 import sys
 import traceback
 import weakref
@@ -35,6 +36,7 @@ from . import settings as settings_mod
 from . import settings_api
 from . import theme as theme_mod
 from .main_window import INHERIT_THEME, MainWindow, WindowOptions
+from .options import LAYOUTS
 
 __all__ = ["ShellCentralWidget", "EmbeddedSession", "INHERIT_THEME"]
 
@@ -226,6 +228,57 @@ class EmbeddedSession(QObject):
         self.closed.emit()
 
 
+# ---- a session as the window and sessions.json describe it ----
+# One function per way to open one; save_session() writes what they return, so a
+# saved session opens exactly as the same call without saving would.
+def _ssh_description(host: str, *, username=None, port=22, domain=None, key_file=None,
+                     name=None, jump_host=None, jump_username=None, jump_port=22,
+                     jump_domain=None, legacy_algorithms=False, ignore_host_key=False,
+                     quick_commands=()) -> dict:
+    return {
+        "name": name or (f"{username}@{host}" if username else host),
+        "type": "ssh", "host": host, "port": port, "user": username or "",
+        "domain": domain or "", "key_file": key_file or "",
+        "ignore_hostkey": ignore_host_key, "legacy": legacy_algorithms,
+        "use_jump": bool(jump_host), "jhost": jump_host or "", "jport": jump_port,
+        "juser": jump_username or "", "jdomain": jump_domain or "",
+        "quick_cmds": ",".join(quick_commands)}
+
+
+def _serial_description(device: str, *, baudrate=115200, name=None,
+                        quick_commands=()) -> dict:
+    return {"name": name or device, "type": "serial", "device": device,
+            "baud": baudrate, "via_ssh": False, "quick_cmds": ",".join(quick_commands)}
+
+
+def _serial_over_ssh_description(device: str, host: str, *, username=None, port=22,
+                                 domain=None, key_file=None, baudrate=115200, name=None,
+                                 ignore_host_key=False, quick_commands=()) -> dict:
+    return {
+        "name": name or f"{device} on {host}", "type": "serial", "device": device,
+        "baud": baudrate, "via_ssh": True, "host": host, "port": port,
+        "user": username or "", "domain": domain or "", "key_file": key_file or "",
+        "ignore_hostkey": ignore_host_key, "quick_cmds": ",".join(quick_commands)}
+
+
+_DESCRIPTIONS = {"ssh": _ssh_description, "serial": _serial_description,
+                 "serial_over_ssh": _serial_over_ssh_description}
+SAVED_KINDS = tuple(_DESCRIPTIONS)
+
+
+def _saved_row(session: dict) -> dict:
+    """A saved session for a host: what it connects to, no secret and no hint
+    of one."""
+    serial = session.get("type") == "serial"
+    remote = not serial or bool(session.get("via_ssh"))
+    return {"name": session.get("name"),
+            "kind": ("serial_over_ssh" if remote else "serial") if serial else "ssh",
+            "host": (session.get("host") or "") if remote else None,
+            "device": (session.get("device") or "") if serial else None,
+            "username": (session.get("user") or "") if remote else None,
+            "port": (session.get("port") or 22) if remote else None}
+
+
 class ShellCentralWidget(QWidget):
     """The entire Shell Central GUI as a QWidget for another PySide6 application.
 
@@ -234,7 +287,8 @@ class ShellCentralWidget(QWidget):
     leaves File › Settings… out, for a host that shows Shell Central's settings
     on a page of its own (see ``settings_schema()``). ``theme`` is ``None`` for
     the user's saved Shell Central theme, one of ``theme.THEME_NAMES``, or
-    ``"inherit"`` to keep the host's own styling.
+    ``"inherit"`` to keep the host's own styling. ``layout`` is ``None`` for the
+    saved View › Layout, or ``"standard"`` / ``"compact"`` for this run only.
     """
 
     session_opened = Signal(object)             # EmbeddedSession
@@ -247,17 +301,21 @@ class ShellCentralWidget(QWidget):
     def __init__(self, parent: Optional[QWidget] = None, *, menu_bar: bool = True,
                  ribbon: bool = True, sidebar: bool = True, log_dock: bool = True,
                  status_bar: bool = True, home: bool = True,
-                 settings_entry: bool = True, theme: Optional[str] = None):
+                 settings_entry: bool = True, theme: Optional[str] = None,
+                 layout: Optional[str] = None):
         super().__init__(parent)
         if theme not in (None, INHERIT_THEME) and theme_mod.resolve_name(theme, None) is None:
             raise ValueError(f"unknown theme {theme!r}; expected None, "
                              f"{INHERIT_THEME!r} or one of {theme_mod.THEME_NAMES}")
+        if layout not in (None,) + LAYOUTS:
+            raise ValueError(f"unknown layout {layout!r}; expected None or one of "
+                             f"{list(LAYOUTS)}")
         self._sessions: Dict[QWidget, EmbeddedSession] = {}
         self._is_shut_down = False
         self._win = MainWindow(self, WindowOptions(
             embedded=True, menu_bar=menu_bar, ribbon=ribbon, sidebar=sidebar,
             log_dock=log_dock, status_bar=status_bar, home=home,
-            settings_entry=settings_entry, theme=theme))
+            settings_entry=settings_entry, theme=theme, layout=layout))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._win)
@@ -299,25 +357,20 @@ class ShellCentralWidget(QWidget):
         default keys. Host keys are checked like the library does (known_hosts,
         a changed key is refused); ``ignore_host_key=True`` accepts any key, for
         lab devices that are reimaged and get a new one."""
-        return self._open({
-            "name": name or (f"{username}@{host}" if username else host),
-            "type": "ssh", "host": host, "port": port, "user": username or "",
-            "domain": domain or "", "key_file": key_file or "",
-            "ignore_hostkey": ignore_host_key, "legacy": legacy_algorithms,
-            "use_jump": bool(jump_host), "jhost": jump_host or "", "jport": jump_port,
-            "juser": jump_username or "", "jdomain": jump_domain or "",
-            "quick_cmds": ",".join(quick_commands),
-        }, password or "", jump_password or "")
+        return self._open(_ssh_description(
+            host, username=username, port=port, domain=domain, key_file=key_file,
+            name=name, jump_host=jump_host, jump_username=jump_username,
+            jump_port=jump_port, jump_domain=jump_domain,
+            legacy_algorithms=legacy_algorithms, ignore_host_key=ignore_host_key,
+            quick_commands=quick_commands), password or "", jump_password or "")
 
     def open_serial(self, device: str, *, baudrate: int = 115200,
                     name: Optional[str] = None,
                     quick_commands: Sequence[str] = ()) -> Optional[EmbeddedSession]:
         """Open a serial port on this machine. ``None`` if the port is already
         open in another tab and the user chose to leave it there."""
-        return self._open({
-            "name": name or device, "type": "serial", "device": device,
-            "baud": baudrate, "via_ssh": False, "quick_cmds": ",".join(quick_commands),
-        })
+        return self._open(_serial_description(
+            device, baudrate=baudrate, name=name, quick_commands=quick_commands))
 
     def open_serial_over_ssh(self, device: str, host: str, *,
                              username: Optional[str] = None,
@@ -327,12 +380,11 @@ class ShellCentralWidget(QWidget):
                              name: Optional[str] = None, ignore_host_key: bool = False,
                              quick_commands: Sequence[str] = ()) -> Optional[EmbeddedSession]:
         """Open a serial port on another machine, over SSH (not saved)."""
-        return self._open({
-            "name": name or f"{device} on {host}", "type": "serial", "device": device,
-            "baud": baudrate, "via_ssh": True, "host": host, "port": port,
-            "user": username or "", "domain": domain or "", "key_file": key_file or "",
-            "ignore_hostkey": ignore_host_key, "quick_cmds": ",".join(quick_commands),
-        }, password or "")
+        return self._open(_serial_over_ssh_description(
+            device, host, username=username, port=port, domain=domain,
+            key_file=key_file, baudrate=baudrate, name=name,
+            ignore_host_key=ignore_host_key, quick_commands=quick_commands),
+            password or "")
 
     def open_saved(self, name: str) -> Optional[EmbeddedSession]:
         """Open a session saved in Shell Central, with its stored passwords. ``KeyError``
@@ -391,7 +443,64 @@ class ShellCentralWidget(QWidget):
         self._reload_saved()
         return self._win.store.names()
 
+    def saved_sessions(self) -> List[dict]:
+        """The saved sessions, ``{"name", "kind", "host", "device", "username",
+        "port"}`` each (``None`` where one does not apply), without their
+        passwords. ``kind``: ``"ssh"``, ``"serial"`` or ``"serial_over_ssh"``."""
+        self._reload_saved()
+        return [_saved_row(session) for session in self._win.store.sessions]
+
+    def save_session(self, kind: str, name: str, *, overwrite: bool = False,
+                     **options) -> str:
+        """Save a session without opening it; returns its name. *kind* is
+        ``"ssh"``, ``"serial"`` or ``"serial_over_ssh"``, *options* those of
+        ``connect_ssh`` / ``open_serial`` / ``open_serial_over_ssh`` except the
+        passwords: none is stored, and the password vault is not changed. A name
+        in use is refused (``ValueError``) unless *overwrite*."""
+        self._require_running()
+        describe = _DESCRIPTIONS.get(kind)
+        if describe is None:
+            raise ValueError(f"unknown kind {kind!r}; one of {list(SAVED_KINDS)}")
+        secret = [key for key in ("password", "jump_password") if options.get(key) is not None]
+        if secret:
+            raise ValueError(f"save_session stores no password: leave {' and '.join(secret)} "
+                             f"out (the user can save one in Shell Central's session dialog)")
+        options = {k: v for k, v in options.items() if k not in ("password", "jump_password")}
+        name = name.strip()
+        if not name:
+            raise ValueError("a saved session needs a name")
+        session = describe(name=name, **options)
+        for key in ("host", "device"):
+            if key in session and not str(session[key] or "").strip():
+                raise ValueError(f"{key} must not be empty")
+        self._win.store.save_without_secrets(session, overwrite=overwrite)
+        self._win.refresh_sessions()
+        self._win.log_panel.append(f"[OK] Saved session '{name}'")
+        return name
+
     # ---- look ----
+    def ui(self) -> dict:
+        """What shows, and how much room it needs: each part (``menu_bar``,
+        ``ribbon``, ``sidebar``, ``log_dock``, ``status_bar``,
+        ``settings_entry``) true or false, ``layout``, ``theme``, ``min_width`` /
+        ``min_height`` in Shell Central's logical pixels, ``min_width_px`` /
+        ``min_height_px`` in device pixels and ``pixel_ratio``. In less room than
+        that, Shell Central is cut off at the right and the bottom."""
+        report = self._win.shown_parts()
+        report["layout"] = "compact" if self._win.compact_layout() else "standard"
+        report["theme"] = self.current_theme()
+        report.update(self._minimum_report())
+        return report
+
+    def _minimum_report(self) -> dict:
+        size = self.minimumSize().expandedTo(self.minimumSizeHint())
+        ratio = float(self.devicePixelRatioF() or 1.0)
+        width, height = max(0, size.width()), max(0, size.height())
+        return {"min_width": width, "min_height": height,
+                "min_width_px": math.ceil(round(width * ratio, 6)),
+                "min_height_px": math.ceil(round(height * ratio, 6)),
+                "pixel_ratio": round(ratio, 4)}
+
     def current_theme(self) -> str:
         return self._win.current_theme()
 
