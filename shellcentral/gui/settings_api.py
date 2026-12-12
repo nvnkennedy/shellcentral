@@ -151,7 +151,7 @@ def _sections():
              _field("open_docs_first_run", "Open the documentation on first run", "bool",
                     "", applies="next_start", scope="host"),
              _field("make_shortcut_first_run",
-                    "Create the Desktop and Start-menu shortcuts on first run", "bool",
+                    "Keep the Desktop and Start-menu shortcuts", "bool",
                     "", applies="next_start", scope="host"),
          ]},
     ]
