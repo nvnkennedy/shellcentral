@@ -291,6 +291,20 @@ def _focus_widget():
     return QApplication.focusWidget()
 
 
+def focus_terminal(session) -> None:
+    """The keyboard to *session*'s terminal after something that happened by
+    itself (it connected again, or gave up). Beside other sessions, in the Split
+    or the Pinned tab, only when it is the one worked in: the user may be typing
+    into the one next to it."""
+    term = session.term
+    holder = term.parentWidget()
+    while holder is not None and not (getattr(holder, "is_split_tab", False)
+                                      or getattr(holder, "is_pinned_tab", False)):
+        holder = holder.parentWidget()
+    if holder is None or holder.current_session() is session:
+        term.setFocus()
+
+
 def own_row(page):
     """The row of buttons over *page* (its first child named so), or None."""
     for child in page.children():
