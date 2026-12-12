@@ -29,6 +29,7 @@ DEFAULTS = {
     # crisp modern monospace (ships with Win10/11); falls back to Consolas/Courier
     "term_font": "Cascadia Mono",
     "compact_ribbon": False,    # View › Layout: Compact (icons only, slimmer rows)
+    "sessions_layout": "auto",  # pinned sessions (see SESSIONS_LAYOUTS)
     "sessions_pinned": False,   # the Sessions panel stays beside the page
     # Keyword colouring in the terminal: tints plain words like
     # error/warning/success. Never overrides the server's own ANSI colours.
@@ -69,6 +70,10 @@ DEFAULTS = {
 # the shell's own
 TAB_COMPLETION_MODES = (("auto", "Automatic"), ("list", "Shell Central's list"),
                         ("shell", "The shell's own"))
+
+# "sessions_layout": pinned sessions side by side where there is room, else as
+# tabs; always as tabs; always side by side
+SESSIONS_LAYOUTS = (("auto", "Auto"), ("compact", "Compact"), ("pinned", "Pinned"))
 
 _KR_JUMP = ("shellcentral-sessions", "::jump-default")
 

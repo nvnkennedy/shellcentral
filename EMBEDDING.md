@@ -277,7 +277,7 @@ events rather than wait for you; answers and the other events are never dropped.
 | `send_line` | `session`, `text` | `{}` — type a line and press Enter |
 | `screen_text` | `session` | `{"text"}` — what the terminal shows now |
 | `run` | `session`, `command`, optional `timeout` (s, default 60, at most 86400; `0` is no limit) | `{"exit_code", "stdout", "stderr", "duration"}` — runs on the session's SSH connection in a channel of its own (the terminal is not touched); answered when it ends |
-| `activate` | `session` | `{}` — bring the tab forward and give it the keyboard (the Split tab while the page it shows is there) |
+| `activate` | `session` | `{}` — bring the tab forward and give it the keyboard (the Split tab while the page it shows is there; a pinned session: its cell in the Pinned tab) |
 | `close_session` | `session` | `{}` |
 | `focus` | optional `keep` (default false) | `{}` — give Shell Central the keyboard: the terminal in front, or with `keep` whatever had it there last |
 | `ui` | — | `{"menu_bar", "ribbon", "sidebar", "log_dock", "status_bar", "settings_entry"` (shown or not)`, "layout", "theme", "min_width", "min_height", "min_width_px", "min_height_px", "pixel_ratio"}` — the smallest size Shell Central fits in, in its logical pixels and in device pixels. In less room it is cut off at the right and the bottom |
@@ -314,7 +314,7 @@ answered with a `ProtocolError`.
 | `session_failed` | `session`, `message` | it could not connect, or could not be opened at all |
 | `session_closed` | `session` | the tab is gone, by any route |
 | `session_renamed` | `session`, `name` | after `rename_session` |
-| `current_session_changed` | `session` (or `null`) | another tab came to the front: the user switched tabs (to the Split tab: the session working there), or a new one opened (then right after its `session_opened`) |
+| `current_session_changed` | `session` (or `null`) | another tab came to the front: the user switched tabs (to the Split or the Pinned tab: the session working there) or went to another session in one of those, or a new one opened (then right after its `session_opened`). Pinned sessions moving between the grid and tabs send none: the same session stays in front |
 | `log` | `text` | every line of Shell Central's log |
 | `theme_changed` | `theme` | |
 | `min_size` | `min_width`, `min_height`, `min_width_px`, `min_height_px`, `pixel_ratio` | the smallest size Shell Central fits in changed (`ui` tells the one before the first event). It jumps while Shell Central starts: let it rest for 300 ms before you follow it |
@@ -536,7 +536,7 @@ An unknown theme or layout raises `ValueError` straight away.
 |---|---|---|
 | `session_opened` | `EmbeddedSession` | a tab was opened, from code or by the user |
 | `session_closed` | `EmbeddedSession` | a tab went away, by any route |
-| `current_session_changed` | `EmbeddedSession` or `None` | another tab came to the front: the user switched tabs (`None`: no session tab, e.g. the start page; the Split tab: the session working there), or a new one opened (then right after its `session_opened`) |
+| `current_session_changed` | `EmbeddedSession` or `None` | another tab came to the front: the user switched tabs (`None`: no session tab, e.g. the start page; the Split or the Pinned tab: the session working there), or a new one opened (then right after its `session_opened`) |
 | `log_message` | `str` | every line written to Shell Central's log, also with the log dock hidden |
 | `theme_changed` | `str` | the theme changed |
 | `settings_changed` | `list` of keys | settings in the schema changed (see [Settings](#settings)) |
@@ -560,8 +560,8 @@ Each returns an [`EmbeddedSession`](#embeddedsession) and shows the new tab.
 
 | | |
 |---|---|
-| `sessions()` | Every open tab, in the order they were opened. A session whose pages are in the Split tab is still that session: it keeps its own tab and stays here, and closing it closes its panes. |
-| `current_session()` | The tab the user is working in, or `None`. On the Split tab, the session whose pane has the keyboard focus (else its first pane's). |
+| `sessions()` | Every open tab, in the order they were opened. A session whose pages are in the Split tab is still that session: it keeps its own tab and stays here, and closing it closes its panes. So is a pinned one, side by side with others or not. |
+| `current_session()` | The tab the user is working in, or `None`. On the Split tab, the session whose pane has the keyboard focus (else its first pane's); on the Pinned tab, the one whose cell is in use. |
 | `saved_session_names()` | Names of the sessions saved in Shell Central, re-read from disk when the file has changed (so sessions saved meanwhile in the desktop app count too; `open_saved` does the same). Cheap to poll: the Sessions list is rebuilt only on a change, and keeps the user's selection. |
 
 | `saved_sessions()` | Those sessions as `{"name", "kind", "host", "device", "username", "port"}`, without their passwords. |
@@ -628,14 +628,23 @@ of the host's own.
 | `run_settings_action(key)` | Run one of the schema's actions: `test_jump_host` logs in to the jump host with the saved host, user and password, and logs out. Returns `{"ok", "message", "values"}` (`values`: settings it changed). It blocks until done (up to about 15 s) and touches no widget: run it on a worker thread to keep the window responsive. |
 | `settings_changed` | The signal: the keys of the schema that changed, in Shell Central's own dialog or menus, through `apply_settings`, or saved by another Shell Central process (taken in when Shell Central next reads the file, e.g. when `settings()` is called). Refresh the page from `settings()`. |
 
-The settings of 1.1.0, by section: **Appearance** `theme` (host), `compact_ribbon`
-(host), `term_font`, `term_font_size`, `term_scrollback`, `highlight_keywords`;
+The settings, by section: **Appearance** `theme` (host), `compact_ribbon`
+(host), `sessions_layout`, `term_font`, `term_font_size`, `term_scrollback`, `highlight_keywords`;
 **Defaults** `default_baud`, `confirm_multiline_paste`, `save_format`,
 `duplicate_session_action`, `ls_colors`, `tab_completion`; **Jump host** `jump_host`,
 `jump_user`, `jump_domain`, `jump_password` (secret); **Saved machines** `machines`
 (name, host, user, domain); **Startup** `open_docs_first_run`,
 `make_shortcut_first_run` (both host, next start). What the window remembers by
 itself (the Sessions panel pinned, the Files tab's local folder) is not a setting.
+
+`sessions_layout` is how the sessions the user pinned (up to four) show: `auto`,
+`compact` (always tabs) or `pinned` (always side by side). Inside a host program
+`auto` goes by the area the host gives Shell Central, not by the screen: side by
+side from 1600 × 900 logical pixels up, tabs below. It follows a resize once the
+size has rested for about 0.3 s, and once side by side stays so until the area is
+48 pixels under the limit, so a splitter dragged around it does not make it flip.
+Session ids, `sessions()` and the connections stay the same throughout.
+
 The same calls are commands of the protocol, with the `settings_changed` event (Part 1).
 
 ### Lifetime
@@ -705,7 +714,7 @@ One open tab. It stays valid after the tab closes (its `state` is then
 | `send_line(text)` | Type a line and press Enter. |
 | `screen_text()` | What the terminal shows right now, as plain text (no scrollback). |
 | `rename(name)` | Another name on the tab. A saved session keeps the one it is saved under. |
-| `activate()` | Bring the tab to the front and give it the keyboard (the Split tab, while the page the session shows is in a pane there). |
+| `activate()` | Bring the tab to the front and give it the keyboard (the Split tab, while the page the session shows is in a pane there; a pinned session's cell in the Pinned tab). |
 | `close()` | Close the tab and its connection. |
 
 ## Good to know

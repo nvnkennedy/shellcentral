@@ -565,6 +565,13 @@ def _layout_rules(c: dict, name: str) -> str:
     QWidget#tileHead {{ background: {c['ribbon']}; border: none;
         border-bottom: 1px solid {c['border']}; }}
     QLabel#tileTitle {{ color: {c['text']}; font-weight: 600; }}
+    QLabel#cellAddress {{ color: {c['dim']}; font-size: 9.5pt; }}
+    QWidget#cellPages {{ background: {c['panel']}; border: none;
+        border-bottom: 1px solid {c['border']}; }}
+    QToolButton#cellPage {{ background: transparent; border: 1px solid transparent;
+        border-radius: 5px; padding: 0; }}
+    QToolButton#cellPage:hover, QToolButton#cellPage:focus {{ border-color: {atext}; }}
+    QToolButton#cellPage:checked {{ background: {c['sel']}; }}
     """
 
 
@@ -772,8 +779,10 @@ def stylesheet(name: str = "dark") -> str:
     QPushButton#paneOp[role="ghost"]:pressed {{ background: {c['sel']}; color: {c['text']}; }}
     QPushButton#paneOp[role="ghost"]:disabled {{ background: transparent; color: {off};
         border-color: transparent; }}
-    QSplitter#filePanes::handle {{ background: transparent; }}
-    QSplitter#filePanes::handle:hover {{ background: {c['border']}; }}
+    QSplitter#filePanes::handle, QWidget#pinnedTab QSplitter#splitPanes::handle,
+    QWidget#pinnedTab QSplitter#splitRow::handle {{ background: transparent; }}
+    QSplitter#filePanes::handle:hover, QWidget#pinnedTab QSplitter#splitPanes::handle:hover,
+    QWidget#pinnedTab QSplitter#splitRow::handle:hover {{ background: {c['border']}; }}
     QToolButton#paneTitle {{ background: transparent; border: none; color: {c['text']};
         padding: 2px 4px 2px 0; font-weight: 600; }}
 

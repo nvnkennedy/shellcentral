@@ -396,7 +396,9 @@ def test_file_list_rows_alternate_in_the_theme(qapp, styled):
         # rows 1 and 2: row 0 is the current one
         first = tree.visualItemRect(tree.topLevelItem(1))
         second = tree.visualItemRect(tree.topLevelItem(2))
-        x = image.width() - 10
+        # at the left of Size, whose text is at its right (it can be the last
+        # column that shows)
+        x = tree.columnViewportPosition(1) + 4
         a = image.pixelColor(QPoint(x, first.center().y()))
         b = image.pixelColor(QPoint(x, second.center().y()))
         assert a != b, f"{name}: rows are not shaded alternately"

@@ -377,6 +377,11 @@ class TermScreen(pyte.Screen):
         start = 0 if cur_abs < new_rows else cur_abs - (new_rows - 1)
         start = max(start, min(self.history.kept, len(top)))     # (see keep_history)
         window = rows[start:start + new_rows]
+        # pyte cuts the lines in its buffer to the new width. Those above the
+        # cursor, which are finished output, are kept out of that: they show up
+        # to the edge, and whole again when the window is wider
+        for y in range(cur_y):
+            self.buffer.pop(y, None)
         pyte.Screen.resize(self, new_rows, new_cols)
         top[:] = [compact(line) for line in rows[:start]]
         for y in range(new_rows):

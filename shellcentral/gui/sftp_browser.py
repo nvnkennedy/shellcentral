@@ -72,6 +72,8 @@ _STAT_WINDOW = 64        # link stats in flight at once
 _FILL_CHUNK = 2000       # listing rows added per turn of the event loop
 _OWNER = 4               # the Owner column
 _NAME_ROOM = 180         # px the names keep before the Owner column steps aside
+_DETAILS = (3, 2)        # Permissions, then Date Modified, step aside
+_NAME_LEAST = 100        # … before the names get less than this
 _MAX_LINK_HOPS = 8       # symlinked folders followed inside one download
 _PART = _transfer.TEMP_SUFFIX    # suffix of a file still being written
 _WINDOWS = os.name == "nt"   # this PC's file names follow Windows' rules
@@ -1098,13 +1100,14 @@ class ListTree(QTreeWidget):
         # there is room. False: never shown (this PC on Windows keeps none).
         self.owner_room = True
         self._owner_width = self.columnWidth(_OWNER)
+        self._detail_widths = {column: self.columnWidth(column) for column in _DETAILS}
         # never from inside a resize: hiding a column while the header is
         # laying its sections out (sectionResized, resizeEvent) pulls them
         # from under it, and Qt crashed. Once the resize is over, then.
         self._fit_timer = QTimer(self)
         self._fit_timer.setSingleShot(True)
         self._fit_timer.setInterval(0)
-        self._fit_timer.timeout.connect(self._fit_owner)
+        self._fit_timer.timeout.connect(self._fit_columns)
         head.sectionResized.connect(lambda *_a: self._fit_timer.start())
         # [(QKeySequence.StandardKey, slot)]: Copy / Paste of the Files tab. The
         # list claims these keys while it has the keyboard (ShortcutOverride)
@@ -1119,6 +1122,10 @@ class ListTree(QTreeWidget):
         if event.size().width() != event.oldSize().width():
             self._fit_timer.start()
 
+    def _fit_columns(self):
+        self._fit_details()
+        self._fit_owner()
+
     def _fit_owner(self):
         """Hide the Owner column while the names would get less than
         _NAME_ROOM pixels with it; show it again once they would not."""
@@ -1130,11 +1137,30 @@ class ListTree(QTreeWidget):
         others = sum(head.sectionSize(c) for c in range(1, _OWNER)
                      if not self.isColumnHidden(c))
         crowded = self.viewport().width() - others - self._owner_width < _NAME_ROOM
-        if crowded != self.isColumnHidden(_OWNER):
-            if crowded and head.sortIndicatorSection() == _OWNER:
-                # never sorted by a column that is not there: by name
-                head.setSortIndicator(0, Qt.AscendingOrder)
-            self.setColumnHidden(_OWNER, crowded)
+        self._step_aside(_OWNER, crowded)
+
+    def _step_aside(self, column, aside) -> None:
+        if aside == self.isColumnHidden(column):
+            return
+        if aside and self.header().sortIndicatorSection() == column:
+            # never sorted by a column that is not there: by name
+            self.header().setSortIndicator(0, Qt.AscendingOrder)
+        self.setColumnHidden(column, aside)
+
+    def _fit_details(self):
+        """In a pane narrower still (a pinned session's cell), where the names
+        would get less than _NAME_LEAST: Permissions steps aside, then Date
+        Modified."""
+        head = self.header()
+        for column in _DETAILS:
+            if not self.isColumnHidden(column):
+                self._detail_widths[column] = head.sectionSize(column)
+        names = (self.viewport().width() - head.sectionSize(1)
+                 - sum(self._detail_widths.values()))
+        for column in _DETAILS:
+            aside = names < _NAME_LEAST
+            self._step_aside(column, aside)
+            names += self._detail_widths[column] if aside else 0
 
     def _clipboard_slot(self, event):
         for key, slot in self.clipboard_keys:

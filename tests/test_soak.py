@@ -1,6 +1,6 @@
 """Shell Central inside a host program under churn: the host's theme and
 stylesheet switching, sessions opening and closing, output and log streams
-coming in, the Split view, the widget itself coming and going.
+coming in, the Split view and the Pinned tab, the widget itself coming and going.
 
 One round in the suite; ``SHELLCENTRAL_SOAK=<rounds>`` runs as many as asked
 for (and prints what it measured). What must hold: the process lives (a native
@@ -135,7 +135,7 @@ def test_soak_inside_a_host(qapp, quiet_settings, flooding, host_styles, theme_o
     host.show()
     styled = qapp if host_styles == "application" else host
     threads_before = threads_alive()
-    slowest = 0.0
+    slowest, grids = 0.0, 0
     try:
         for turn in range(ROUNDS):
             central = ShellCentralWidget(page, theme="dark" if theme_of_tool == "own" else "inherit")
@@ -161,19 +161,33 @@ def test_soak_inside_a_host(qapp, quiet_settings, flooding, host_styles, theme_o
                 slowest = max(slowest, time.monotonic() - started)
                 if step % 3 == 0:
                     central.main_window.toggle_split()
+                # pinned and unpinned, the grid coming and going with the setting
+                window = central.main_window
+                window.toggle_pin(dice.choice(sessions).widget)
+                if step % 3 == 1:
+                    central.apply_settings(
+                        {"sessions_layout": dice.choice(("pinned", "compact", "auto"))})
+                if window._grid is not None and step % 2:
+                    window._grid.toggle_maximised(dice.choice(window._grid.sessions()))
                 if step % 5 == 2:
                     gone = sessions.pop(dice.randrange(len(sessions)))
                     gone.close()
                     sessions.append(open_session(central, flooding))
                 host.resize(900 + 40 * (step % 6), 600 + 30 * (step % 5))
                 QTest.qWait(dice.choice((0, 5, 20)))
+                grids += window._grid is not None
+            central.apply_settings({"sessions_layout": "pinned"})    # it ends with some pinned
+            for session in sessions:
+                if not window.is_pinned(session.widget):
+                    window.toggle_pin(session.widget)
+            assert len(window._grid.sessions()) == 3
             if turn % 3 == 0:
                 central.shutdown()                   # the three ways a host ends it
             elif turn % 3 == 1:
                 styled.setStyleSheet(LOOKS[turn % 2])
             central.setParent(None)
             central.deleteLater()
-            del central, sessions, session, logs, gone
+            del central, window, sessions, session, logs, gone
             QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
             QTest.qWait(10)
         assert qtutil.wait_for_teardowns(20)
@@ -184,7 +198,7 @@ def test_soak_inside_a_host(qapp, quiet_settings, flooding, host_styles, theme_o
         qapp.setStyleSheet("")
         host.deleteLater()
         QTest.qWait(20)
-    assert errors == []
+    assert errors == [] and grids
     used = stack_used()
     if ROUNDS > 1:
         print(f"\n{host_styles}/{theme_of_tool}: {ROUNDS} rounds, slowest restyle "

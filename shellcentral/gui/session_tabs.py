@@ -9,7 +9,8 @@ the QTabWidget API the window and the embedding API use (count, widget,
 indexOf, addTab, insertTab, removeTab, currentWidget, currentIndex,
 setCurrentIndex, tabText, tabBar, …, and currentChanged / tabCloseRequested),
 but its tab bar lives in the tab row, apart from the pages, with New and Quick
-connect. (The split view is a tab too: see split_view.py.)
+connect. (The split view and the pinned sessions' grid are tabs too: see
+split_view.py and pinned_grid.py.)
 """
 
 from __future__ import annotations
@@ -78,6 +79,7 @@ class SessionTabs(QWidget):
         self._stack = QStackedLayout(self)
         self._stack.setContentsMargins(0, 0, 0, 0)
         self._pages = []                 # in the tab bar's order
+        self._away = {}                  # page -> the page of this row showing it (send_to)
         self._tones = {}                 # page -> colour tone of its tab
         self._bar = SessionTabBar(self._tone_at)
         self._bar.setVisible(False)      # no tabs yet
@@ -127,6 +129,7 @@ class SessionTabs(QWidget):
             return
         page = self._pages.pop(index)
         self._tones.pop(page, None)
+        self._away.pop(page, None)
         self._bar.removeTab(index)
         self._stack.removeWidget(page)
         page.hide()
@@ -142,8 +145,14 @@ class SessionTabs(QWidget):
         return self.widget(self.currentIndex())
 
     def setCurrentIndex(self, index):  # noqa: N802 - Qt API
-        if 0 <= index < len(self._pages):
-            self._bar.setCurrentIndex(index)
+        if not 0 <= index < len(self._pages):
+            return
+        page = self._pages[index]
+        holder = self._away.get(page)
+        if holder is not None:           # (shown there: that tab, its part in use)
+            holder.bring_forward(page)
+            index = self.indexOf(holder)
+        self._bar.setCurrentIndex(index)
 
     def setCurrentWidget(self, page):  # noqa: N802 - Qt API
         self.setCurrentIndex(self.indexOf(page))
@@ -178,6 +187,28 @@ class SessionTabs(QWidget):
     def setUsesScrollButtons(self, on):  # noqa: N802 - Qt API
         self._bar.setUsesScrollButtons(on)
 
+    # ---- a page shown inside another one (the Pinned tab) ----
+    def send_to(self, page, holder):
+        """*page* is shown by *holder*, another page of this row, which places
+        it itself: the page keeps its place, its tab is hidden, and making it
+        current brings *holder* to the front (``holder.bring_forward(page)``)."""
+        index = self.indexOf(page)
+        if index < 0 or page in self._away:
+            return
+        if self.currentWidget() is page:
+            self.setCurrentWidget(holder)
+        self._away[page] = holder
+        self._stack.removeWidget(page)
+        self._bar.setTabVisible(index, False)
+
+    def bring_back(self, page):
+        """*page* has its tab again, in its place, and is shown by it."""
+        if self._away.pop(page, None) is None:
+            return
+        page.hide()                      # (the open page is the one that shows)
+        self._stack.addWidget(page)
+        self._bar.setTabVisible(self.indexOf(page), True)
+
     # ---- the stripe's colour ----
     def set_tone(self, page, tone):
         """The colour tone of *page*'s tab (its stripe while it is open)."""
@@ -190,6 +221,10 @@ class SessionTabs(QWidget):
     # ---- keeping the pages in step with the bar ----
     def _on_bar_current(self, index):
         page = self.widget(index)
+        holder = self._away.get(page)
+        if holder is not None:           # a hidden tab: never in front itself
+            self._bar.setCurrentIndex(self.indexOf(holder))
+            return
         if page is not None and self._stack.currentWidget() is not page:
             self._stack.setCurrentWidget(page)
         if page is not None:

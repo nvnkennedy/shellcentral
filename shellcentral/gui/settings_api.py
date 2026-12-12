@@ -69,6 +69,13 @@ def _sections():
              _field("compact_ribbon", "Compact layout", "bool",
                     "Icons only on the page bars, slimmer rows (View › Layout).",
                     scope="host"),
+             _field("sessions_layout", "Sessions", "choice",
+                    "Pinned sessions (up to four). Auto: side by side from 1600 x 900 "
+                    "of room up, else as tabs. The room is the screen of Shell Central's "
+                    "window; inside a host program, the area it gives. Compact: "
+                    "always tabs. Pinned: always side by side.",
+                    choices=[{"value": value, "label": label}
+                             for value, label in settings_mod.SESSIONS_LAYOUTS]),
              _field("term_font", "Terminal font", "font",
                     "A monospaced font. " + _NEW_TERMINALS + " On a PC without it, "
                     "the terminal uses Cascadia Mono or Consolas."),
@@ -266,7 +273,7 @@ _JUMP = {"jump_host": "host", "jump_user": "user", "jump_domain": "domain",
 def apply(changes: dict, persist: bool = True, *, window=None) -> dict:
     """Change the settings in *changes* (``{key: value}``): all of them, or none
     when one cannot be set. ``persist=False`` sets them for this run only.
-    *window* (a ``MainWindow``) takes the theme and the layout at once.
+    *window* (a ``MainWindow``) takes the theme and the layouts at once.
 
     Returns ``{"ok", "applied": [keys], "errors": {key: reason}, "next_start":
     [keys that take effect when the app next starts]}``."""
@@ -326,6 +333,8 @@ def apply(changes: dict, persist: bool = True, *, window=None) -> dict:
             window.set_compact_layout(host_layout, save=False)
         if "compact_ribbon" in plain:
             window.set_compact_layout(plain["compact_ribbon"], save=False)
+        if "sessions_layout" in plain:
+            window.apply_sessions_layout()
     result["applied"] += sorted(clean)
     result["next_start"] = sorted(k for k in clean if fields[k]["applies"] == "next_start")
     result["ok"] = not result["errors"]

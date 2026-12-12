@@ -718,7 +718,8 @@ shellcentral-gui
 - **Dual-pane file browser** — this PC on
   the left (with its drive box), the remote host on the right, both listing Name,
   Size, Date Modified and Permissions (and the remote Owner while the pane is
-  wide enough), with `..` on top and `<DIR>` for folders, and Windows' own icon
+  wide enough; in a narrow pane Permissions and then the date step aside for the
+  names), with `..` on top and `<DIR>` for folders, and Windows' own icon
   for each file type on both sides. Each pane has one row on top, so the lists
   get the height: its folder shortcuts (Home, Desktop and Downloads on this PC;
   the remote home, `/` and `/tmp`), its name and item count, the path, Up,
@@ -744,6 +745,15 @@ shellcentral-gui
   own — two hosts' terminals, or one's Terminal beside another's File transfer. Right-click
   a tab › Add to split (or Split for every session's terminal); closing the Split
   tab gives each page back to its tab.
+- **Pinned sessions**: pin up to four (right-click a tab › Pin, or More › Pin) and
+  they stay side by side in one tab: two next to each other, three and four in
+  two rows. Each has its state, name and address on top, its pages as icons, and
+  a button to maximise it (a double-click on its header does too) and to unpin it.
+  Settings › Appearance › Sessions: **Auto** shows them side by side on a screen
+  with 1600 × 900 or more of room and as ordinary tabs on a smaller one, also
+  when the window moves between the two; **Compact** always shows tabs, **Pinned**
+  always the grid. "Close other tabs" leaves pinned sessions open. A page of a
+  pinned session can still go into the Split tab.
 - **Toasts** in the corner for news that needs no click: connected, connection
   lost, a transfer's progress (with Cancel) and how it ended; a saved file with
   Open, Show in folder and Copy path; an error in red with Show log and Copy.

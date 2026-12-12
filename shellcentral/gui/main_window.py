@@ -4,7 +4,8 @@ Under the menu bar, one tab row: the Sessions icon (its panel floats over the
 page, or is pinned beside it), the session tabs, New, Quick connect and the
 work area button. Each session tab has its pages (an SSH session's Terminal,
 SFTP and Logs) on a bar down its left edge; the Split tab shows pages of
-several sessions side by side (see :mod:`shellcentral.gui.split_view`). The log
+several sessions side by side (see :mod:`shellcentral.gui.split_view`), the
+Pinned tab whole sessions (:mod:`shellcentral.gui.pinned_grid`). The log
 docks at the bottom, shown on demand; the status bar's chips say what is
 going on.
 
@@ -176,6 +177,14 @@ class MainWindow(QMainWindow):
         self._states = {}                # page -> "ok" / "busy" / "down" (its dot)
         self._title_numbers = {}         # session name -> the last "(n)" its tabs got
         self._work_area_saved = None     # what F11 hid, to bring back
+        self._pins = []                  # the pinned sessions, in the order of the grid
+        self._grid = None                # the Pinned tab, while they are side by side
+        self._watched_window = None      # whose screenChanged, and the screen whose
+        self._watched_screen = None      # signals, _room_may_have_changed hears
+        self._room_timer = QTimer(self)
+        self._room_timer.setSingleShot(True)
+        self._room_timer.setInterval(self._ROOM_SETTLE_MS)
+        self._room_timer.timeout.connect(self._sync_pins)
         from . import settings as _s
         # View › Layout: Compact. Chosen by the host: for this run only, not saved
         self.layout_locked = self.options.layout is not None
@@ -539,11 +548,18 @@ class MainWindow(QMainWindow):
     def _current_session_widget(self):
         """The session the user is working in: the current tab's — or, on the
         Split tab, the session whose pane holds the keyboard focus, else the
-        first pane's (so the menus' actions act on a session there too)."""
-        w = self.tabs.currentWidget() if hasattr(self, "tabs") else None
-        if getattr(w, "is_split_tab", False):
-            return w.current_session()
-        return w
+        first pane's, and on the Pinned tab the one whose cell is in use (so
+        the menus' actions act on a session there too)."""
+        return self._session_in(self.tabs.currentWidget() if hasattr(self, "tabs") else None)
+
+    @staticmethod
+    def _holds_sessions(page) -> bool:
+        """Whether *page* is a tab with several sessions in it: Split, Pinned."""
+        return getattr(page, "is_split_tab", False) or getattr(page, "is_pinned_tab", False)
+
+    def _session_in(self, page):
+        """*page*, or the session worked in there when it holds several."""
+        return page.current_session() if self._holds_sessions(page) else page
 
     def _current_term(self):
         return getattr(self._current_session_widget(), "term", None)
@@ -1144,6 +1160,8 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event):  # noqa: N802 - Qt API
         super().resizeEvent(event)
         self._place_sessions_overlay()
+        if self.embedded:                # (the desktop window's room is its screen)
+            self._room_may_have_changed()
 
     def _host_session_widget(self, w, title, make_current=True, name=None, icon=None,
                              tone="accent"):
@@ -1177,15 +1195,26 @@ class MainWindow(QMainWindow):
         if bar is not None:
             bar.split_clicked.connect(self.toggle_split)
             bar.more_clicked.connect(lambda pos, page=w: self._page_more_menu(page, pos))
+            # a Pin button on it (and its look: _sync_pin_buttons), if it has one
+            pin = getattr(bar, "pin_clicked", None)
+            if pin is not None:
+                pin.connect(lambda *_args, page=w: self.toggle_pin(page))
         setter = getattr(w, "set_compact", None)
         if callable(setter):
             setter(self._compact_ribbon)
+        self._sync_pin_buttons()
 
     def _page_more_menu(self, page, pos):
         """More, at the foot of a page bar: what can be done with this tab."""
         from PySide6.QtWidgets import QMenu
-        index = self.tabs.indexOf(page)
         menu = QMenu(self)
+        self.fill_page_menu(menu, page)
+        menu.exec(pos)
+
+    def fill_page_menu(self, menu, page):
+        """What More offers for the session (or other tab) *page*, added to
+        *menu*: the page bar's, and that of its cell in the Pinned tab."""
+        index = self.tabs.indexOf(page)
         term = getattr(page, "term", None)
         if term is not None:
             menu.addAction(glyphs.icon("save", "teal"), "Save terminal output…",
@@ -1203,12 +1232,15 @@ class MainWindow(QMainWindow):
                            lambda: self._edit_named(name))
         if not menu.isEmpty():
             menu.addSeparator()
+        self._add_pin_action(menu, page)
         self._add_to_split_menu(menu, page)
-        if index >= 0:
+        if self._in_grid(page):
+            menu.addAction(glyphs.close_icon(), "Close this session",
+                           lambda: self._close_session_widget(page))
+        elif index >= 0:
             menu.addAction(glyphs.close_icon(), "Close this tab", lambda: self._close_tab(index))
             menu.addAction("Close other tabs", lambda: self._close_others(index))
         menu.addAction(glyphs.icon("split", "blue"), "Split / unsplit all", self.toggle_split)
-        menu.exec(pos)
 
     def _add_to_split_menu(self, menu, session):
         """Add to split ▸ with *session*'s pages: the one chosen goes into a
@@ -1240,11 +1272,9 @@ class MainWindow(QMainWindow):
 
     def _on_tab_changed(self, index):
         page = self.tabs.widget(index)
-        self._follow_split_focus(getattr(page, "is_split_tab", False))
+        self._follow_split_focus(self._holds_sessions(page))
         if self._hosting is None:        # else _host_session_widget announces it
-            if getattr(page, "is_split_tab", False):
-                page = page.current_session()        # the session working there
-            self._announce(page)
+            self._announce(self._session_in(page))
 
     def _announce(self, page) -> None:
         """Say which page (session) is now in front: current_page_changed."""
@@ -1258,15 +1288,13 @@ class MainWindow(QMainWindow):
         tabs = getattr(self, "tabs", None)
         if tabs is None or self._hosting is not None:
             return
-        page = tabs.currentWidget()
-        if getattr(page, "is_split_tab", False):
-            page = page.current_session()
+        page = self._session_in(tabs.currentWidget())
         if page is not getattr(self, "_announced", None):
             self._announce(page)
 
     def _follow_split_focus(self, on: bool) -> None:
-        """While a Split tab is in front, the keyboard moving to another
-        session's pane changes the current session: listen for it then only."""
+        """While the Split or the Pinned tab is in front, the keyboard moving to
+        another session there changes the current session: listen for it then only."""
         app = QApplication.instance()
         if app is None or on == getattr(self, "_split_focus_hooked", False):
             return
@@ -1281,19 +1309,23 @@ class MainWindow(QMainWindow):
 
     def _on_focus_changed(self, _old, _new) -> None:
         try:
-            if getattr(self.tabs.currentWidget(), "is_split_tab", False):
+            if self._holds_sessions(self.tabs.currentWidget()):
                 self._announce_if_changed()
         except RuntimeError:             # (the window is going)
             pass
 
     def activate_session_widget(self, w):
-        """Bring a session to the front and give it the keyboard: its tab, or
-        the Split tab while the page it shows is in a pane there."""
+        """Bring a session to the front and give it the keyboard: its tab, the
+        Split tab while the page it shows is in a pane there, or its cell in the
+        Pinned tab."""
         from . import split_view
         shown = split_view.where_shown(w)
         if shown is not None:
             split, name = shown
             split.reveal(w, name)
+            return
+        if self._in_grid(w):
+            self._grid.reveal(w)
             return
         index = self.tabs.indexOf(w)
         if index >= 0:
@@ -1339,6 +1371,8 @@ class MainWindow(QMainWindow):
     def _page_icon(self, w, ring="ribbon"):
         if getattr(w, "is_split_tab", False):
             return glyphs.icon("split", "blue")
+        if getattr(w, "is_pinned_tab", False):
+            return glyphs.icon("pin", "blue")
         kind = self._page_kind(w)
         if kind is None:
             return glyphs.kind_icon("start")
@@ -1368,6 +1402,8 @@ class MainWindow(QMainWindow):
                 bar.set_session(self._page_icon(w, ring="panel"), name)
         for split in self._split_tabs():
             split.refresh()              # its panes' icons: the sessions' state dots
+        if self._grid is not None:
+            self._grid.refresh()         # and its cells' names and dots
 
     def _tab_menu(self, pos, idx=None):
         from PySide6.QtWidgets import QMenu
@@ -1389,7 +1425,11 @@ class MainWindow(QMainWindow):
         if getattr(page, "is_split_tab", False):
             m.addAction(ic("✖"), "Close the split (pages back to their tabs)",
                         lambda: self._close_tab(idx))
+        elif getattr(page, "is_pinned_tab", False):
+            m.addAction(glyphs.icon("pin", "amber"), "Unpin all (sessions back to their tabs)",
+                        lambda: self._close_tab(idx))
         else:
+            self._add_pin_action(m, page)
             m.addAction(ic("✖"), "Close this tab", lambda: self._close_tab(idx))
         m.addAction(ic("⬅"), "Close tabs to the left", lambda: self._close_side(idx, "left"))
         m.addAction(ic("➡"), "Close tabs to the right", lambda: self._close_side(idx, "right"))
@@ -1412,14 +1452,23 @@ class MainWindow(QMainWindow):
 
     def _close_others(self, keep_idx):
         keep = self.tabs.widget(keep_idx)
-        self._close_pages([w for w in reversed(self._all_pages()) if w is not keep])
+        self._close_pages([w for w in reversed(self._loose_pages()) if w is not keep])
 
     def _close_side(self, idx, side):
         pages = self._all_pages()
-        self._close_pages(list(reversed(pages[:idx] if side == "left" else pages[idx + 1:])))
+        loose = self._loose_pages()
+        self._close_pages([w for w in reversed(pages[:idx] if side == "left"
+                                               else pages[idx + 1:]) if w in loose])
+
+    def _loose_pages(self):
+        """The tabs "Close other tabs" and its kin may close: not the pinned
+        sessions (nor their tab). Close ALL tabs closes those too."""
+        return [w for w in self._all_pages()
+                if w not in self._pins and not getattr(w, "is_pinned_tab", False)]
 
     def _close_all_tabs(self):
-        self._close_pages(list(reversed(self._all_pages())))
+        self._close_pages([w for w in reversed(self._all_pages())
+                           if not getattr(w, "is_pinned_tab", False)])
 
     def _build_log_dock(self):
         """Shell Central's own log, at the bottom: hidden until it is wanted (its chip
@@ -1552,6 +1601,8 @@ class MainWindow(QMainWindow):
         self._refresh_home()        # the start page's footer counts them
         for split in self._split_tabs():
             split.refresh()         # what its chooser offers
+        if self._grid is not None:
+            self._grid.refresh()    # a renamed session's cell
 
     def _filter_sessions(self, text):
         self._sessions_panel.apply_filter(text)
@@ -1932,6 +1983,230 @@ class MainWindow(QMainWindow):
         else:
             self._dispose(split)
 
+    # ---- pinned sessions: side by side in the Pinned tab, or tabs ----
+    # (Settings › Appearance › Sessions: "auto", "compact", "pinned")
+    _ROOM = QSize(1600, 900)    # Auto: the grid from this much room up, in logical pixels
+    _ROOM_SLACK = 48            # … and, once there, until it is this much less (a slot
+    #                             dragged around the limit does not flip back and forth)
+    _ROOM_SETTLE_MS = 300       # how long a change of the room must have settled
+
+    def is_pinned(self, session) -> bool:
+        """Whether *session* (a page widget) is pinned: in the Pinned tab, or, while
+        there is no room for it, a tab that goes there when there is."""
+        return any(session is pinned for pinned in self._pins)
+
+    def can_pin(self, session) -> bool:
+        """Whether toggle_pin(session) does something: it is an open session,
+        and pinned already or one of at most four."""
+        from .pinned_grid import MOST
+        return self._can_be_pinned(session) and (self.is_pinned(session)
+                                                 or len(self._pins) < MOST)
+
+    def _can_be_pinned(self, page) -> bool:
+        return (page is not None and hasattr(page, "close_session")
+                and self.tabs.indexOf(page) >= 0 and not getattr(page, "_closed", False))
+
+    def toggle_pin(self, session) -> bool:
+        """Pin *session* (it joins the Pinned tab, or is remembered for when
+        there is room for it), or unpin it (back to a tab of its own). A fifth
+        one is refused, and why is said. Whether it is pinned after."""
+        from . import split_view
+        from .pinned_grid import MOST
+        if not self._can_be_pinned(session):
+            return False
+        name = split_view.session_name(self, session)
+        if self.is_pinned(session):
+            self._pins.remove(session)
+            self._sync_pins()
+            self._pins_changed()
+            self.log_panel.append(f"[OK] Unpinned '{name}'")
+            return False
+        if not self.can_pin(session):
+            self.notify(f"'{name}' is not pinned: the Pinned tab holds {MOST} sessions, and "
+                        f"{MOST} are pinned. Unpin one of them first.", "warn")
+            return False
+        self._pins.append(session)
+        if self._pins_side_by_side():
+            # its pages are in its cell, not in the Split tab as well
+            split_view.release_session(session)
+            self._sync_pins()
+            self._grid.reveal(session)
+            self.log_panel.append(f"[OK] Pinned '{name}'")
+        else:
+            where = "Shell Central's area here" if self.embedded else "the screen"
+            why = ("Settings › Appearance › Sessions is Compact: pinned sessions are tabs."
+                   if self._sessions_layout() == "compact" else
+                   f"Pinned sessions are side by side when {where} has {self._ROOM.width()} × "
+                   f"{self._ROOM.height()} of room; until then they are tabs.")
+            self.notify(f"Pinned '{name}'. {why}", "info")
+        self._pins_changed()
+        return True
+
+    def apply_sessions_layout(self) -> None:
+        """Settings › Appearance › Sessions changed: follow it at once."""
+        self._sync_pins()
+
+    @staticmethod
+    def _sessions_layout() -> str:
+        from . import settings as _s
+        value = _s.get("sessions_layout")
+        return value if value in dict(_s.SESSIONS_LAYOUTS) else "auto"
+
+    def _in_grid(self, session) -> bool:
+        return self._grid is not None and self._grid.cell(session) is not None
+
+    def _room(self) -> QSize:
+        """The room for sessions side by side, in logical pixels: the window's
+        screen without its task bar, or, inside a host program, our own area."""
+        if self.embedded:
+            return self.size()
+        screen = self.screen()
+        return screen.availableGeometry().size() if screen is not None else self.size()
+
+    def _pins_side_by_side(self) -> bool:
+        """Whether pinned sessions show in the grid (else as tabs)."""
+        layout = self._sessions_layout()
+        if layout != "auto":
+            return layout == "pinned"
+        room, slack = self._room(), self._ROOM_SLACK if self._grid is not None else 0
+        return (room.width() >= self._ROOM.width() - slack
+                and room.height() >= self._ROOM.height() - slack)
+
+    def _sync_pins(self, announce=True) -> None:
+        """The pinned sessions in the Pinned tab, or in tabs of their own, as the
+        setting and the room say. The session in front stays in front, and the
+        keyboard where it was. *announce* False: the caller says what is in
+        front (a session is closing)."""
+        want = list(self._pins) if self._pins_side_by_side() else []
+        grid = self._grid
+        if (grid.sessions() if grid is not None else []) == want:
+            return
+        front = self._session_in(self.tabs.currentWidget())
+        stay = bool(want) and grid is not None and self.tabs.currentWidget() is grid
+        focus = QApplication.focusWidget() or self.window().focusWidget()
+        ours = focus is not None and self.isAncestorOf(focus)
+        self._hosting, before = self, self._hosting      # what is in front is said once, after
+        try:
+            if want:
+                if grid is None:
+                    from .pinned_grid import PinnedGrid
+                    grid = self._grid = PinnedGrid(self)
+                    grid.set_compact(self._compact_ribbon)
+                    self.tabs.insertTab(0, grid, self._page_icon(grid), grid.title())
+                    self.tabs.set_tone(grid, "blue")
+                grid.show_sessions(want)
+            else:
+                self._grid = None
+                grid.show_sessions([])
+            if self.tabs.indexOf(front) >= 0 and not stay:
+                self.tabs.setCurrentWidget(front)
+            if not want:
+                self.tabs.removeTab(self.tabs.indexOf(grid))
+                grid.setParent(None)
+                grid.deleteLater()
+        finally:
+            self._hosting = before
+        self._keep_focus(focus, ours)
+        if announce:
+            self._announce_if_changed()
+        self._refresh_tab_icons()
+        self._sync_pin_buttons()
+
+    def _keep_focus(self, widget, ours) -> None:
+        """The keyboard back to *widget*, which had it before sessions moved
+        (terminals take it as they show), or, when that one was *ours* and does
+        not show any more, to the session in front."""
+        try:
+            shows = widget is not None and widget.isVisible()
+        except RuntimeError:             # (it is gone)
+            shows = False
+        if shows:
+            widget.setFocus()
+            return
+        session = self._current_session_widget()
+        if not ours or session is None:
+            return
+        if self._in_grid(session):
+            self._grid.focus_session(session)
+        else:
+            (getattr(session, "term", None) or session).setFocus()
+
+    def _drop_pin(self, session) -> None:
+        """*session* is closing: its cell goes, and the others rearrange."""
+        if self.is_pinned(session):
+            self._pins.remove(session)
+            self._sync_pins(announce=False)
+
+    def _pins_changed(self) -> None:
+        """Say what is pinned: the status bar, the tabs' tooltips, the Pin buttons."""
+        count = len(self._pins)
+        if count and self._grid is not None:
+            from . import settings as _s
+            label = dict(_s.SESSIONS_LAYOUTS)[self._sessions_layout()]
+            self.statusBar().showMessage(
+                f"{count} session{'s' if count != 1 else ''} pinned · Settings › Appearance › "
+                f"Sessions: {label}")
+        self._sync_pin_buttons()
+
+    def _sync_pin_buttons(self) -> None:
+        """Each session's Pin button, where its page bar has one, and the
+        tooltip of a pinned session's tab while it is a tab."""
+        for session in self._all_sessions():
+            pinned = self.is_pinned(session)
+            setter = getattr(getattr(session, "page_bar", None), "set_pin_state", None)
+            if callable(setter):
+                # available with four pinned too: a click then says why not
+                setter(self._can_be_pinned(session), pinned)
+            self.tabs.setTabToolTip(self.tabs.indexOf(session),
+                                    "Pinned: side by side with the others when there is room"
+                                    if pinned and not self._in_grid(session) else "")
+
+    def _add_pin_action(self, menu, session) -> None:
+        if not self._can_be_pinned(session):
+            return
+        if self.is_pinned(session):
+            act = menu.addAction(glyphs.icon("pin", "amber"), "Unpin",
+                                 lambda: self.toggle_pin(session))
+            act.setToolTip("Back to a tab of its own")
+        else:
+            act = menu.addAction(glyphs.icon("pin", "amber"), "Pin",
+                                 lambda: self.toggle_pin(session))
+            act.setToolTip("Side by side with the other pinned sessions, up to four")
+
+    # ---- the room for them: the screen, or a host's slot ----
+    def _room_may_have_changed(self, *_args) -> None:
+        """A resize, another screen, another resolution or scaling: look at the
+        room again once it has settled."""
+        if self._pins:
+            self._room_timer.start()     # (again: from now)
+
+    def _watch_room(self) -> None:
+        """Hear of the window's screen changing, and of that screen's changes."""
+        handle = self.windowHandle()
+        if self.embedded or handle is None or handle is self._watched_window:
+            return
+        self._watched_window = handle
+        handle.screenChanged.connect(self._on_screen_changed)
+        self._watch_screen(handle.screen())
+
+    def _on_screen_changed(self, screen) -> None:
+        self._watch_screen(screen)
+        self._room_may_have_changed()
+
+    def _watch_screen(self, screen) -> None:
+        names = ("availableGeometryChanged", "geometryChanged", "logicalDotsPerInchChanged")
+        old, self._watched_screen = self._watched_screen, screen
+        if old is screen:
+            return
+        for name in names:
+            try:
+                if old is not None:
+                    getattr(old, name).disconnect(self._room_may_have_changed)
+            except (RuntimeError, TypeError):    # (that screen was unplugged)
+                pass
+            if screen is not None:
+                getattr(screen, name).connect(self._room_may_have_changed)
+
     def _show_log(self):
         """The toasts' Show log: the log dock, in front."""
         self._log_dock.show()
@@ -1940,7 +2215,9 @@ class MainWindow(QMainWindow):
     def toggle_split(self):
         """Split / unsplit: a Split tab with every open session's terminal side
         by side; with a Split tab open, it closes and every page goes back to
-        its tab. The Start tab stays a tab."""
+        its tab. The Start tab stays a tab, and the sessions in the Pinned tab
+        stay there: they are side by side already (Add to split can still take
+        a page of theirs)."""
         from . import split_view
         split = self._split_tab()
         if split is not None:
@@ -1949,7 +2226,13 @@ class MainWindow(QMainWindow):
                                   "own tab again.")
             return
         entries = [(w, "Terminal") for w in self._all_sessions()
-                   if split_view.ready(w, "Terminal")]
+                   if split_view.ready(w, "Terminal") and not self._in_grid(w)]
+        if not entries and self._grid is not None:
+            self._grid.reveal(self._grid.current_session())
+            self.notify("The open sessions are side by side in the Pinned tab. Add to split "
+                        "(in a session's More) puts single pages of theirs in a Split tab.",
+                        "info")
+            return
         if not entries:
             QMessageBox.information(self, "Split", "Open one or more sessions first.")
             return
@@ -1977,6 +2260,7 @@ class MainWindow(QMainWindow):
                     "if it is the same machine: " + ", ".join(kept))
             name = theme.current_name()
             self.apply_theme(name)              # full immediate update everywhere
+            self.apply_sessions_layout()
             self.log_panel.append(f"[OK] Settings saved — theme: {name}")
 
     def _dispose(self, w):
@@ -2009,16 +2293,27 @@ class MainWindow(QMainWindow):
 
     def _close_tab(self, index):
         w = self.tabs.widget(index)
+        if getattr(w, "is_pinned_tab", False):
+            self._unpin_all()
+            return
         if hasattr(w, "close_session"):
             # its panes leave the Split tab first: removing the tab could bring
             # the Split tab to the front still showing them (announced as current)
             from . import split_view
             split_view.release_session(w)
+            self._drop_pin(w)            # and it leaves the Pinned tab
             index = self.tabs.indexOf(w)
         if index >= 0:
             self.tabs.removeTab(index)
         self._dispose(w)
         self._announce_if_changed()
+
+    def _unpin_all(self):
+        """The Pinned tab closes: every session is in a tab of its own again."""
+        self._pins = []
+        self._sync_pins()
+        self._pins_changed()
+        self.log_panel.append("[OK] Unpinned: every session is in its own tab again.")
 
     def _close_session_widget(self, w):
         """Close a session (its pages in the Split tab go with it)."""
@@ -2027,7 +2322,7 @@ class MainWindow(QMainWindow):
             self._close_tab(index)
 
     def _close_current_tab(self):
-        """Ctrl+W: the tab in front (the Split tab: the split closes, its
+        """Ctrl+W: the tab in front (the Split or the Pinned tab: it closes, its
         sessions stay open in their tabs)."""
         i = self.tabs.currentIndex()
         if i >= 0:
@@ -2047,6 +2342,8 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self._watch_room()
+        self._room_may_have_changed()
         # Re-assert the icon after the window is shown so the Windows TASKBAR uses
         # it (when launched from source via pythonw there's no embedded exe icon,
         # and the taskbar otherwise falls back to the python feather).
@@ -2071,6 +2368,7 @@ class MainWindow(QMainWindow):
                 getattr(self, "_update_thread", None)]:
             qtutil.park_thread(thread)
         self._stop_sshd_poll()
+        self._room_timer.stop()
         retry = getattr(self, "_store_retry", None)
         if retry is not None:
             retry.stop()

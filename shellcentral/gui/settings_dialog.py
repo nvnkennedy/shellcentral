@@ -166,7 +166,17 @@ class SettingsDialog(QDialog):
         self.scrollback.setValue(self.cfg.get("term_scrollback", 10000))
         self.highlight = QCheckBox("Highlight keywords (error / warning / success)")
         self.highlight.setChecked(self.cfg.get("highlight_keywords", True))
+        self.sessions_layout = QComboBox()
+        for (value, label), what in zip(settings_mod.SESSIONS_LAYOUTS, (
+                "side by side when there is room", "always tabs", "always side by side")):
+            self.sessions_layout.addItem(f"{label}: {what}", value)
+        self.sessions_layout.setCurrentIndex(max(0, self.sessions_layout.findData(
+            self.cfg.get("sessions_layout"))))
+        self.sessions_layout.setToolTip(
+            "How pinned sessions (up to four) show. Auto: side by side from 1600 x 900 of "
+            "room up, else as tabs")
         f.addRow("Theme", self.theme)
+        f.addRow("Sessions", self.sessions_layout)
         f.addRow("Terminal font", self.font)
         f.addRow("Terminal font size", self.font_size)
         f.addRow("Terminal scrollback (lines)", self.scrollback)
@@ -318,6 +328,7 @@ class SettingsDialog(QDialog):
                 self.jump_notes = SessionStore().shared_jump_changing(old, new) or []
         result = {
             "machines": self._machines,
+            "sessions_layout": self.sessions_layout.currentData(),
             "term_font": self._chosen_font(),
             "term_font_size": self.font_size.value(),
             "term_scrollback": self.scrollback.value(),
