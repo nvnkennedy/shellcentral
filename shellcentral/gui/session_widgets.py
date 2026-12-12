@@ -119,19 +119,16 @@ _LOG_END_WAIT = 4.0          # s the log commands get to end before the connecti
 
 def _close_handler(handler, logs=()):
     """Close a handler nobody is waiting for any more, off the GUI thread:
-    once *logs* (the Logs page's workers) have ended their commands on the
-    target, which they do over this connection."""
+    once the Logs page's workers have ended their commands on the target, which
+    they do over this connection (*logs*: LogsTab.end_stream's Events)."""
     if handler is not None:
         closer = ((lambda: handler.disconnect(sticky=True)) if isinstance(handler, SSHHandler)
                   else getattr(handler, "disconnect", None) or getattr(handler, "close", None))
         if closer is not None:
             def close():
                 deadline = time.monotonic() + _LOG_END_WAIT
-                for thread in logs:
-                    try:
-                        thread.wait(max(0, int((deadline - time.monotonic()) * 1000)))
-                    except RuntimeError:      # (its C++ side is gone: it has ended)
-                        pass
+                for over in logs:
+                    over.wait(max(0.0, deadline - time.monotonic()))
                 closer()
             qtutil.run_teardown(close, "close-orphan")
 
@@ -648,7 +645,7 @@ class SshSessionWidget(QWidget):
         if previous is not None and previous is not handler:
             # a reconnect made a NEW handler; the old one (and its jump host
             # connection) used to be left open for the life of the app
-            _close_handler(previous)
+            _close_handler(previous, self.logs_tab.end_stream())
         if shell is None:
             self._on_fail("Connected, but the interactive shell could not open.")
             return

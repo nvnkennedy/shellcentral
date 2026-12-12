@@ -254,7 +254,8 @@ class LogTarget:
                 finish(channel, 1)
                 return
         if "#shellcentral-logs" in cmd:
-            channel.sendall(f"#shellcentral-logs {self.PID}\r\n".encode())
+            tag = re.search(r"#shellcentral-logs(\S*) ", cmd).group(1)
+            channel.sendall(f"#shellcentral-logs{tag} {self.PID}\r\n".encode())
         line = re.split("; |\n", cmd)[-1]
         self.ran.append(line)
         words = line.split()

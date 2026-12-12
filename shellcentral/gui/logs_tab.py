@@ -4,6 +4,7 @@ pick or type a follow command, filter by regex, pause, clear, save."""
 from __future__ import annotations
 
 import logging
+import os
 import re
 import threading
 import time
@@ -38,6 +39,10 @@ _SCAN_LINES = 20000         # stored lines re-filtered per step
 _CHUNK = 500                # lines added to the view per call
 _STEP_BUDGET = 0.015
 _TICK_MS = 50
+# Qt lays a line without spaces out in quadratic time (100 KB: 2 s, 1 MB: minutes,
+# on the GUI thread): the view shows this much of one, Save writes it whole
+_SHOWN_CHARS = 10000
+_CHUNK_CHARS = 100000       # text added to the view per call
 # how long a Save result stays in the status row before the live line count may
 # take it back (it was re-set every tick, so the result showed for < 50 ms)
 _NOTE_SECONDS = 6.0
@@ -65,6 +70,14 @@ def _level_style(line: str):
     return None
 
 
+def _shown(line: str) -> str:
+    """*line* as the view shows it."""
+    more = len(line) - _SHOWN_CHARS
+    if more <= 0:
+        return line
+    return f"{line[:_SHOWN_CHARS]} [… {more:,} more characters: Save writes them …]"
+
+
 class _Marker(str):
     """A line Shell Central adds itself (output was skipped): shown under any filter."""
 
@@ -88,18 +101,22 @@ class _LogView(QPlainTextEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setReadOnly(True)
+        self.size_pt = 0
         self.set_font_size(settings.term_font_size())
         vt100.follow_text_size(self)
 
     def set_font_size(self, size: int):
+        self.size_pt = size
         self.setFont(vt100.terminal_font(settings.get("term_font"), size))
+        # (the theme gives every widget a font size, which beats setFont's)
+        self.setStyleSheet(f"background:#000000; color:#cfe3f7; font-size:{size}pt;")
 
     def wheelEvent(self, event):  # noqa: N802 - Qt API
-        if not vt100.zoom_by_wheel(event, self.font().pointSize()):
+        if not vt100.zoom_by_wheel(event, self.size_pt):
             super().wheelEvent(event)
 
     def keyPressEvent(self, event):  # noqa: N802 - Qt API
-        if not vt100.zoom_by_key(event, self.font().pointSize()):
+        if not vt100.zoom_by_key(event, self.size_pt):
             super().keyPressEvent(event)
 
 
@@ -132,12 +149,14 @@ class _LogThread(QThread):
                  target=None, own=False):
         """*target* (a log_sources.LogTarget): *command* is for a POSIX shell.
         It is looked up there and sent in the login's environment; a source the
-        target does not have is stood in for by one it has, but for the
-        session's *own* command. None: *command* is sent as it is."""
+        target does not have is stood in for by one it has, but for the user's
+        *own* command (the session's, or a typed one). None: *command* is sent as it is."""
         super().__init__()
         self.handler, self.command, self.stop_event = handler, command, stop_event
         self._get_pty = get_pty
         self._target, self._own = target, own
+        self._tag = "-" + os.urandom(4).hex()
+        self.over = threading.Event()    # nothing more is done on the connection
         self._said: deque = deque(maxlen=_SAID_LINES)    # the latest output
         self._lines: deque = deque()
         self._lock = threading.Lock()
@@ -163,15 +182,17 @@ class _LogThread(QThread):
                 self._add(_Marker(f"[{self.command}: {why}. Showing {other}]"))
                 self.command = other
         self.command = log_sources.resolve(self.command, found)
-        return log_sources.build_command(self.command, self._target.login)
+        return self._target.command(self.command, self._tag)
 
     def _take(self, line: str, status: dict):
         """A line of output; the two that are not the command's are left out."""
         if self._target is not None and "pid" not in status:
-            pid = log_sources.pid_of(line)
+            pid = log_sources.pid_of(line.rstrip("\r"), self._tag)
             if pid is not None:
                 status["pid"] = pid
-                return
+                line = log_sources.before_pid(line)
+                if not line.strip():
+                    return
             if line.startswith(_HOME_NOISE):
                 emit = getattr(self.handler, "_emit", None)
                 if emit is not None:
@@ -224,6 +245,8 @@ class _LogThread(QThread):
                 self._report(status)
         except Exception as exc:
             self._add(_Marker(f"[ERROR] {self.command}: {exc}"))
+        finally:
+            self.over.set()
         self.stopped.emit()
 
     def pull(self, maxn=3000) -> list:
@@ -253,6 +276,7 @@ class LogsTab(QWidget):
         self._own_command = (own_command or "").replace("\r", "").strip()
         self._target = None            # log_sources.LogTarget of this connection
         self._chosen = False           # the user picked or typed a command
+        self._typed = ""               # what they typed last
         self._stopping: list = []      # stopped workers, maybe still ending their command
         self._thread = None            # NB: not `thread` — that is QObject.thread()
         self._sources: list = []       # stopped workers still holding lines, oldest first
@@ -279,7 +303,7 @@ class LogsTab(QWidget):
         self.cmd.addItems([c for c in log_sources.PRESETS if c != self._own_command])
         self.cmd.setMaxVisibleItems(self.cmd.count() + 2)
         self.cmd.setToolTip("The log command to run: one from the list, or type your own")
-        self.cmd.lineEdit().textEdited.connect(self._on_chosen)
+        self.cmd.lineEdit().textEdited.connect(self._on_typed)
         self.cmd.activated.connect(self._on_chosen)
         self._target_known.connect(self._on_target_known)
         self._target_gate = qtutil.SignalGate(self._target_known)
@@ -310,7 +334,6 @@ class LogsTab(QWidget):
 
         self.view = _LogView()
         self.view.setMaximumBlockCount(_VIEW_LINES)
-        self.view.setStyleSheet("background:#000000; color:#cfe3f7;")
         self._highlighter = _LevelHighlighter(self.view.document())
 
         # find-in-log (Ctrl+F): Enter / F3 = next, Shift+Enter / Shift+F3 = previous
@@ -391,7 +414,7 @@ class LogsTab(QWidget):
 
     def _ask(self, target):
         """Ask *target* what it has, on a thread of its own (it asks once)."""
-        if target is None or target.found is not None:
+        if target is None or target.settled:
             return
         gate = self._target_gate
 
@@ -431,6 +454,9 @@ class LogsTab(QWidget):
     def _on_chosen(self, *_):
         self._chosen = True
 
+    def _on_typed(self, text):
+        self._chosen, self._typed = True, text.replace("\r", "").strip()
+
     # ---- stream control ----
     def _start(self):
         if not self.handler:
@@ -449,7 +475,7 @@ class LogsTab(QWidget):
         target = None if windows else self._target
         self._ask(target)
         self._thread = _LogThread(self.handler, raw, self.stop_event, not windows,
-                                  target=target, own=raw == self._own_command)
+                                  target=target, own=raw in (self._own_command, self._typed))
         self._thread.stopped.connect(self._on_stream_ended)
         self._thread.start()
         self._timer.start(_TICK_MS)
@@ -469,6 +495,8 @@ class LogsTab(QWidget):
         # LAST step, so the thread is usually still running here: dropping the
         # only reference to it then destroyed a running QThread, and Qt aborted
         # the whole app — after every one-shot preset (journalctl, dmesg …).
+        if self._thread is not None and not self._thread.over.is_set():
+            return                 # (an earlier stream's signal, on its way at Start)
         self._retire_thread()
         self._show_status(auto=True)
 
@@ -616,9 +644,11 @@ class LogsTab(QWidget):
             self._view_reset = False
         while time.perf_counter() < deadline:
             if self._pending:
-                n = min(_CHUNK, len(self._pending))
-                self.view.appendPlainText("\n".join([self._pending.popleft()
-                                                     for _ in range(n)]))
+                lines, size = [], 0
+                while self._pending and len(lines) < _CHUNK and size < _CHUNK_CHARS:
+                    lines.append(_shown(self._pending.popleft()))
+                    size += len(lines[-1])
+                self.view.appendPlainText("\n".join(lines))
             elif self._older:
                 self._insert_older()
             elif self._scan is not None:
@@ -648,8 +678,14 @@ class LogsTab(QWidget):
             self._older_count = 0
             return
         newest = self._older[0]
-        n = min(_CHUNK, len(newest), room)
-        piece = newest[-n:]
+        n = most = min(_CHUNK, len(newest), room)
+        piece = [_shown(line) for line in newest[-most:]]
+        size = 0
+        for n in range(1, most + 1):
+            size += len(piece[-n])
+            if size >= _CHUNK_CHARS:
+                break
+        piece = piece[-n:]
         del newest[-n:]
         if not newest:
             self._older.popleft()
@@ -815,10 +851,22 @@ class LogsTab(QWidget):
         worker.start()
         return worker
 
-    def close_tab(self):
+    def end_stream(self) -> list:
+        """Stop what runs on this connection. Returns an Event for each worker
+        that still ends its command on the target, over the connection: it is
+        set once that is done. (Not the QThreads: whoever waits elsewhere could
+        be the last to hold one, and destroy it on its own thread.)"""
+        if self._thread is not None:
+            self._stop()
+        self.stop_event.set()
+        if self._target is not None:
+            self._target.forget()
+        return [thread.over for thread in self._running(self._stopping)]
+
+    def close_tab(self) -> list:
         """Stop the stream and drop the backlog — rendering it into a view about
-        to be deleted froze the window for seconds. Returns the workers still
-        running: each ends its command on the target, over the connection."""
+        to be deleted froze the window for seconds. Returns what end_stream
+        does."""
         self.stop_event.set()
         self._target_gate.close()
         if self._target is not None:
@@ -828,7 +876,8 @@ class LogsTab(QWidget):
         self._note_timer.stop()
         thread, self._thread = self._thread, None
         qtutil.park_thread(thread)
-        workers, self._stopping = self._running([*self._stopping, thread]), []
+        workers = [t.over for t in self._running([*self._stopping, thread])]
+        self._stopping = []
         self._sources.clear()
         self._timer.stop()
         self._filter_timer.stop()

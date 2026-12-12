@@ -1,7 +1,7 @@
 """What the Logs page can show on a target, and the command that shows it.
 
-No Qt here. :class:`LogTarget` asks a connection once (one exec) for its system
-and its log tools; :func:`offers` says which of :data:`SOURCES` exist there and
+No Qt here. :class:`LogTarget` asks a connection for its system and its log tools,
+in one exec, and keeps the answer; :func:`offers` says which of :data:`SOURCES` exist there and
 why the others do not; :func:`build_command` is the exec string a log command
 is sent as.
 """
@@ -28,9 +28,10 @@ def _login_file(path: str) -> str:
     error or an ``exit`` in the file. A login without a home folder (a head
     unit's root) has no ~/.profile, so the log command never ran. The file is
     looked for first, then read in a subshell, and only one that gets to its
-    end there is read here."""
+    end there (it says so by its exit code: a $(...) would wait for a job the
+    file leaves in the background) is read here."""
     quiet = "</dev/null >/dev/null 2>&1"
-    return (f'if [ -r {path} ] && [ "$(. {path} {quiet}; echo read)" = read ]; '
+    return (f'if [ -r {path} ] && {{ (. {path}; exit 42) {quiet}; [ $? = 42 ]; }}; '
             f'then . {path} {quiet}; fi; ')
 
 
@@ -48,7 +49,7 @@ def _environment(login: bool) -> str:
 
 
 # the first line a log command prints: the process it runs in (Stop ends it)
-_PID_LINE = re.compile(r"#shellcentral-logs (\d+)\Z")
+_PID_LINE = "#shellcentral-logs"
 
 
 class Source(NamedTuple):
@@ -186,36 +187,56 @@ def resolve(command: str, found: Optional[Found]) -> str:
     return shlex.quote(path) + command[word.end(1):] if path.startswith("/") else command
 
 
-def build_command(command: str, login: bool = False) -> str:
+def build_command(command: str, login: bool = False, tag: str = "") -> str:
     """The exec string *command* is sent as: the login's environment, a line
     that names the process (:func:`pid_of`), and the command, last: its exit
     code is the shell's. *login*: what a login shell evaluates instead, in a
     subshell. That one is the process to name there (its child's parent: $$ is
-    the login shell, whose other jobs have process groups of their own)."""
-    name = ('sh -c "echo \\#shellcentral-logs \\$PPID"\n' if login else
-            'echo "#shellcentral-logs $$"; ')
+    the login shell, whose other jobs have process groups of their own).
+    *tag* makes the line this start's own: a log that holds such a line does
+    not name the process Stop kills."""
+    name = (f'sh -c "echo \\{_PID_LINE}{tag} \\$PPID"\n' if login else
+            f'echo "{_PID_LINE}{tag} $$"; ')
     return f"{_environment(login)}{name}{command}"
 
 
-def pid_of(line: str) -> Optional[int]:
-    """The process a log command runs in, when *line* is the one that names it."""
-    match = _PID_LINE.match(line)
+def pid_of(line: str, tag: str = "") -> Optional[int]:
+    """The process a log command runs in, when *line* ends with what names it
+    (a start-up file may have printed something before it)."""
+    match = re.search(rf"{_PID_LINE}{re.escape(tag)} ([0-9]{{1,10}})\Z", line)
     return int(match.group(1)) if match else None
 
 
+def before_pid(line: str) -> str:
+    """What else the line that names the process holds."""
+    return line[:line.rindex(_PID_LINE)]
+
+
+def in_sh(text: str) -> str:
+    """*text* for an sh, as a line that fish takes as a POSIX shell does. (A
+    backslash goes between double quotes: fish reads \\' in single ones as a
+    quote.)"""
+    inner = text.replace("'", "\0").replace("\\", "'\"\\\\\"'").replace("\0", "'\"'\"'")
+    return f"exec sh -c '{inner}'"
+
+
 class LogTarget:
-    """What one connection's target has, asked once, on a worker thread, and
-    how a log command starts there: by exec, or (*login*) in a login shell of
-    its own, on a QNX head unit whose exec sessions cannot start programs."""
+    """What one connection's target has, asked on a worker thread, and how a
+    log command starts there: by exec, (*sh*) by exec in an sh, for a login
+    whose shell is not a POSIX one (fish), or (*login*) in a login shell of its
+    own, on a QNX head unit whose exec sessions cannot start programs."""
 
     _TIMEOUT = 10.0
+    _TRIES = 3                  # a target that never answers holds no more Starts up
 
     def __init__(self, handler):
         self._handler = handler
         self._lock = threading.Lock()
-        self._asked = False
+        self._asks = 0
+        self._failed = False            # a look got no answer (a slow link, a busy unit)
         self._found: Optional[Found] = None
-        self.login = False
+        self.settled = False            # what is known stays: no more looks
+        self.login = self.sh = False
         self._cancel = threading.Event()
 
     @property
@@ -225,25 +246,34 @@ class LogTarget:
 
     def ask(self) -> Optional[Found]:
         """What the target has: the first call asks, one that comes meanwhile
-        waits for its answer. None when it gave none. Not on the GUI thread."""
+        waits for its answer. None when it gave none. A look that failed is
+        taken again by the next call. Not on the GUI thread."""
+        asks = self._asks
         with self._lock:
-            if not self._asked and not self._cancel.is_set():
-                self._asked = True
+            if asks == self._asks and not self.settled and not self._cancel.is_set():
+                self._failed = False
                 try:
                     self._found = self._ask()
                 except Exception:            # (it is not needed to show a log)
                     self._found = None
+                found = self._found
+                self._asks += 1
+                self.settled = (self.login or not self._failed or self._asks >= self._TRIES
+                                or (found is not None and found.starts))
             return self._found
 
     def _ask(self) -> Optional[Found]:
         handler, found = self._handler, None
         if getattr(handler, "command_way", None) != "login":
             found = self._look(handler.run, probe_command())
+            if found is None and not self._failed and not self._cancel.is_set():
+                found = self._look(handler.run, in_sh(probe_command()))
+                self.sh = found is not None
         run_login = getattr(handler, "run_login", None)
         if (found is None or not found.starts) and run_login is not None \
                 and not self._cancel.is_set():
             again = self._look(run_login, probe_command(login=True))
-            if again is not None:
+            if again is not None and (found is None or again.starts):
                 found, self.login = again, True
         note = ("no answer on the log tools" if found is None else
                 f"{found.system or 'unknown system'}; "
@@ -257,10 +287,21 @@ class LogTarget:
     def _look(self, run, script: str) -> Optional[Found]:
         try:
             result = run(script, timeout=self._TIMEOUT, cancel=self._cancel)
-        except Exception:
-            return None
-        result = getattr(result, "value", result)          # (a safe handler's)
-        return parse(getattr(result, "stdout", "") or "")
+            result = getattr(result, "value", result)      # (a safe handler's)
+        except Exception as exc:
+            # (cut off, it may be whole: a profile's job can hold the output open)
+            result, self._failed = getattr(exc, "result", None), True
+        found = parse(getattr(result, "stdout", "") or "")
+        if found is not None:
+            self._failed = False
+        elif result is None:
+            self._failed = True
+        return found
+
+    def command(self, command: str, tag: str = "") -> str:
+        """What the log *command* is sent as to this target."""
+        text = build_command(command, self.login, tag)
+        return in_sh(text) if self.sh and not self.login else text
 
     def forget(self) -> None:
         """The connection is gone or the page closes: stop asking."""

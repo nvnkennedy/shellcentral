@@ -5,6 +5,7 @@ command texts also run in the real shells of this PC, where there are any."""
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -270,11 +271,10 @@ def test_without_an_answer_every_source_is_offered(page):
     target = systemd(answers=False)
     tab = page(target)
     tab.show()
-    assert wait_until(lambda: target.probes and tab._target._asked
-                      and not tab._target._lock.locked())
+    assert wait_until(lambda: target.probes and tab._target._asks)
     assert not any(rows(tab).values())
     assert "journalctl line 1" in run(tab, "journalctl")     # as typed
-    assert target.ran == ["journalctl"] and len(target.probes) == 1
+    assert target.ran == ["journalctl"] and len(target.probes) == 4   # (no answer by any way: taken once more)
 
 
 def found(system, *tools, files=(), unreadable=(), follows=False):
@@ -315,7 +315,8 @@ def test_the_exact_command_sent(page):
     tab = page(target)
     text = run(tab, " slog2info  -b sys\r")
     assert "slog2info line 1" in text and "#shellcentral-logs" not in text
-    assert target.commands == [log_sources.build_command("/proc/boot/slog2info  -b sys")]
+    tag = re.search(r"#shellcentral-logs(-[0-9a-f]{8}) ", target.commands[0]).group(1)
+    assert target.commands == [log_sources.build_command("/proc/boot/slog2info  -b sys", tag=tag)]
     sent = target.commands[0]
     assert "\r" not in sent and "\n" not in sent
     assert "SYSTEMD_PAGER=cat PAGER=cat" in sent and "/proc/boot" in sent
@@ -426,7 +427,7 @@ def test_a_command_that_is_not_there_names_the_ones_that_are(page):
 
 
 def test_iter_lines_reports_the_exit_code_only_when_asked(ssh):
-    status = {}
+    status = {"exit_code": None}
     assert list(ssh.iter_lines("exit 4", _status=status)) == ["failing"]
     assert status == {"exit_code": 4}
     assert list(ssh.iter_lines("exit 4")) == ["failing"]
