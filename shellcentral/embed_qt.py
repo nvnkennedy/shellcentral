@@ -123,15 +123,18 @@ class _Life:
 
 
 def _close(client: ShellCentralProcess) -> None:
-    threading.Thread(target=client.close, name="shellcentral-host-close",
-                     daemon=True).start()
+    try:
+        threading.Thread(target=client.close, name="shellcentral-host-close",
+                         daemon=True).start()
+    except RuntimeError:                # Python is ending, and Shell Central with it
+        pass
 
 
 def _widget_gone(lives: list, *_args) -> None:
     """The widget was deleted with Shell Central still in it."""
     for life in lives:
         client = life.end()
-        if client is not None and client.is_running:
+        if client is not None and client.is_running and not client.asked_to_end:
             _close(client)
 
 
@@ -173,13 +176,14 @@ class ShellCentralHost(QtWidgets.QWidget):
                  layout: Optional[str] = None, font_family: Optional[str] = None,
                  font_size: Optional[float] = None, hosting: str = "child",
                  env: Optional[dict] = None, show_crash_page: bool = True):
-        super().__init__(parent)
+        # (before there is a widget: refused, none is left behind in the parent)
         if hosting not in _HOSTINGS:
             raise ValueError(f"unknown hosting {hosting!r}; one of {list(_HOSTINGS)}")
         if layout not in _LAYOUTS:
             raise ValueError(f"unknown layout {layout!r}; one of {list(_LAYOUTS)}")
         if command and exe:
             raise ValueError("give command or exe, not both")
+        super().__init__(parent)
         # A window of its own (a handle) for Shell Central to live in, without turning
         # the widgets around it into windows as well.
         self.setAttribute(_qt("WidgetAttribute", "WA_NativeWindow"), True)

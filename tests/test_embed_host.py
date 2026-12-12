@@ -322,7 +322,8 @@ def test_a_host_from_the_start_to_stop(view):
     assert not widget.is_running and widget.client is None
     widget.show()                                # (that starts it)
     assert wait_until(lambda: told.order, 60), told.failures
-    assert told.order == ["started"] and told.names()[:1] == ["ready"]
+    assert told.order == ["started"]
+    assert wait_until(told.names, 5) and told.names()[0] == "ready"     # (from another thread)
     assert wait_until(lambda: told.minimums, 10)
     assert told.minimums[-1] == widget.shellcentral_minimum
     client = widget.client

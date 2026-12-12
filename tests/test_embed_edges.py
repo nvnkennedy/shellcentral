@@ -1,0 +1,135 @@
+"""The edges of hosting Shell Central: a Shell Central of the first protocol version, the
+end in the middle of something else, answers that must come, passwords."""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+
+import pytest
+
+pytest.importorskip("PySide6")
+from PySide6.QtCore import Qt                                        # noqa: E402
+from PySide6.QtGui import QFocusEvent                                # noqa: E402
+from PySide6.QtWidgets import QWidget                                # noqa: E402
+
+import test_control                                                  # noqa: E402
+import test_embed_host                                               # noqa: E402
+from test_control import ROOT, _child_env, wait_until                # noqa: E402
+from test_embed_host import refusal, result                          # noqa: E402
+
+bridge = test_control.bridge                    # the fixtures
+no_sessions = test_embed_host.no_sessions
+
+_START = "from shellcentral.gui.app import main; sys.exit(main())"
+
+
+def _launch(code):
+    from shellcentral.embed_client import ShellCentralProcess
+    return ShellCentralProcess.launch(command=[sys.executable, "-c", code], env=_child_env(),
+                                      cwd=ROOT)
+
+
+# ------------------------------------------------------------------ the end
+def test_hanging_up_does_not_cut_the_wait_of_shutdown_short():
+    """shutdown(wait=10), then the host goes: the sessions keep their 10 s."""
+    gui = _launch("import sys, time; from shellcentral.gui import control, qtutil\n"
+                  "control._QUIT_WAIT, control._END_LIMIT = 0.5, 1.0\n"
+                  "qtutil.wait_for_teardowns = lambda timeout=0: time.sleep(4)\n" + _START)
+    gui.call("shutdown", wait=10)
+    gui.process.stdin.close()
+    assert gui.process.wait(timeout=30) == 0
+
+
+class _Native:
+    """What OwnedWindow asks of Windows, with a host that is there and visible."""
+    def __init__(self):
+        self.watching = True
+
+    def client_size(self, _handle):
+        return 800, 600
+
+    def client_rect(self, _handle):
+        return 0, 0, 800, 600
+
+    visible_rect = window_rect = client_rect
+
+    def alive(self, _handle):
+        return True
+
+    shown = enabled = alive
+
+    def root(self, handle):
+        return handle
+
+    def unwatch(self):
+        self.watching = False
+
+    def __getattr__(self, _name):
+        return lambda *args: None
+
+
+def test_an_owned_window_stays_away_once_it_ends(qapp, monkeypatch):
+    """Its timer or a system event may still come while the program ends."""
+    from shellcentral.gui import control
+    monkeypatch.setattr(control, "_native", _Native)
+    monkeypatch.setattr(control.QApplication, "quit", lambda: None)
+
+    class Widget(QWidget):
+        def shutdown(self, wait):
+            pass
+    widget = Widget()
+    widget.native = native = control.OwnedWindow(widget, 26)
+    assert widget.isVisible()
+    control.end_process(widget, 0)
+    native._tick()
+    assert not widget.isVisible() and not native._native.watching
+    assert not native._timer.isActive()
+    widget.deleteLater()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows' event hooks")
+def test_the_hooks_callback_outlives_the_hook(qapp):
+    """unwatch() is called from inside it (the host's window has gone): freed there,
+    the code that is running would be gone."""
+    from shellcentral.gui import control
+    widget, native = QWidget(), control._Win32()
+    native.watch(int(widget.winId()), lambda: None)
+    function = native._hook[1]
+    native.unwatch()
+    native.unwatch()
+    assert native._hook == ([], function)
+
+
+def test_a_widget_deleted_as_python_ends_raises_nothing(monkeypatch):
+    """No thread can be started then; PyQt ends the program for an exception in a
+    slot. One that was asked to end already is left alone."""
+    from shellcentral import embed_qt
+
+    class Client:
+        is_running, asked_to_end, closed = True, False, 0
+
+        def close(self):
+            Client.closed += 1
+
+    def no_thread(_self):
+        raise RuntimeError("can't create new thread at interpreter shutdown")
+    life = embed_qt._Life()
+    life.took(Client())
+    with monkeypatch.context() as patch:
+        patch.setattr(embed_qt.threading.Thread, "start", no_thread)
+        embed_qt._widget_gone([life])
+    assert life.over
+    life.client.asked_to_end = True
+    embed_qt._widget_gone([life])
+    time.sleep(0.1)
+    assert Client.closed == 0
+
+
+def test_a_refused_host_widget_is_not_left_in_its_parent(qapp):
+    from shellcentral.embed_qt import ShellCentralHost
+    parent = QWidget()
+    with pytest.raises(ValueError):
+        ShellCentralHost(parent, hosting="beside")
+    assert parent.children() == []

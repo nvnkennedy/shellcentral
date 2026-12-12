@@ -421,12 +421,14 @@ class _Win32:
         self._hook = (handles, function)
 
     def unwatch(self):
+        """Also from inside the callback (the host's window has gone): the function
+        stays, as Windows is still in it then."""
         if self._hook is not None:
-            handles, _function = self._hook
+            handles, function = self._hook
+            self._hook = ([], function)
             for found in handles:
                 if found:
                     self._u.UnhookWinEvent(found)
-            self._hook = None
 
 
 def _native():
@@ -622,7 +624,6 @@ class OwnedWindow(QObject):
     def _follow_host(self):
         native, own = self._native, self._own
         if not native.alive(self.handle) or not native.alive(own):
-            self._gone = True
             self.stop()
             self.gone.emit()
             return
@@ -709,6 +710,8 @@ class OwnedWindow(QObject):
         self.widget.activateWindow()
 
     def stop(self):
+        """Follow the host no more, also for an event that is on its way already."""
+        self._gone = True
         self._timer.stop()
         self._native.unwatch()
 
@@ -839,6 +842,8 @@ def end_process(widget: ShellCentralWidget, wait: float = _QUIT_WAIT) -> None:
         if isinstance(native, NativeParent):
             native.put_away()        # (hiding it could wait for the host)
         else:
+            if isinstance(native, OwnedWindow):
+                native.stop()        # (it would show the window again)
             widget.hide()            # not a frozen, unpainted window while it waits
     except RuntimeError:
         pass
@@ -850,10 +855,11 @@ def end_process(widget: ShellCentralWidget, wait: float = _QUIT_WAIT) -> None:
         QApplication.quit()
 
 
-def _end_for_sure(after: float) -> None:
-    """End this process in *after* seconds, if it has not ended by then: nothing a
-    stuck thread or a host that does not answer does leaves it behind."""
-    timer = threading.Timer(after, lambda: os._exit(_EXIT_STUCK))
+def _end_for_sure(after: float, unless=lambda: False) -> None:
+    """End this process in *after* seconds, if it has not ended by then (or *unless*
+    says that something else sees to it): nothing a stuck thread or a host that
+    does not answer does leaves it behind."""
+    timer = threading.Timer(after, lambda: unless() or os._exit(_EXIT_STUCK))
     timer.daemon = True
     timer.start()
 
@@ -946,9 +952,10 @@ class ControlBridge(QObject):
             except (OSError, ValueError):
                 pass
             # the host has gone: this process ends, also when its window's
-            # thread is stuck and never hears of it
+            # thread is stuck and never hears of it. (Once finish() runs, its own
+            # limit counts: the host may have asked for a longer wait)
             if self.ends_process:
-                _end_for_sure(_QUIT_WAIT + _END_LIMIT)
+                _end_for_sure(_QUIT_WAIT + _END_LIMIT, unless=lambda: self._finished)
             self.host_gone.emit()
         threading.Thread(target=pump, name="shellcentral-control", daemon=True).start()
 
@@ -1560,9 +1567,9 @@ class ControlBridge(QObject):
         delivers that while the sessions close, and is flushed at the end)."""
         if self._finished:
             return
-        self._finished = True
-        if self.ends_process:
+        if self.ends_process:            # (first: from _finished on, it is the limit)
             _end_for_sure(wait + _END_LIMIT)
+        self._finished = True
         self.say_closing()
         self._answer_for_the_rest()
         qtutil.close_jobs(self._jobs)

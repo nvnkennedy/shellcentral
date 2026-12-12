@@ -334,7 +334,8 @@ Any of these closes every session cleanly (remote COM ports are released) and en
 - closing Shell Central's stdin, or your process ending;
 - destroying the window Shell Central lives in;
 - closing Shell Central's own window: a `WM_CLOSE` sent to it, or, without `--embed`,
-  the user closing it (who is asked first when sessions are open).
+  the user closing it (who is asked first when sessions are open; with `--frameless`
+  nobody is asked).
 
 With `--hosting owned`, Alt+F4 in Shell Central goes to your window, as it does anywhere
 else in it: closing is up to your program.
