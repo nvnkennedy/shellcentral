@@ -141,7 +141,7 @@ class SessionStore:
         def change(items: list) -> None:
             for i, existing in enumerate(items):
                 if existing.get("name") == name:
-                    items[i] = session
+                    items[i] = dict(_kept(existing, "pinned"), **session)
                     break
             else:
                 items.append(session)
@@ -178,9 +178,8 @@ class SessionStore:
                             f"the saved session {name!r} has a stored password for "
                             f"another machine or user, which this one would be sent: "
                             f"save it under another name")
-                # its icon is the user's choice in the session dialog
-                items[i] = dict({"icon": existing["icon"]} if "icon" in existing else {},
-                                **session)
+                # its icon and its pin are the user's choice
+                items[i] = dict(_kept(existing, "icon", "pinned"), **session)
                 return
             keys = [name] if session.get("host") else []
             if session.get("use_jump"):
@@ -191,6 +190,22 @@ class SessionStore:
                     f"another session, which this one would be sent: save it under "
                     f"another name")
             items.append(session)
+        self._commit(change)
+
+    def is_pinned(self, name: str) -> bool:
+        """Whether the start page lists the session under Pinned."""
+        return any(s.get("name") == name and bool(s.get("pinned")) for s in self.sessions)
+
+    def set_pinned(self, name: str, pinned: bool) -> None:
+        """Pin a saved session, or take its pin away (kept in the session itself;
+        one without the key is not pinned)."""
+        def change(items: list) -> None:
+            for session in items:
+                if session.get("name") == name:
+                    if pinned:
+                        session["pinned"] = True
+                    else:
+                        session.pop("pinned", None)
         self._commit(change)
 
     def rename(self, old: str, new: str) -> bool:
@@ -289,6 +304,11 @@ class SessionStore:
             elif not own and session.get("use_jump"):
                 self._set_secret(f"{name}::jump", old_pw)
         return elsewhere
+
+
+def _kept(session: dict, *keys: str) -> dict:
+    """What a saved session keeps when another description takes its place."""
+    return {key: session[key] for key in keys if key in session}
 
 
 def _account(session: dict) -> tuple:

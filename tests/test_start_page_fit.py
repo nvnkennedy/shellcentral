@@ -1,11 +1,11 @@
-"""The start page's card: in the middle of what the content area shows, both
-ways, never cut and with no scroll bar — at the window sizes of 1366 x 768 and
-1920 x 1080 screens at 100 % and 125 % Windows scaling, in the desktop app and
-inside a host application's window, with the Sessions panel pinned or not,
-Standard or Compact, the log shown or hidden; and on its own in the slots an
-embedding host gives it (932 x 567 down to 600 x 250). The richest of its
-layouts that fits shows (full, compact, the tiles alone); the tiles stack
-rather than cut their titles."""
+"""The start page in the room it gets: the card in the middle of what is beside
+the sessions, both ways, never cut and with no scroll bar — at the window sizes of
+1366 x 768 and 1920 x 1080 screens at 100 % and 125 % Windows scaling, in the
+desktop app and inside a host application's window, with the Sessions panel pinned
+or not, Standard or Compact, the log shown or hidden; and on its own in the slots
+an embedding host gives it (932 x 567 down to 600 x 250). The richest of its
+layouts that fits shows: in little room the shortcuts go first, then the sessions,
+then the tiles' lines of text, then the name."""
 
 from __future__ import annotations
 
@@ -18,7 +18,8 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QPoint, QRect  # noqa: E402
+from PySide6.QtCore import QPoint, QRect, Qt  # noqa: E402
+from PySide6.QtGui import QFontInfo  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QGridLayout, QLabel, QLayout,  # noqa: E402
                                QMainWindow, QScrollArea, QStatusBar, QToolBar, QToolButton)
@@ -30,7 +31,8 @@ ROOT = os.path.dirname(HERE)
 # at 100 % and at 125 % (1093 x 614 and 1536 x 864 logical), less the taskbar and
 # the title bar; a host window of 1093 x 546; smaller windows.
 SIZES = [(1366, 737), (1093, 583), (1093, 546), (1920, 1049), (1536, 833),
-         (1200, 780), (900, 600), (760, 520), (640, 480)]
+         (1200, 780), (900, 600), (760, 520), (640, 480),
+         (1366, 700), (1920, 1000), (2560, 1400)]
 
 
 def settle():
@@ -44,8 +46,7 @@ def centre_offsets(win, top):
     the card starts at the edge)."""
     settle()
     home = win._home
-    content = win._content
-    area = QRect(content.mapTo(top, QPoint(0, 0)), content.size())
+    area = card_area(home, top)
     card = QRect(home.card.mapTo(top, QPoint(0, 0)), home.card.size())
     dx = (card.left() + card.right()) / 2 - (area.left() + area.right()) / 2
     dy = (card.top() + card.bottom()) / 2 - (area.top() + area.bottom()) / 2
@@ -57,11 +58,101 @@ def centre_offsets(win, top):
             0 if scrolls(scroll.verticalScrollBar()) else dy)
 
 
+def card_area(page, top):
+    """The room the card stands in the middle of: the page beside its sessions."""
+    area = QRect(page.mapTo(top, QPoint(0, 0)), page.size())
+    if page.side.isVisibleTo(page):
+        area.setLeft(area.left() + page.side.width())
+    return area
+
+
+def side_problems(page):
+    """The sessions at the side: all of the page's height, its heading whole, the
+    dashed card whole (or the first two rows), and only where they may show."""
+    side = page.side
+    if not side.isVisibleTo(page):
+        return []
+    problems = []
+    if side.geometry() != QRect(0, 0, side.width(), page.height()):
+        problems.append(f"the side is at {side.geometry()}")
+    if not page._win.start_side_offered():
+        problems.append("the side shows beside the pinned Sessions panel")
+    parts = [side.title] + (side.captions_shown()[:1] + side.rows()[:2] if side.rows() else
+                            [side.empty, side.empty.title, side.empty.text, side.empty.button])
+    for part in parts:
+        box = QRect(part.mapTo(side, QPoint(0, 0)), part.size())
+        need = part.heightForWidth(part.width()) if part.hasHeightForWidth() \
+            else part.minimumSizeHint().height()
+        if not side.rect().contains(box) or box.height() < need:
+            problems.append(f"{part.objectName()}: {box} (needs {need} px) in {side.size()}")
+    return problems
+
+
+def ink(image, box, ratio):
+    """The first and the last column (logical px) of *box* in *image* with
+    anything on the background."""
+    left, right = round(box.left() * ratio), round((box.right() + 1) * ratio) - 1
+    rows = range(round(box.top() * ratio), round((box.bottom() + 1) * ratio))
+    under = image.pixel(left, rows[0])
+    marked = [x for x in range(left, right + 1) if any(image.pixel(x, y) != under for y in rows)]
+    return (marked[0] / ratio, (marked[-1] + 1) / ratio) if marked else (None, None)
+
+
+def off_centre(page):
+    """What on the page is not in the middle: the card in the room beside the
+    sessions (the room left and right of it, and above and below it, differ by 1 px
+    at most); on the card the name, the Shortcuts heading and the shortcuts as one
+    block; the dashed card's words in it. In Windows' own font the text is also
+    measured as it is painted (a letter's side room may differ by a pixel or two;
+    the stand-in test font's is wide)."""
+    settle()
+    problems = []
+    card = page.card
+    area = card_area(page, page)
+    box = QRect(card.mapTo(page, QPoint(0, 0)), card.size())
+    across, down = scroll_bars(page)
+    for scrolls, before, after, way in (
+            (across, box.left() - area.left(), area.right() - box.right(), "left / right"),
+            (down, box.top() - area.top(), area.bottom() - box.bottom(), "above / below")):
+        if not scrolls and abs(before - after) > 1:
+            problems.append(f"the card has {before} / {after} px {way}")
+
+    def painted(holder, parts, what):
+        shown = [p for p in parts if p.isVisibleTo(holder)]
+        if not shown:
+            return
+        left = min(p.mapTo(holder, QPoint(0, 0)).x() for p in shown)
+        right = holder.width() - max(p.mapTo(holder, QPoint(p.width(), 0)).x() for p in shown)
+        if abs(left - right) > 1:
+            problems.append(f"{what}: {left} / {right} px beside it")
+        if len(shown) == 1 and not shown[0].alignment() & Qt.AlignHCenter:
+            problems.append(f"{what}: its text is not centred")
+        if QFontInfo(shown[0].font()).family() != "Segoe UI":
+            return
+        image = holder.grab().toImage()
+        ratio = image.devicePixelRatio()
+        box = QRect()
+        for part in shown:
+            box = box.united(QRect(part.mapTo(holder, QPoint(0, 0)), part.size()))
+        first, last = ink(image, box, ratio)
+        if abs(first - (holder.width() - last)) > 3:
+            problems.append(f"{what}: {first} px left, {holder.width() - last} px right of it")
+    painted(card, [page.findChild(QLabel, "startName")], "the name")
+    painted(card, [label for label in card.findChildren(QLabel, "startCaption")], "Shortcuts")
+    painted(card, card.findChildren(QLabel, "startKey")
+            + card.findChildren(QLabel, "startKeyText"), "the shortcuts")
+    empty = page.side.empty
+    if empty.isVisibleTo(page):
+        for label in (empty.title, empty.text):
+            painted(empty, [label], label.text()[:16])
+    return problems
+
+
 def cut_text(home):
     """Every label on the card whose text does not fit in it, and every label
     or tile not wholly inside what holds it."""
     settle()
-    problems = []
+    problems = side_problems(home)
     card = home.card
     page = card.parentWidget()
     if not QRect(QPoint(0, 0), page.size()).contains(card.geometry()):
@@ -103,9 +194,14 @@ def page_need(page, name):
     """The page height layout *name* needs, as Qt's layout of the page says
     (not the page's own measuring); None if the card cannot be that narrow."""
     page._use_layout(name)
+    beside = page.side.isVisibleTo(page)
+    if beside and not page._win.start_side_offered():
+        return None
     width = page.width()
     page._fit_tiles(page._card_width(width))
-    for part in (page.header, page.intro, page._gap, page.more, page.card):
+    if beside and page._columns < 2:
+        return None
+    for part in (page.header, page.keys, page.card):
         part.updateGeometry()
     inner = page.findChild(QScrollArea, "startScroll").widget()
     # every layout on the page: a nested one remembers the card's previous
@@ -115,7 +211,8 @@ def page_need(page, name):
     inner.layout().invalidate()
     if page._card_width(width) < page.card.layout().totalMinimumSize().width():
         return None
-    return inner.heightForWidth(width)
+    need = inner.heightForWidth(page._beside_side(width))
+    return max(need, page.side.needed_height()) if beside else need
 
 
 def fitting_layouts(page, names=None):
@@ -158,7 +255,7 @@ def check_window(win, top, sizes, label):
             failures.append(f"{where}: the card is {dx:+.1f} px off the middle across")
         if abs(dy) > 1:
             failures.append(f"{where}: the card is {dy:+.1f} px off the middle up and down")
-        failures += [f"{where}: {p}" for p in cut_text(win._home)]
+        failures += [f"{where}: {p}" for p in cut_text(win._home) + off_centre(win._home)]
     return failures
 
 
@@ -208,8 +305,7 @@ def pin_sessions(win, pinned):
 
 # the slots an embedding host gives the page (logical px)
 SLOTS = [(932, 567), (719, 416), (719, 303), (600, 250)]
-# a page where the full card must show (1.2's 11 pt text: the card is taller
-# than 1.1's, and the stand-in test font without Windows' fonts is wide)
+# a page where the full layout must show (also in the wide stand-in test font)
 LARGE = (1600, 1000)
 
 
@@ -223,15 +319,29 @@ def richer_fits(page):
 
 
 def run_slot_checks(expect=None):
-    """The page on its own in each slot: no scroll bar, nothing cut, the card
-    in the middle, the richest layout that fits (and the layout *expect*
-    names for a slot, ``{(w, h): name}``); the failures."""
-    from shellcentral.gui.start_page import StartPage
+    """The page on its own in each slot, with nothing saved and with ten saved
+    sessions: no scroll bar, nothing cut, the card in the middle, the richest
+    layout that fits (and the layout *expect* names for a slot, ``{(w, h):
+    name}``); the failures."""
+    failures = []
+    for saved in (0, 10):
+        failures += [f"{saved} saved, {f}" for f in slot_failures(saved, expect)]
+    return failures
+
+
+def some_sessions(count):
+    return [{"name": f"Bench target with a long name {i}", "type": "ssh", "user": "root",
+             "host": f"192.168.1.{40 + i}", "pinned": i < 3} for i in range(count)]
+
+
+def slot_failures(saved, expect=None):
+    from shellcentral.gui.start_page import _PARTS, StartPage
     failures = []
     win = desktop_window()
+    win.store.sessions = some_sessions(saved)      # (in memory only)
     try:
         for width, height in SLOTS + [LARGE]:
-            page = StartPage(win, win.store)
+            page = StartPage(win)
             page.setStyleSheet(win.styleSheet())
             page.resize(width, height)
             page.show()
@@ -240,16 +350,17 @@ def run_slot_checks(expect=None):
             try:
                 if any(scroll_bars(page)):
                     failures.append(f"{where}: a scroll bar")
-                failures += [f"{where}: {p}" for p in cut_text(page)]
+                failures += [f"{where}: {p}" for p in cut_text(page) + off_centre(page)]
                 card = QRect(page.card.mapTo(page, QPoint(0, 0)), page.card.size())
-                dx = (card.left() + card.right()) / 2 - (width - 1) / 2
+                area = card_area(page, page)
+                dx = (card.left() + card.right()) / 2 - (area.left() + area.right()) / 2
                 dy = (card.top() + card.bottom()) / 2 - (height - 1) / 2
                 if abs(dx) > 1 or abs(dy) > 1:
                     failures.append(f"{where}: the card is {dx:+.1f}, {dy:+.1f} px off")
                 tiles = list(page.tiles.values())
                 if sorted(tiles, key=lambda t: (t.y(), t.x())) != tiles:
                     failures.append(f"{where}: the tiles are out of order")
-                brief = page.layout_name != "full"
+                brief = not _PARTS[page.layout_name][3]
                 for tile in tiles:
                     if tile.text_label.isVisibleTo(tile) == brief:
                         failures.append(f"{where}: {tile.accessibleName()}'s line shown={not brief}")
@@ -259,7 +370,7 @@ def run_slot_checks(expect=None):
                 if richer:
                     failures.append(f"{where}: the {richer} layout would fit")
                 if (width, height) == LARGE and page.layout_name != "full":
-                    failures.append(f"{where}: not the full card on a large page")
+                    failures.append(f"{where}: not everything on a large page")
                 wanted = (expect or {}).get((width, height))
                 if wanted and page.layout_name != wanted:
                     failures.append(f"{where}: the {wanted} layout expected")
@@ -308,10 +419,10 @@ def run_checks():
 
 def test_the_page_fits_an_embedding_hosts_slot_without_a_scroll_bar(saved_settings):
     """An embedding host's slot (932 x 567 down to 600 x 250): the card scrolled
-    in it (a fixed 600 x 519 card). Now the richest layout that fits shows —
-    the full card, the compact one (logo, name, the tiles' titles), or the
-    tiles alone — in the middle, nothing cut, no scroll bar. (At 125 %: see
-    the test below, which runs these too.)"""
+    in it (a fixed 600 x 519 card). The richest layout that fits shows — with
+    the sessions and the shortcuts, without the shortcuts, the card alone, the
+    compact one (the name, the tiles' titles), or the tiles alone — in the
+    middle, nothing cut, no scroll bar. (At 125 %: see the test below.)"""
     failures = run_slot_checks()
     assert not failures, "\n".join(failures[:40])
 
@@ -379,25 +490,59 @@ def test_the_card_is_centred_and_nothing_is_cut_at_125_percent(tmp_path):
 
 @pytest.mark.parametrize("scale", [1, 1.25])
 def test_a_hosts_slots_in_segoe_ui_at_100_and_125_percent(tmp_path, scale):
-    """The slots in Windows' own font: in the 932 x 567 slot the full card
-    needs 566 px, and the compact card showed (its frame was counted twice);
-    measured against Qt's own layout of the page, the richest layout that
-    fits must show."""
-    failures = run_scaled(tmp_path, scale, "t.run_slot_checks()", segoe_only=True)
+    """The slots in Windows' own font, measured against Qt's own layout of the
+    page: what each shows. The shortcuts go first, then the sessions, then the
+    tiles' lines of text, then the name."""
+    expect = {(932, 567): "full", (719, 416): "side", (719, 303): "card",
+              (600, 250): "compact", LARGE: "full"}
+    failures = run_scaled(tmp_path, scale, f"t.run_slot_checks({expect!r})", segoe_only=True)
     assert not failures, "\n".join(failures[:40])
 
 
-def one_line_width(tile):
-    """How wide a tile must be for its title to fit on one line."""
+@pytest.mark.parametrize("scale", [1, 1.25])
+def test_a_host_with_its_own_look_cuts_nothing(tmp_path, scale):
+    """theme="inherit": no stylesheet of Shell Central's, the host's font."""
+    failures = run_scaled(tmp_path, scale, "t.inherit_failures()")
+    assert not failures, "\n".join(failures[:40])
+
+
+def inherit_failures():
+    from shellcentral.gui import ShellCentralWidget
+    failures = []
+    for saved in (0, 4):
+        host = QMainWindow()
+        widget = ShellCentralWidget(host, theme="inherit")
+        host.setCentralWidget(widget)
+        widget._win.store.sessions = some_sessions(saved)
+        widget._win.refresh_sessions()
+        host.show()
+        try:
+            for pinned in (False, True):
+                pin_sessions(widget._win, pinned)
+                failures += check_window(widget._win, host, SIZES, f"{saved} saved, own look, "
+                                                                   f"pinned={pinned}")
+            pin_sessions(widget._win, False)
+        finally:
+            widget.shutdown()
+            host.hide()
+            host.deleteLater()
+        settle()
+    return failures
+
+
+def wrapped_width(tile):
+    """How wide a tile must be for its title to wrap word by word."""
     row = tile.layout()
     margins = row.contentsMargins()
     title = tile.findChild(QLabel, "startTileTitle")
     badge = tile.findChild(QToolButton, "startTileIcon")
     return (margins.left() + badge.width() + row.spacing()
-            + title.fontMetrics().horizontalAdvance(title.text()) + margins.right() + 2)
+            + max(title.fontMetrics().horizontalAdvance(word) for word in title.text().split())
+            + margins.right() + 2)
 
 
 def test_the_tiles_stack_in_one_column_when_two_would_cut_their_titles(saved_settings):
+    from shellcentral.gui.start_page import _TILE_MIN_WIDTH
     win = desktop_window()
     try:
         home = win._home
@@ -409,33 +554,27 @@ def test_the_tiles_stack_in_one_column_when_two_would_cut_their_titles(saved_set
             return len({tile.x() for tile in tiles})
 
         def two_fit():
-            """Do two titles fit on one line each, side by side, on the card?"""
+            """Do two tiles fit side by side, their titles whole word by word?"""
             margins = home.card.layout().contentsMargins()
             inner = home.card.contentsRect().width() - margins.left() - margins.right()
-            need = max(one_line_width(tile) for tile in tiles)
+            need = max(_TILE_MIN_WIDTH, *(wrapped_width(tile) for tile in tiles))
             return inner >= 2 * need + grid.horizontalSpacing()
 
         seen = set()
-        # (the narrow pinned ones: where the full card still fits depends on
-        # the name's width in the title; one of them shows it in one column)
         for width, pinned in ((1400, False), (900, False), (820, True), (780, True),
-                              (740, True), (700, True), (560, True)):
-            # tall enough for the full card, also in one column (the rule here
-            # is the full card's; the compact one has its own)
+                              (740, True), (700, True), (600, True), (560, True)):
+            # tall enough for the card with its lines, also in one column
             win.resize(width, 1300)
             pin_sessions(win, pinned)
             settle()
-            if pinned:                   # maybe narrower than the full card can be
-                assert home.layout_name in ("full", "compact"), home.layout_name
-            else:
-                assert home.layout_name == "full", (width, pinned, home.height())
-            if home.layout_name == "full":
-                assert columns() == (2 if two_fit() else 1), (width, pinned)
-                seen.add(columns())
+            # the sessions at the side, or the Sessions panel beside the page
+            assert home.layout_name in (("keys", "card") if pinned else ("full", "keys"))
+            assert columns() == (2 if two_fit() else 1), (width, pinned)
+            seen.add(columns())
             assert not cut_text(home), (width, pinned)
             # in their order: across, then down
             assert sorted(tiles, key=lambda t: (t.y(), t.x())) == tiles
-        assert 1 in seen                   # a narrow page: one column in the full card
+        assert seen == {1, 2}              # (a narrow page: one column)
         pin_sessions(win, False)
     finally:
         win.hide()
@@ -452,11 +591,72 @@ def test_the_card_is_centred_right_after_opening_and_after_the_last_tab_closes(
         settle()
         win._close_tab(win.tabs.indexOf(win._start_tab))
         win.resize(1300, 900)                      # resized while it was hidden
+        settle()
         assert win._content.currentWidget() is win._home
         assert max(map(abs, centre_offsets(win, win))) <= 1, centre_offsets(win, win)
     finally:
         win.hide()
         win.deleteLater()
+
+
+def centre_failures():
+    """The page in the window's content and as a tab, with nothing and with some
+    sessions saved, the panel closed, floating and pinned, after a theme change
+    and at every few pixels of width and height, through every layout."""
+    from shellcentral.gui import settings
+    from shellcentral.gui.start_page import LAYOUTS
+    failures = []
+    win = desktop_window()
+    win.resize(1366, 700)
+    real, saved_before = win._all_sessions, list(win.store.sessions)
+    try:
+        for saved in (0, 4):
+            win.store.sessions = some_sessions(saved)
+            win.refresh_sessions()
+            for name in ("light", "dark"):
+                win.set_theme(name)
+                for panel in ("closed", "floating", "pinned"):
+                    win._set_sessions_pinned(panel == "pinned")
+                    win.toggle_sidebar(panel != "closed")
+                    failures += [f"{saved} saved, {name}, {panel}: {p}"
+                                 for p in off_centre(win._home)]
+                win.toggle_sidebar(False)
+        win._set_sessions_pinned(False)
+        page, seen = win._home, set()
+        for width, height in ([(w, 700) for w in range(1200, 500, -13)]
+                              + [(1100, h) for h in range(720, 180, -11)]
+                              + [(719, h) for h in range(460, 320, -9)]):
+            win.resize(width, height)
+            failures += [f"{win.width()}x{win.height()} {page.layout_name}: {p}"
+                         for p in off_centre(page)]
+            seen.add(page.layout_name)
+        assert seen == set(LAYOUTS), seen
+        from test_turboadb_layout import _Page
+        win.resize(1366, 700)
+        tab = _Page()
+        win._host_session_widget(tab, "fake", name="fake")
+        win.open_home()
+        for name in ("light", "dark"):
+            win.set_theme(name)
+            failures += [f"the Start tab, {name}: {p}" for p in off_centre(win._start_tab)]
+        win._close_tab(win.tabs.indexOf(win._start_tab))
+        win._close_session_widget(tab)
+        assert real() == []
+    finally:
+        win.store.sessions = saved_before
+        win.hide()
+        win.deleteLater()
+        settings.save({"theme": "dark", "sessions_pinned": False})
+    settle()
+    return failures
+
+
+@pytest.mark.parametrize("scale", [1, 1.25])
+def test_the_welcome_text_is_in_the_middle_on_every_screen(tmp_path, scale):
+    """The name and the Shortcuts heading stood at the card's left edge, the
+    shortcuts in two columns as wide as the card."""
+    failures = run_scaled(tmp_path, scale, "t.centre_failures()")
+    assert not failures, "\n".join(failures[:40])
 
 
 def font_change_failures():
@@ -468,11 +668,11 @@ def font_change_failures():
     failures = []
     win = desktop_window()
     base = win.styleSheet()
-    big = base + (" QLabel#startTileTitle { font-size: 12pt; } QLabel#startHint { font-size: 11pt; }"
-                  " QLabel#startTagline { font-size: 12pt; } QLabel#startName { font-size: 22pt; }")
+    big = base + (" QLabel#startTileTitle { font-size: 12pt; } QLabel#startTileText { font-size: 11pt; }"
+                  " QLabel#startKeyText { font-size: 12pt; } QLabel#startName { font-size: 22pt; }")
     try:
         for height in range(600, 700, 2):
-            page = StartPage(win, win.store)
+            page = StartPage(win)
             try:
                 page.setStyleSheet(base)
                 page.resize(1000, height)
@@ -501,7 +701,7 @@ def font_change_failures():
 
 def test_larger_fonts_then_a_refresh_leave_no_needless_scroll_bar(tmp_path):
     """The sizes a refresh measured right after a theme's new fonts (before the
-    tiles' and hints' own layouts had them) were kept: at 1000 x 636, in
+    tiles' and shortcuts' own layouts had them) were kept: at 1000 x 636, in
     Segoe UI, the compact card showed with a scroll bar though it fits."""
     failures = run_scaled(tmp_path, 1, "t.font_change_failures()", segoe_only=True)
     assert not failures, "\n".join(failures[:40])

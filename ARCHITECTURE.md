@@ -52,8 +52,9 @@ shellcentral/
     ├── pinned_grid.py     the Pinned tab: up to four whole sessions side by side
     ├── session_tabs.py    the tab row and SessionTabs (the tabs' pages, QTabWidget-like)
     ├── sessions_panel.py  the Sessions panel: Open now / Saved
-    ├── page_bar.py        a session's pages down its tab's left edge; its rows of buttons
-    ├── start_page.py      what shows while no session is open
+    ├── page_bar.py        the strip at a tab's left edge (pages, actions); rows of buttons
+    ├── start_page.py      what shows while no session is open: saved sessions, tiles, keys
+    ├── shapes.py          boxes, fonts and colours those two paint (also in a host's look)
     ├── intro.py           the three-line intro written into a new terminal (no Qt)
     ├── embed.py           ShellCentralWidget / EmbeddedSession: the public API for
     │                      hosting the whole GUI inside another PySide6 application
