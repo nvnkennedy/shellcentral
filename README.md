@@ -340,11 +340,13 @@ terminal, and the page shows only the command's output.
 The text has the terminals' font and size. Ctrl+wheel, Ctrl+Plus, Ctrl+Minus and
 Ctrl+0 in the log change the size there and in every terminal.
 
-The first time the page shows (or Start is pressed) it asks the target once which
-logs it has. The ones it lacks are grey in the list, with the reason. If `journalctl`
-is missing, Start shows what there is instead: `logread`, `dmesg` or
-`/var/log/messages` on Linux, and `sloginfo` for `slog2info` on QNX. A command you
-type yourself always runs as typed. On a Windows target the page asks nothing.
+The first time the page shows (or Start is pressed) it asks the target once which logs
+it has; a look that fails is taken again at the next Start. The ones it lacks are grey
+in the list, with the reason. If `journalctl` is missing, Start shows what there is
+instead: `logread`, `dmesg` or `/var/log/messages` on Linux, and `sloginfo` for
+`slog2info` on QNX. A command you type yourself always runs as typed. On a Windows
+target the page asks nothing. A line of more than 10,000 characters is cut short in the
+view; **Save** writes it whole.
 
 **Stop**, and closing the session, end the command on the target too. If a command
 fails, the page shows what ran, its exit code and its last lines of output. The
