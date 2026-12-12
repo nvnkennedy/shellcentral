@@ -283,7 +283,7 @@ def test_the_protocol_has_the_same_calls_and_the_event(qapp, store):
         raise AssertionError(f"no answer to {cmd}")
     try:
         assert call("settings_schema")["result"]["schema_version"] == 1
-        assert call("settings")["result"]["term_font_size"] == 10
+        assert call("settings")["result"]["term_font_size"] == 11
         answer = call("apply_settings", changes={"term_font_size": 12, "default_baud": 9600})
         assert answer["result"]["ok"] is True
         events = [line for line in out.lines if line.get("event") == "settings_changed"]

@@ -160,7 +160,7 @@ class SettingsDialog(QDialog):
             QFontInfo(terminal_font(self._font_setting, 11)).family()))
         self._font_shown = self.font.currentFont().family()
         self.font_size = QSpinBox(); self.font_size.setRange(7, 28)
-        self.font_size.setValue(self.cfg.get("term_font_size", 11))
+        self.font_size.setValue(settings_mod.term_font_size())
         self.scrollback = QSpinBox(); self.scrollback.setRange(2000, 50000)
         self.scrollback.setSingleStep(1000)
         self.scrollback.setValue(self.cfg.get("term_scrollback", 10000))

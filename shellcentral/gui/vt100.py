@@ -271,10 +271,7 @@ class Vt100Terminal(QWidget):
         self.setCursor(Qt.IBeamCursor)
         self.setAttribute(Qt.WA_OpaquePaintEvent, True)
         self._font_family = settings.get("term_font") or "Cascadia Mono"
-        try:
-            self._font_size = int(settings.get("term_font_size") or 11)
-        except (TypeError, ValueError):
-            self._font_size = 11
+        self._font_size = settings.term_font_size()
         highlight = settings.get("highlight_keywords")
         self._highlight = True if highlight is None else bool(highlight)
         self._bg = QColor(_BG_DEFAULT)

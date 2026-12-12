@@ -156,10 +156,7 @@ def _migrate_settings_once():
             return
         cfg = s.load()
         if (cfg.get("term_font") or "") == "Consolas":
-            change = {"term_font": "Cascadia Mono"}
-            if int(cfg.get("term_font_size") or 10) < 11:
-                change["term_font_size"] = 11
-            s.save(change)               # only these keys (settings.save merges)
+            s.save({"term_font": "Cascadia Mono"})    # only this key (save merges)
         os.makedirs(_FLAG_DIR, exist_ok=True)
         with open(flag, "w") as fh:
             fh.write("1")
