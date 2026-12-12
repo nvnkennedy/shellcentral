@@ -114,13 +114,26 @@ class _EngineLog:
         self._gate.close()
 
 
-def _close_handler(handler):
-    """Close a handler nobody is waiting for any more, off the GUI thread."""
+_LOG_END_WAIT = 4.0          # s the log commands get to end before the connection goes
+
+
+def _close_handler(handler, logs=()):
+    """Close a handler nobody is waiting for any more, off the GUI thread:
+    once *logs* (the Logs page's workers) have ended their commands on the
+    target, which they do over this connection."""
     if handler is not None:
         closer = ((lambda: handler.disconnect(sticky=True)) if isinstance(handler, SSHHandler)
                   else getattr(handler, "disconnect", None) or getattr(handler, "close", None))
         if closer is not None:
-            qtutil.run_teardown(closer, "close-orphan")
+            def close():
+                deadline = time.monotonic() + _LOG_END_WAIT
+                for thread in logs:
+                    try:
+                        thread.wait(max(0, int((deadline - time.monotonic()) * 1000)))
+                    except RuntimeError:      # (its C++ side is gone: it has ended)
+                        pass
+                closer()
+            qtutil.run_teardown(close, "close-orphan")
 
 
 # ls colours on a target whose shell does not colour a listing by itself
@@ -389,7 +402,7 @@ class SshSessionWidget(QWidget):
         self.inner.addTab(self.sftp_page, FILES_PAGE)
 
         # --- Logs tab ---
-        self.logs_tab = LogsTab()
+        self.logs_tab = LogsTab(session.get("log_cmd") or "")
         self.inner.addTab(self.logs_tab, "Logs")
 
         self._cfg = config_from_session(session, password, jump_password)
@@ -997,8 +1010,9 @@ class SshSessionWidget(QWidget):
         # anyway, what it opened is closed
         _stop_connect(self._ct)
         qtutil.park_thread(self._ct, orphan={"ok": lambda h, _shell: _close_handler(h)})
+        logs = ()
         try:
-            self.logs_tab.close_tab()
+            logs = self.logs_tab.close_tab()
         except Exception:
             pass
         self._stop_tab_completion()
@@ -1021,7 +1035,7 @@ class SshSessionWidget(QWidget):
         except Exception:
             pass
         handler, self.handler, self.shell = self.handler, None, None
-        _close_handler(handler)
+        _close_handler(handler, logs)
 
 
 class _SerialConnectThread(QThread):

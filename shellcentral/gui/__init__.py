@@ -9,6 +9,7 @@ Structure
     vt100.py           - Vt100Terminal: real pyte-backed terminal widget
     sftp_browser.py    - remote file browser (SFTP)
     logs_tab.py        - live log follower (journalctl / slog2info / …)
+    log_sources.py     - which logs a target has, and the command that shows one
     session_dialog.py  - create / edit a saved session
     settings_dialog.py - preferences (theme, fonts, jump host, machines, …)
     theme.py           - colors + Qt stylesheet (dark / light)

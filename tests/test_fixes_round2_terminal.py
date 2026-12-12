@@ -272,7 +272,7 @@ class QueueLogHandler:
     def __init__(self):
         self.queue = queue.Queue()
 
-    def iter_lines(self, command, stop_event=None, get_pty=True):
+    def iter_lines(self, command, stop_event=None, get_pty=True, **_more):
         while not (stop_event is not None and stop_event.is_set()):
             try:
                 line = self.queue.get(timeout=0.02)

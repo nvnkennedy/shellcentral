@@ -134,6 +134,13 @@ class SessionDialog(QDialog):
                                    "(SSH and serial). Comma-separated. Leave blank for "
                                    "the SSH defaults (slog2info, journalctl, dmesg, ls, ps).")
         form.addRow("Quick commands", self.quick_cmds)
+        self.log_cmd = QLineEdit()
+        self.log_cmd.setPlaceholderText("optional, e.g.  tail -F /var/log/app.log")
+        self.log_cmd.setToolTip("This session's own command for the Logs page, offered "
+                                "first there. Leave blank to pick one of the target's "
+                                "logs on the page.")
+        form.addRow("Log command", self.log_cmd)
+        self._session_form = form
         session_box = QGroupBox("Session")
         QVBoxLayout(session_box).addLayout(form)
 
@@ -468,6 +475,8 @@ class SessionDialog(QDialog):
             self.scan_btn.setText("🔍 Scan remote" if rdp_mode else "🔍 Scan ports")
         # Jump host is only for a *plain SSH* session (laptop → jump → target).
         self.use_jump.setVisible(kind == "ssh")
+        # (a serial session has no Logs page)
+        self._session_form.setRowVisible(self.log_cmd, kind == "ssh")
         self._sync_jump()
 
     def _relabel_conn_fields(self, rdp: bool):
@@ -624,6 +633,7 @@ class SessionDialog(QDialog):
         if s.get("icon"):
             self.icon.setCurrentText(s["icon"])
         self.quick_cmds.setText(s.get("quick_cmds", "") or "")
+        self.log_cmd.setText(s.get("log_cmd", "") or "")
         self.rb.get(s.get("type", "ssh"), self.rb["ssh"]).setChecked(True)
         self.host.setText(s.get("host", "")); self.port.setValue(s.get("port", 22))
         self.user.setText(s.get("user", "")); self.domain.setText(s.get("domain", ""))
@@ -669,6 +679,7 @@ class SessionDialog(QDialog):
             "type": kind,
             "icon": self.icon.currentText(),
             "quick_cmds": self.quick_cmds.text().strip(),
+            "log_cmd": self.log_cmd.text().strip(),
             "host": self.host.text().strip(), "port": self.port.value(),
             "user": self.user.text().strip(), "domain": self.domain.text().strip(),
             "key_file": self.key_file.text().strip(),

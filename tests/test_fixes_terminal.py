@@ -788,7 +788,7 @@ class FakeLogHandler:
     def __init__(self, lines, delay=0.0):
         self.lines, self.delay = lines, delay
 
-    def iter_lines(self, command, stop_event=None, get_pty=True):
+    def iter_lines(self, command, stop_event=None, get_pty=True, **_more):
         for line in self.lines:
             if stop_event is not None and stop_event.is_set():
                 return
