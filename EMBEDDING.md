@@ -470,6 +470,7 @@ Action names:
 | `ssh_server` | Set up an OpenSSH server (this PC or a remote one) |
 | `settings` | Settings dialog |
 | `help` | Documentation |
+| `about` | About Shell Central: the version, who made it, the licence |
 
 ```python
 toolbar = self.addToolBar("Bench")
