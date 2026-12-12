@@ -62,6 +62,9 @@ def test_a_host_font_scales_the_style_and_never_the_terminal(qapp):
         assert "font-size: 8.4pt" in sheet and "font-size: 10.5pt" not in sheet
         assert theme.ui_font().family() == "Arial" and theme.ui_font().pointSizeF() == 8.4
         assert vt100.terminal_font("Cascadia Mono", 11) == terminal
+        assert theme.room(24) == 24                      # rows never shrink
+        theme.set_host_font(None, 12)
+        assert theme.room(24) == 27 and "font-size: 12pt" in theme.stylesheet("dark")
     finally:
         theme.set_host_font()
     assert theme.stylesheet("dark") == plain

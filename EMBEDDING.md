@@ -70,6 +70,9 @@ restarts by itself. `setFocus()` on the widget puts the keyboard in Shell Centra
 Never wait in your GUI thread for something the user has to do in Shell Central
 (`client.confirm_close()`): use `client.call_async` and the events.
 
+`ShellCentralHost` is a convenience around `ShellCentralProcess`, which is the API for
+every host: a program that arranges its windows itself uses that one alone.
+
 ## Two ways to be hosted
 
 | | `child` (the default) | `owned` (Windows) |
@@ -170,7 +173,7 @@ New, Quick connect, the work area button), `sidebar` (the Sessions icon and
 panel), `log_dock` (the log and its chip), `status_bar`, `home` (the start page),
 `settings_entry` (File › Settings…, for a host that shows Shell Central's settings on a
 page of its own: see [Settings](#settings)). `--theme` takes a theme name or `inherit`.
-`--layout` is View › Layout, `--font-family` and `--font-size` (8 to 14 points, 10.5
+`--layout` is View › Layout, `--font-family` and `--font-size` (8 to 12 points, 10.5
 without it) the font of Shell Central's own text: your program's, so the two look like
 one. These four hold from the first paint, for this run only, and are never saved.
 The terminals keep the font of Shell Central's settings.

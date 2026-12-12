@@ -504,7 +504,7 @@ The options make it run inside another application, whatever its UI toolkit
 | `--hosting child\|owned` | with `--embed`: a child window of that one (the default), or a window of its own kept exactly over it (Windows) |
 | `--frameless` | without `--embed`: a frameless window, hidden until the host places and shows it |
 | `--layout standard\|compact` | View › Layout, for this run |
-| `--font-family NAME`, `--font-size POINTS` | the font of Shell Central's own text (8 to 14 points), for this run; the terminals keep theirs |
+| `--font-family NAME`, `--font-size POINTS` | the font of Shell Central's own text (8 to 12 points), for this run; the terminals keep theirs |
 
 `--hide` and `--theme` need `--embed` or `--control`.
 

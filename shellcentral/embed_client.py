@@ -241,7 +241,7 @@ class ShellCentralProcess:
         ``hosting``: ``"child"`` (the default: a child window of the parent) or
         ``"owned"`` (Windows: a window of its own kept exactly over the parent,
         sharing no input with your thread). ``layout`` (``"standard"`` or
-        ``"compact"``), ``font_family`` and ``font_size`` (points, 8 to 14) are
+        ``"compact"``), ``font_family`` and ``font_size`` (points, 8 to 12) are
         Shell Central's for this run, from the first paint, and never saved; its
         terminals keep their own font. ``frameless`` (without a parent): a window
         without frame or taskbar button, hidden until you place it

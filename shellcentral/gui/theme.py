@@ -108,6 +108,12 @@ def ui_font():
     return font
 
 
+def room(height: int) -> int:
+    """A row's fixed *height* (made for UI_FONT_POINTS) with room for a larger
+    text the host asked for; never less than it was."""
+    return max(height, round(height * (_host_font[1] or UI_FONT_POINTS) / UI_FONT_POINTS))
+
+
 def sized(css: str) -> str:
     """*css* with its font sizes (written for a body text of UI_FONT_POINTS) in
     proportion to the size the host asked for."""

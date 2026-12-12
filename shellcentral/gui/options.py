@@ -23,7 +23,7 @@ CONTROLS = ("stdio",)
 HOSTINGS = ("child", "owned")
 LAYOUTS = ("standard", "compact")       # View > Layout
 # Shell Central's own body text is 10.5 pt; its rows have room for these sizes
-FONT_SIZES = (8.0, 14.0)
+FONT_SIZES = (8.0, 12.0)
 _FONT_NAME_LIMIT = 64
 
 

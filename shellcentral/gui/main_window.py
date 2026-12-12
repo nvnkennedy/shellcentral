@@ -794,9 +794,9 @@ class MainWindow(QMainWindow):
             widget.setProperty("compact", "true" if compact else "false")
             widget.style().unpolish(widget)
             widget.style().polish(widget)
-        self.statusBar().setFixedHeight(22 if compact else 24)
+        self.statusBar().setFixedHeight(theme.room(22 if compact else 24))
         for chip in self._chips():
-            chip.setFixedHeight(16 if compact else 18)
+            chip.setFixedHeight(theme.room(16 if compact else 18))
         for page in self._all_pages():
             setter = getattr(page, "set_compact", None)
             if callable(setter):
