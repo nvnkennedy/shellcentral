@@ -273,6 +273,7 @@ def test_rearranging_shows_no_window_of_its_own(locals_, qapp, tab):
     """Panes put in one after the other: the arrangement replaced at once was
     shown by Qt later, as a window of its own, which took the keyboard."""
     window, sessions = locals_
+    before = set(qapp.topLevelWidgets())     # (what other tests left)
     for session in sessions[:3]:
         if tab == "pinned":
             window.toggle_pin(session)
@@ -282,7 +283,7 @@ def test_rearranging_shows_no_window_of_its_own(locals_, qapp, tab):
     seen = []
     for _ in range(5):
         qapp.processEvents()
-        seen += [w for w in qapp.topLevelWidgets() if w.isVisible() and w is not window]
+        seen += [w for w in qapp.topLevelWidgets() if w.isVisible() and w not in before]
     assert seen == [] and QApplication.activeWindow() is window
 
 

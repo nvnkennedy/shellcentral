@@ -1355,12 +1355,14 @@ def test_the_owner_column_steps_aside_for_the_names_in_a_narrow_pane(browser):
         assert wait_until(lambda: crowded() and tree.isColumnHidden(4), 3)
 
 
-def test_the_details_step_aside_before_the_names_go(browser):
+def test_the_details_step_aside_before_the_names_go(qapp):
     """In a cell of the Pinned tab a file list is about 300 px wide: its names
     had no room at all. Permissions, then the date, make it for them."""
     from shellcentral.gui import sftp_browser as sb
-    for tree in (browser.remote.tree, browser.local.view):
-        tree.setParent(None)
+    for owner in (True, False):              # the remote list, this PC's
+        tree = sb._FileTree()
+        tree.owner_room = owner
+        tree.setColumnHidden(4, not owner)
         tree.show()
         wide = sum(tree.columnWidth(c) for c in (1, 2, 3)) + 400
         shown = []
@@ -1371,3 +1373,5 @@ def test_the_details_step_aside_before_the_names_go(browser):
             assert tree.header().sectionSize(0) >= min(sb._NAME_LEAST, width - 150)
         assert shown[0] == shown[-1] == [2, 3] and shown[1] == shown[3] and shown[2] == []
         assert len(shown[1]) < 2
+        tree.hide()
+        tree.deleteLater()
