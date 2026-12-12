@@ -275,7 +275,8 @@ class TabRow(QWidget):
         tools.setSpacing(4)
         self.quick = QLineEdit()
         self.quick.setObjectName("quickConnect")
-        self.quick.setPlaceholderText("Quick connect: user@host or COM3")
+        self.quick.setPlaceholderText("user@host or COM port")
+        self.quick.setAccessibleName("Quick connect")
         self.quick.setToolTip("Quick connect: user@host[:port], a saved session's name or a "
                               "COM port such as COM3 — Enter connects. Typing also filters "
                               "the Sessions panel.")

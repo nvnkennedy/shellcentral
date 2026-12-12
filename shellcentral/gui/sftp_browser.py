@@ -1062,6 +1062,7 @@ class ListTree(QTreeWidget):
     ".." on top and folders first. One click on ".." asks for the folder above
     (:attr:`up_requested`): it looks like the Up button it is."""
     up_requested = Signal()
+    _SAMPLES = {1: "999.9 MB", 2: "2026-09-01 10:00", 3: "drwxrwxrwx", 4: "username"}
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1087,11 +1088,10 @@ class ListTree(QTreeWidget):
         # the rest at a width that fits a full date, size and mode; the user
         # can drag them wider (measuring every row cost time on big folders)
         self.ensurePolished()
-        metrics = self.fontMetrics()
-        for column, sample in ((1, "999.9 MB"), (2, "2026-09-01 10:00"),
-                               (3, "drwxrwxrwx"), (4, "username")):
+        self._measured = {}              # column: the width its sample needs
+        for column in self._SAMPLES:
             head.setSectionResizeMode(column, QHeaderView.Interactive)
-            self.setColumnWidth(column, metrics.horizontalAdvance(sample) + 22)
+        self._measure()
         head.setSectionsClickable(True)
         head.setSortIndicatorShown(True)
         head.setSortIndicator(0, Qt.AscendingOrder)
@@ -1122,7 +1122,38 @@ class ListTree(QTreeWidget):
         if event.size().width() != event.oldSize().width():
             self._fit_timer.start()
 
+    def changeEvent(self, event):  # noqa: N802 - Qt API
+        super().changeEvent(event)
+        # (its window's font comes with the window, after the list was made)
+        if event.type() in (QEvent.FontChange, QEvent.StyleChange) and hasattr(self, "_fit_timer"):
+            self._fit_timer.start()
+
+    def _measure(self):
+        """Give each column the width its sample needs in the font there is
+        now; one the user has dragged stays."""
+        metrics, head = self.fontMetrics(), self.header()
+        for column, sample in self._SAMPLES.items():
+            needed = metrics.horizontalAdvance(sample) + 22
+            was = self._measured.get(column)
+            if needed == was:
+                continue
+            self._measured[column] = needed
+            hidden = self.isColumnHidden(column)
+            width = getattr(self, "_detail_widths", {}).get(column) if hidden \
+                else head.sectionSize(column)
+            if column == _OWNER and hidden:
+                width = self._owner_width
+            if was is not None and width != was:
+                continue                 # dragged
+            if not hidden:
+                self.setColumnWidth(column, needed)
+            if was is not None and column == _OWNER:
+                self._owner_width = needed
+            elif was is not None and column in self._detail_widths:
+                self._detail_widths[column] = needed
+
     def _fit_columns(self):
+        self._measure()
         self._fit_details()
         self._fit_owner()
 

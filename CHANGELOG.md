@@ -101,6 +101,9 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
 - A tab's pages and its actions look different: Terminal, Files and Logs are flat
   rows under "Pages", the current one marked; Split, Pin, Reconnect and More are
   round buttons under "Actions". A narrow tab shows them as icons.
+- Inside a host program the file lists' dates were cut ("2026-1… 11:36"), an arrow
+  covered the folder shortcuts' icon, and the Quick connect field's hint did not
+  fit. All three are whole.
 - In a narrow file list the Permissions column, then the date, make room for the
   names.
 - Terminal text is 11 pt by default (it was 10, while Settings said 11). A size

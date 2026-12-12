@@ -646,6 +646,7 @@ def stylesheet(name: str = "dark") -> str:
     QToolBar QToolButton {{ padding: 4px 8px; }}
     QToolButton::menu-indicator {{ subcontrol-position: right center;
         subcontrol-origin: padding; right: 5px; }}
+    QToolButton#iconButton::menu-indicator {{ image: none; width: 0px; }}
     QDockWidget {{ color: {c['dim']}; }}
     QDockWidget::title {{
         background: {c['ribbon']}; padding: 6px 10px;
