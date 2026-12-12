@@ -189,14 +189,14 @@ class LogTarget:
         self.dmesg_follow, self.etc_profile = dmesg_follow, etc_profile
         self.deaf, self.answers = deaf, answers
         self.probes, self.commands = [], []      # the exec strings, by kind
+        self.shell_probes = []                   # the look, when a login shell took it
         self.ran = []                            # the log command of each
         self.ends = []                           # how each that follows ended
         self.killed = threading.Event()
 
     def run(self, channel, cmd, finish):
         if cmd.startswith("kill "):
-            if str(self.PID) in cmd:
-                self.killed.set()
+            self.kill(cmd)
             finish(channel, 0)
         elif "shellcentral-target-begin" in cmd:
             self.probes.append(cmd)
@@ -206,10 +206,37 @@ class LogTarget:
             self.commands.append(cmd)
             self._log_command(channel, cmd, finish)
 
+    def kill(self, cmd):
+        if str(self.PID) in cmd:
+            self.killed.set()
+
+    def in_shell(self, channel, text):
+        """*text*, evaluated by the QNX login shell: its exit code, "int" when
+        Ctrl-C ended it, "quit" when the channel went; None: not one of ours."""
+        code = []
+
+        def finish(_channel, status):
+            code.append(status)
+        if text.startswith("kill "):
+            self.kill(text)
+            return 0
+        if "shellcentral-target-begin" in text:
+            self.shell_probes.append(text)
+            channel.sendall(self._look().replace("\n", "\r\n").encode())
+            return 0
+        if "#shellcentral-logs" not in text:
+            return None
+        self.commands.append(text)
+        ended = len(self.ends)
+        self._log_command(channel, text, finish)
+        if not code:
+            return "quit"
+        return "int" if self.ends[ended:][-1:] == ["ctrl-c"] else code[0]
+
     def _look(self):
         if not self.answers:
             return "go away\n"
-        out = ["shellcentral-target-begin", f"os {self.system}"]
+        out = ["shellcentral-target-begin", f"os {self.system}", "uname 0"]
         out += [f"tool {name} {path}" for name, path in self.tools.items()]
         for name in self.files:
             out += [f"file {name}", f"read {name}"]
@@ -218,16 +245,17 @@ class LogTarget:
         return "\n".join([*out, "shellcentral-target-end", ""])
 
     def _log_command(self, channel, cmd, finish):
-        channel.sendall(self.NOISE)
+        if "$$" in cmd:                          # (sshd's line: an exec's)
+            channel.sendall(self.NOISE)
         for part in cmd.split(";"):              # "." without a look at the file first
             part = part.strip()
             if (part.startswith(". $HOME") or part.startswith(". /etc/profile")
                     and not self.etc_profile):
                 finish(channel, 1)
                 return
-        if "$$" in cmd:
+        if "#shellcentral-logs" in cmd:
             channel.sendall(f"#shellcentral-logs {self.PID}\r\n".encode())
-        line = cmd.split("; ")[-1]
+        line = re.split("; |\n", cmd)[-1]
         self.ran.append(line)
         words = line.split()
         paths = {**self.tools, **{path: path for path in self.tools.values()}}
@@ -294,6 +322,7 @@ class Server(paramiko.ServerInterface):
         # a QNX head unit: an exec session cannot start programs ("sh: uname:
         # cannot execute"), an interactive login shell can (see _qnx_shell)
         self.qnx = False
+        self.shell_exits = 0             # how many times it was left with exit
         self.shell_lines = []            # what the QNX shell was sent, line by line
         # called (on the server's thread) when a password is refused: a test
         # closes the connection there, as a server at MaxAuthTries does
@@ -409,11 +438,20 @@ class Server(paramiko.ServerInterface):
             elif part.startswith("export "):
                 state["status"] = 0
             elif part == "exit":
+                self.shell_exits += 1
                 return "exit"
             elif part == "quit-now":
                 return "quit"
             elif part.startswith("eval "):
-                for line in shlex.split(part[5:])[0].split("\n"):
+                text = shlex.split(part[5:])[0]
+                ours = (self.log_target.in_shell(channel, text)
+                        if self.log_target is not None else None)
+                if isinstance(ours, str):
+                    return ours
+                if ours is not None:
+                    state["status"] = ours
+                    return None
+                for line in text.split("\n"):
                     for piece in parts_of(line):
                         stop = run(piece)
                         if stop:
@@ -461,6 +499,8 @@ class Server(paramiko.ServerInterface):
                         if stop == "quit":
                             channel.close()
                             return
+                        if stop == "int":      # Ctrl-C drops the rest of the line
+                            break
                     if state["prompt"]:
                         channel.sendall(state["prompt"].encode())
         except Exception:

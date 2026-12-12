@@ -159,7 +159,10 @@ it exists and a trial in a subshell: `.` on a missing file ends a POSIX shell th
 is not interactive, and the command after it never runs. The command's first
 line names its process. Stop sends Ctrl-C on the PTY, then TERM and KILL to that
 process if it goes on, and closes the channel last; closing a session waits for
-this on its teardown thread before it disconnects.
+this on its teardown thread before it disconnects. Where an exec session cannot
+start programs (some QNX head units), the same question and then the log go
+through `_login_exec`, the login shell behind `run_login`, line by line as they
+come; the way is remembered per connection.
 
 ## GUI: one window, two hosts
 

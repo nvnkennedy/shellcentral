@@ -161,6 +161,7 @@ class _Pump(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._terms: list = []           # weak references: a deleted tab drops out
+        self._views: list = []           # (weak) others that follow the text size
         self._turn = 0
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
@@ -176,6 +177,13 @@ class _Pump(QObject):
     def set_size(self, size: int) -> None:
         for term in self._live():
             term.set_font_size(size)
+        self._views = [ref for ref in self._views
+                       if ref() is not None and shiboken6.isValid(ref())]
+        for ref in self._views:
+            ref().set_font_size(size)
+
+    def follow(self, view) -> None:
+        self._views.append(weakref.ref(view))
 
     def zoom(self, size: int) -> None:
         """The user changed the size in a terminal: all take it, and it is kept
@@ -254,6 +262,41 @@ def _pump() -> _Pump:
         # owned by the application, so it lives exactly as long as the event loop
         _PUMP = _Pump(QApplication.instance())
     return _PUMP
+
+
+def follow_text_size(view) -> None:
+    """*view*'s ``set_font_size(size)`` is called with every change of the
+    terminals' one text size (a zoom in any of them, Settings, a host)."""
+    _pump().follow(view)
+
+
+def zoom_by_wheel(event, size: int) -> bool:
+    """Ctrl+wheel over text of *size*: every terminal zooms. False: the event
+    is no zoom."""
+    dy = event.angleDelta().y()
+    if not dy or not event.modifiers() & Qt.ControlModifier:
+        return False
+    _pump().zoom(size + (1 if dy > 0 else -1))
+    return True
+
+
+def zoom_by_key(event, size: int) -> bool:
+    """Ctrl+Plus, Ctrl+Minus and Ctrl+0 (the default size) in text of *size*:
+    every terminal zooms. False: the event is no zoom."""
+    key, mods = event.key(), event.modifiers()
+    if not mods & Qt.ControlModifier or mods & Qt.AltModifier:    # (AltGr is Ctrl+Alt)
+        return False
+    shift = bool(mods & Qt.ShiftModifier)
+    # Ctrl+Plus is Ctrl+Shift+= on some keyboards
+    if key == Qt.Key_Plus or (key == Qt.Key_Equal and not shift):
+        _pump().zoom(size + 1)
+    elif key == Qt.Key_Minus and not shift:
+        _pump().zoom(size - 1)
+    elif key == Qt.Key_0 and not shift:
+        _pump().zoom(settings.DEFAULTS["term_font_size"])
+    else:
+        return False
+    return True
 
 
 class Vt100Terminal(QWidget):
@@ -723,9 +766,7 @@ class Vt100Terminal(QWidget):
         if not dy:
             return
         steps = dy // 120 or (1 if dy > 0 else -1)
-        if event.modifiers() & Qt.ControlModifier:
-            _pump().zoom(self._font_size + (1 if steps > 0 else -1))
-        else:
+        if not zoom_by_wheel(event, self._font_size):
             self._scroll_lines(steps * 3)        # 3 lines per wheel notch
 
     def showEvent(self, event):
@@ -990,16 +1031,8 @@ class Vt100Terminal(QWidget):
         if key == Qt.Key_F4 and mods & Qt.AltModifier:
             event.ignore()               # let the window close
             return
-        if ctrl and not mods & Qt.AltModifier:      # (AltGr is Ctrl+Alt)
-            # Ctrl+Plus is Ctrl+Shift+= on some keyboards
-            step = (1 if key == Qt.Key_Plus or (key == Qt.Key_Equal and not shift)
-                    else -1 if key == Qt.Key_Minus and not shift else 0)
-            if step:
-                _pump().zoom(self._font_size + step)
-                return
-            if key == Qt.Key_0 and not shift:
-                _pump().zoom(settings.DEFAULTS["term_font_size"])
-                return
+        if zoom_by_key(event, self._font_size):
+            return
         if ctrl and shift:
             if key == Qt.Key_C:
                 self.copy_selection()

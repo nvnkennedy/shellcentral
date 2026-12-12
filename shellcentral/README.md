@@ -333,7 +333,12 @@ print(result["matched"], result["matches"])
 
 The log runs on a pseudo-terminal in the login's environment, so a tool that
 buffers its output in a pipe still shows each line as it comes. A profile that is
-missing or fails does not keep the command from running.
+missing or fails does not keep the command from running. On a QNX unit where only
+a login can start programs, the log runs in a login shell of its own, never in your
+terminal, and the page shows only the command's output.
+
+The text has the terminals' font and size. Ctrl+wheel, Ctrl+Plus, Ctrl+Minus and
+Ctrl+0 in the log change the size there and in every terminal.
 
 The first time the page shows (or Start is pressed) it asks the target once which
 logs it has. The ones it lacks are grey in the list, with the reason. If `journalctl`

@@ -10,7 +10,7 @@ import time
 from collections import deque
 
 from PySide6.QtCore import Qt, QThread, Signal, QTimer
-from PySide6.QtGui import (QColor, QFont, QKeySequence, QSyntaxHighlighter,
+from PySide6.QtGui import (QColor, QKeySequence, QSyntaxHighlighter,
                            QTextCharFormat, QTextCursor, QTextDocument)
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QLineEdit,
                                QPushButton, QPlainTextEdit, QCheckBox,
@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCombo
 from PySide6.QtGui import QShortcut
 
 from ..results import strip_ansi
-from . import log_sources, qtutil
+from . import log_sources, qtutil, settings, vt100
 
 # The server's own line at a login whose home folder does not exist (a head
 # unit's root), before the command's output: it goes to the session's log
@@ -81,6 +81,28 @@ class _SourceDelegate(QStyledItemDelegate):
             option.text = f"{option.text}   ({why})"
 
 
+class _LogView(QPlainTextEdit):
+    """The log's text, in the terminals' font and at their one size: Ctrl+wheel
+    here changes it for them all, as in a terminal."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setReadOnly(True)
+        self.set_font_size(settings.term_font_size())
+        vt100.follow_text_size(self)
+
+    def set_font_size(self, size: int):
+        self.setFont(vt100.terminal_font(settings.get("term_font"), size))
+
+    def wheelEvent(self, event):  # noqa: N802 - Qt API
+        if not vt100.zoom_by_wheel(event, self.font().pointSize()):
+            super().wheelEvent(event)
+
+    def keyPressEvent(self, event):  # noqa: N802 - Qt API
+        if not vt100.zoom_by_key(event, self.font().pointSize()):
+            super().keyPressEvent(event)
+
+
 class _LevelHighlighter(QSyntaxHighlighter):
     """Colours each log line by its level. Qt only re-runs it for lines that
     change, so appending to a long log costs one line's worth of work."""
@@ -141,7 +163,7 @@ class _LogThread(QThread):
                 self._add(_Marker(f"[{self.command}: {why}. Showing {other}]"))
                 self.command = other
         self.command = log_sources.resolve(self.command, found)
-        return log_sources.build_command(self.command)
+        return log_sources.build_command(self.command, self._target.login)
 
     def _take(self, line: str, status: dict):
         """A line of output; the two that are not the command's are left out."""
@@ -187,7 +209,15 @@ class _LogThread(QThread):
             # FULLY buffer on a pipe (so nothing shows until ~4 KB fills). A PTY
             # makes them stream line-by-line. Pagers are disabled in the command
             # (SYSTEMD_PAGER/PAGER=cat) so journalctl doesn't wait on `less`.
-            if not self.stop_event.is_set():       # (Stop while the target was asked)
+            if self.stop_event.is_set():           # (Stop while the target was asked)
+                pass
+            elif self._target is not None and self._target.login:
+                status["exit_code"] = self.handler._login_exec(
+                    text, timeout=None, encoding="utf-8", stop_event=self.stop_event,
+                    on_line=lambda ln: self._take(strip_ansi(ln), status),
+                    status=status).exit_code
+                self._report(status)
+            else:
                 for ln in self.handler.iter_lines(text, stop_event=self.stop_event,
                                                   get_pty=self._get_pty, _status=status):
                     self._take(strip_ansi(ln), status)
@@ -278,8 +308,7 @@ class LogsTab(QWidget):
         self._note_timer.timeout.connect(self._note_expired)
         self._status_stale = False      # an update waited: show it when the note goes
 
-        self.view = QPlainTextEdit(); self.view.setReadOnly(True)
-        self.view.setFont(QFont("Consolas", 9))
+        self.view = _LogView()
         self.view.setMaximumBlockCount(_VIEW_LINES)
         self.view.setStyleSheet("background:#000000; color:#cfe3f7;")
         self._highlighter = _LevelHighlighter(self.view.document())

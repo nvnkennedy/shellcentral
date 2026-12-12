@@ -34,11 +34,18 @@ def _login_file(path: str) -> str:
             f'then . {path} {quiet}; fi; ')
 
 
-# The login's environment, the PATH with the folders above, and no pagers
-# (journalctl on a terminal would wait in `less`)
-_ENVIRONMENT = (_login_file("/etc/profile") + _login_file('"$HOME/.profile"')
-                + f'export PATH="$PATH:{":".join(_DIRS)}"; '
-                + 'export SYSTEMD_PAGER=cat PAGER=cat GIT_PAGER=cat; ')
+def _environment(login: bool) -> str:
+    """The login's environment, the PATH with the folders above, and no pagers
+    (journalctl on a terminal would wait in `less`). *login*: for a login
+    shell, which has read the profiles itself; its terminal may take lines of
+    at most 255 characters (QNX), so there each step is a line."""
+    path = f'export PATH="$PATH:{":".join(_DIRS)}"'
+    pagers = "export SYSTEMD_PAGER=cat PAGER=cat GIT_PAGER=cat"
+    if login:
+        return f"{path}\n{pagers}\n"
+    return (_login_file("/etc/profile") + _login_file('"$HOME/.profile"')
+            + f"{path}; {pagers}; ")
+
 
 # the first line a log command prints: the process it runs in (Stop ends it)
 _PID_LINE = re.compile(r"#shellcentral-logs (\d+)\Z")
@@ -67,24 +74,29 @@ _FOLLOW = ("slog2info -w", "sloginfo -w", "journalctl -f", "logread -f", "dmesg 
 _BEGIN, _END = "shellcentral-target-begin", "shellcentral-target-end"
 
 
-def probe_command() -> str:
-    """One exec string that prints the system, where each tool is, which log
-    files there are, and whether dmesg can follow. Only what the shell has
-    built in, uname and dmesg's own help."""
-    return (
-        _ENVIRONMENT + f'echo {_BEGIN}; echo "os $(uname -s 2>/dev/null)"; '
-        'if [ -d /proc/boot ]; then echo procboot; fi; '
-        f'for t in {" ".join(_TOOLS)}; do p=$(command -v $t 2>/dev/null); '
+def probe_command(login: bool = False) -> str:
+    """The script that prints the system, whether uname started, where each
+    tool is, which log files there are, and whether dmesg can follow. Only
+    what the shell has built in, uname and dmesg's own help. *login*: for a
+    login shell's terminal (see :func:`_environment`)."""
+    return _environment(login) + "\n".join((
+        f"echo {_BEGIN}",
+        "u=$(uname -s 2>/dev/null)",
+        'echo "uname $?"; echo "os $u"',
+        "if [ -d /proc/boot ]; then echo procboot; fi",
+        f'for t in {" ".join(_TOOLS)}; do',
+        "p=$(command -v $t 2>/dev/null)",
         # no path: a builtin or an alias, or no `command` in this shell
-        'case "$p" in /*) ;; *) q=$p; p=; '
-        f'for d in {" ".join(_DIRS)}; do if [ -x $d/$t ]; then p=$d/$t; break; fi; done; '
-        'if [ -z "$p" ] && [ -n "$q" ]; then p=$t; fi ;; esac; '
-        'if [ -n "$p" ]; then echo "tool $t $p"; fi; done; '
-        f'for f in {_MESSAGES} {_SYSLOG}; do if [ -e $f ]; then echo "file $f"; fi; '
-        'if [ -r $f ]; then echo "read $f"; fi; done; '
+        'case "$p" in /*) ;; *) q=$p; p=',
+        f'for d in {" ".join(_DIRS)}; do',
+        "if [ -x $d/$t ]; then p=$d/$t; break; fi; done",
+        'if [ -z "$p" ] && [ -n "$q" ]; then p=$t; fi ;; esac',
+        'if [ -n "$p" ]; then echo "tool $t $p"; fi; done',
+        f'for f in {_MESSAGES} {_SYSLOG}; do if [ -e $f ]; then echo "file $f"; fi',
+        'if [ -r $f ]; then echo "read $f"; fi; done',
         # (busybox has a dmesg without -w)
-        'case "$(dmesg --help </dev/null 2>&1)" in *-w*) echo "follow dmesg" ;; esac; '
-        f'echo {_END}')
+        'case "$(dmesg --help </dev/null 2>&1)" in *-w*) echo "follow dmesg" ;; esac',
+        f"echo {_END}"))
 
 
 class Found(NamedTuple):
@@ -94,6 +106,7 @@ class Found(NamedTuple):
     files: Tuple[str, ...]
     readable: Tuple[str, ...]
     dmesg_follows: bool
+    starts: bool = True             # an exec session there can start programs
 
 
 def parse(output: str) -> Optional[Found]:
@@ -102,11 +115,13 @@ def parse(output: str) -> Optional[Found]:
     if _BEGIN not in lines or _END not in lines:
         return None
     system, boot, tools = "", False, {}
-    files, readable, follows = [], [], False
+    files, readable, follows, starts = [], [], False, True
     for line in lines[lines.index(_BEGIN) + 1:lines.index(_END)]:
         kind, _, rest = line.partition(" ")
         if kind == "os":
             system = rest
+        elif kind == "uname":
+            starts = rest not in ("126", "127")      # (cannot execute / not found)
         elif kind == "procboot":
             boot = True
         elif kind == "tool":
@@ -120,7 +135,7 @@ def parse(output: str) -> Optional[Found]:
             follows = True
     if not system and boot:          # (a QNX whose exec sessions start no uname)
         system = _QNX
-    return Found(system, tools, tuple(files), tuple(readable), follows)
+    return Found(system, tools, tuple(files), tuple(readable), follows, starts)
 
 
 def offers(found: Optional[Found]) -> Dict[str, str]:
@@ -171,11 +186,15 @@ def resolve(command: str, found: Optional[Found]) -> str:
     return shlex.quote(path) + command[word.end(1):] if path.startswith("/") else command
 
 
-def build_command(command: str) -> str:
+def build_command(command: str, login: bool = False) -> str:
     """The exec string *command* is sent as: the login's environment, a line
     that names the process (:func:`pid_of`), and the command, last: its exit
-    code is the shell's."""
-    return f'{_ENVIRONMENT}echo "#shellcentral-logs $$"; {command}'
+    code is the shell's. *login*: what a login shell evaluates instead, in a
+    subshell. That one is the process to name there (its child's parent: $$ is
+    the login shell, whose other jobs have process groups of their own)."""
+    name = ('sh -c "echo \\#shellcentral-logs \\$PPID"\n' if login else
+            'echo "#shellcentral-logs $$"; ')
+    return f"{_environment(login)}{name}{command}"
 
 
 def pid_of(line: str) -> Optional[int]:
@@ -185,7 +204,9 @@ def pid_of(line: str) -> Optional[int]:
 
 
 class LogTarget:
-    """What one connection's target has, asked once, on a worker thread."""
+    """What one connection's target has, asked once, on a worker thread, and
+    how a log command starts there: by exec, or (*login*) in a login shell of
+    its own, on a QNX head unit whose exec sessions cannot start programs."""
 
     _TIMEOUT = 10.0
 
@@ -194,6 +215,7 @@ class LogTarget:
         self._lock = threading.Lock()
         self._asked = False
         self._found: Optional[Found] = None
+        self.login = False
         self._cancel = threading.Event()
 
     @property
@@ -214,17 +236,31 @@ class LogTarget:
             return self._found
 
     def _ask(self) -> Optional[Found]:
-        result = self._handler.run(probe_command(), timeout=self._TIMEOUT,
-                                   cancel=self._cancel)
-        result = getattr(result, "value", result)          # (a safe handler's)
-        found = parse(getattr(result, "stdout", "") or "")
+        handler, found = self._handler, None
+        if getattr(handler, "command_way", None) != "login":
+            found = self._look(handler.run, probe_command())
+        run_login = getattr(handler, "run_login", None)
+        if (found is None or not found.starts) and run_login is not None \
+                and not self._cancel.is_set():
+            again = self._look(run_login, probe_command(login=True))
+            if again is not None:
+                found, self.login = again, True
         note = ("no answer on the log tools" if found is None else
                 f"{found.system or 'unknown system'}; "
-                + (", ".join([*found.tools.values(), *found.readable]) or "no log tools"))
-        emit = getattr(self._handler, "_emit", None)
+                + (", ".join([*found.tools.values(), *found.readable]) or "no log tools")
+                + ("; programs start in a login shell only" if self.login else ""))
+        emit = getattr(handler, "_emit", None)
         if emit is not None:
             emit(logging.INFO, f"Logs page: {note}")
         return found
+
+    def _look(self, run, script: str) -> Optional[Found]:
+        try:
+            result = run(script, timeout=self._TIMEOUT, cancel=self._cancel)
+        except Exception:
+            return None
+        result = getattr(result, "value", result)          # (a safe handler's)
+        return parse(getattr(result, "stdout", "") or "")
 
     def forget(self) -> None:
         """The connection is gone or the page closes: stop asking."""

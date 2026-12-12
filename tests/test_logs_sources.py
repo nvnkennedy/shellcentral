@@ -475,3 +475,145 @@ def test_a_reconnect_forgets_what_the_target_had(page, ssh, ssh_server):
     why = shown(tab)
     assert why["journalctl"] == "" and why["slog2info"] == "not on a Linux target"
     assert tab.cmd.currentText() == "journalctl" and len(target.probes) == 1
+
+
+# ---------------------------------------------------------------- a QNX whose exec starts nothing
+@pytest.fixture
+def unit(page, ssh_server):
+    """unit(target) -> the Logs page on a head unit: its exec sessions cannot
+    start programs, a login shell can."""
+    def make(target, own_command=None):
+        ssh_server.server.qnx = True
+        return page(target, own_command)
+    return make
+
+
+def test_a_log_comes_through_a_login_shell_where_exec_starts_nothing(unit, ssh_server):
+    target = qnx()
+    tab = unit(target)
+    text = run(tab, "slog2info")
+    assert text.splitlines() == ["slog2info line 1"]     # no prompt, echo, banner, marker
+    assert target.ran == ["/proc/boot/slog2info"]
+    assert wait_until(lambda: rows(tab)["journalctl"] == "not on a QNX target")
+    # the way is remembered: one look by exec, one in a shell, then only the log
+    execs = len(ssh_server.server.execs)
+    assert run(tab, "slog2info -b x").splitlines()[-1] == "slog2info line 1"
+    assert len(ssh_server.server.execs) == execs and len(target.shell_probes) == 1
+    # (a QNX terminal takes lines of at most 255 characters)
+    assert max(map(len, ssh_server.server.shell_lines)) < 250
+
+
+def test_the_login_shell_streams_and_stop_ends_it(unit, ssh_server):
+    target = qnx()
+    tab = unit(target)
+    following(tab)
+    assert tab._thread is not None
+    before = ssh_server.server.shell_exits
+    tab._stop()
+    assert wait_until(lambda: target.ends == ["ctrl-c"])
+    assert wait_until(lambda: ssh_server.server.shell_exits == before + 1)
+    assert wait_until(lambda: not tab._running(tab._stopping))
+    assert tab.view.toPlainText() == "slog2info line 1"
+
+
+def test_stop_in_the_login_shell_kills_what_ignores_ctrl_c(unit):
+    target = qnx(deaf=True)
+    tab = unit(target)
+    following(tab)
+    tab._stop()
+    assert wait_until(lambda: target.ends == ["ctrl-c, ignored", "killed"])
+    assert wait_until(lambda: not tab._running(tab._stopping))
+
+
+def test_the_login_shell_gives_the_exit_code(unit):
+    assert run(unit(qnx()), "slog2info --bad").splitlines() == [
+        "unknown option --bad", "[/proc/boot/slog2info --bad: failed with exit code 3]",
+        "[it said: unknown option --bad]"]
+
+
+def test_a_reconnect_forgets_the_way_too(unit, ssh, ssh_server):
+    tab = unit(qnx())
+    assert "line 1" in run(tab, "slog2info")
+    ssh_server.server.qnx = False
+    target = ssh_server.server.log_target = qnx()
+    tab.set_handler(ssh)
+    assert "line 1" in run(tab, "slog2info")
+    assert len(target.probes) == 1 and target.shell_probes == []
+
+
+def test_a_unix_whose_uname_does_not_start_is_asked_in_a_login_shell():
+    """The exec could answer (the shell's builtins), but starts no program."""
+    begin, end = "shellcentral-target-begin\n", "shellcentral-target-end\n"
+    tools = "tool slog2info /proc/boot/slog2info\n"
+    assert not log_sources.parse(begin + "os \nuname 126\n" + tools + end).starts
+    assert log_sources.parse(begin + "os QNX\nuname 0\n" + tools + end).starts
+
+
+@pytest.mark.skipif(not SHELLS, reason="no sh on this PC")
+@pytest.mark.parametrize("shell", SHELLS, ids=os.path.basename)
+def test_a_real_shell_reads_the_login_shells_lines(tmp_path, shell):
+    """What the login shell is sent, as a shell's input: the log command's
+    process is the one named, and the exit code is the command's."""
+    from shellcentral.core import SSHHandler
+    command = log_sources.build_command("echo \"it's [$PAGER]\"; (exit 6)", login=True)
+    probe = log_sources.probe_command(login=True)
+    argv = [shell, "sh"] if "busybox" in os.path.basename(shell) else [shell]
+
+    def feed(text):
+        script = "PAGER=cat; " + SSHHandler._login_script(text, None, "7") + "\n"
+        assert max(map(len, script.split("\n"))) < 250
+        return subprocess.run(argv, input=script.encode(), stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, timeout=60,
+                              env={**os.environ, "HOME": str(tmp_path)}).stdout.decode()
+    out = feed(command).splitlines()
+    assert out[0] == "NDKBEGIN7" and out[2:] == ["it's [cat]", "NDKEND7:6"]
+    assert log_sources.pid_of(out[1]) > 1
+    out = feed(probe)
+    assert log_sources.parse(out).starts and out.endswith("NDKEND7:0\n")
+
+
+# ---------------------------------------------------------------- the view's text
+def test_the_view_has_the_terminals_font_and_size(page):
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QKeyEvent, QWheelEvent
+    from PySide6.QtWidgets import QApplication
+    from shellcentral.gui import settings, vt100
+    old = settings.term_font_size()
+    settings.save({"term_font_size": 12})
+    term = vt100.Vt100Terminal(lambda data: None)
+    try:
+        tab = page(qnx())
+        tab.show()
+
+        def sizes():
+            return tab.view.font().pointSize(), term._font_size
+
+        def press(widget, key):
+            QApplication.sendEvent(widget, QKeyEvent(QEvent.KeyPress, key, Qt.ControlModifier))
+
+        def wheel(steps):
+            QApplication.sendEvent(tab.view.viewport(), QWheelEvent(
+                QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120 * steps), Qt.NoButton,
+                Qt.ControlModifier, Qt.NoScrollPhase, False))
+        assert sizes() == (12, 12)
+        assert tab.view.font().families() == term._font.families()
+        wheel(1)
+        assert sizes() == (13, 13)
+        wheel(-1)
+        press(tab.view, Qt.Key_Plus)
+        press(tab.view, Qt.Key_Plus)
+        assert sizes() == (14, 14)
+        press(tab.view, Qt.Key_Minus)
+        assert sizes() == (13, 13)
+        press(tab.view, Qt.Key_0)
+        assert sizes() == (11, 11)
+        vt100._pump().zoom(16)                           # a terminal's zoom
+        assert sizes() == (16, 16)
+        settings.save({"term_font_size": 9})             # Settings
+        assert sizes() == (9, 9)
+    finally:
+        vt100._pump()._save_size.stop()
+        vt100._pump()._size = None
+        settings.save({"term_font_size": old})
+        term.cleanup()
+        term.deleteLater()
