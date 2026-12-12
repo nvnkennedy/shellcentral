@@ -314,31 +314,22 @@ def test_the_menus_pin_and_unpin(two, monkeypatch):
     assert window._grid is None and window._all_sessions() == [pi, router]
 
 
-def test_a_page_bar_with_a_pin_button_is_connected(window):
-    """The strip's own Pin button, where page_bar.py has one: its signal, its state."""
-    from PySide6.QtCore import QObject, Signal
-
-    class Bar(QObject):
-        split_clicked, more_clicked, pin_clicked = Signal(), Signal(object), Signal()
-
-        def set_pin_state(self, available, pinned):
-            self.said = (available, pinned)
-
-        def __getattr__(self, name):
-            return lambda *_a, **_k: None
-
-    session = window.open_local_terminal()
-    real, bar = session.page_bar, Bar()
-    session.page_bar = bar
-    try:
-        window._wire_page(session, "Local")
-        assert bar.said == (True, False)
-        bar.pin_clicked.emit()
-        assert window.is_pinned(session) and bar.said == (True, True)
+def test_the_strips_pin_button_pins_and_unpins(window):
+    """Clicked with the mouse: the page moves while its button is being clicked."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    for turn in range(3):
+        session = window.open_local_terminal()
+        bar = session.page_bar
+        assert bar.pin_state() == (True, False)
+        assert wait_until(bar.pin_button.isVisible, 3)
+        QTest.mouseClick(bar.pin_button, Qt.LeftButton)
+        assert window.is_pinned(session) and bar.pin_state() == (True, True)
+        QTest.qWait(30)
         window.toggle_pin(session)
-        assert bar.said == (True, False)
-    finally:
-        session.page_bar = real
+        assert bar.pin_state() == (True, False)
+        QTest.qWait(30)
+        assert window.tabs.indexOf(session) >= 0
 
 
 # --------------------------------------------------------------------------- #

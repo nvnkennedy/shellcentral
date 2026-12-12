@@ -1182,6 +1182,7 @@ class MainWindow(QMainWindow):
                 self.tabs.setCurrentIndex(idx)
         finally:
             self._hosting = None
+        self._sync_pin_buttons()         # (only a session with a tab can be pinned)
         self._refresh_tab_icons()
         self._update_summary()
         self.refresh_sessions()          # its row under Open now
@@ -1202,7 +1203,6 @@ class MainWindow(QMainWindow):
         setter = getattr(w, "set_compact", None)
         if callable(setter):
             setter(self._compact_ribbon)
-        self._sync_pin_buttons()
 
     def _page_split_menu(self, page, pos):
         """Split, in a session's strip: every open session side by side (or back
