@@ -48,6 +48,11 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   offered first on its Logs page.
 - The log has the terminals' font and text size.
 
+### Fixed: terminals
+- Making a terminal narrower does not cut the lines above the prompt for good, and
+  a size it has only for a moment is not sent to the target.
+- Making a split no longer flashes a small window that took the keyboard.
+
 ### Fixed: hosted as a child window
 - Starting no longer takes the keyboard from the host, a click on a Qt host's
   field gets it back, and taking the focus or closing does not wait for the host's
@@ -76,12 +81,25 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
 - A native crash of Shell Central's own process is recorded in `crash.log`.
 
 ### Added
+- **Pinned sessions side by side.** Pin a session and it stays in the Pinned tab:
+  two next to each other, up to four in a 2 x 2 grid. Each has its pages as icons,
+  a button that makes it fill the tab, and one to unpin it. On a window smaller
+  than 1600 x 900 the same sessions are tabs. Settings › Appearance › Sessions
+  picks this by the room there is (Auto), or always one or the other.
+- **The start page lists your saved sessions** at its side, pinned ones first; a
+  click opens one. With none saved it offers to save the first. It shows the main
+  shortcuts as keys, and its text is centred at every window size.
 - **One text size for every terminal.** Ctrl + mouse wheel, Ctrl+Plus and
   Ctrl+Minus in a terminal change them all, Ctrl+0 goes back to 11 pt, and Shell
   Central remembers the size. The size in Settings applies to open terminals too.
 - Help › About Shell Central: the version, the developer and the licence.
 
 ### Changed
+- A tab's pages and its actions look different: Terminal, Files and Logs are flat
+  rows under "Pages", the current one marked; Split, Pin, Reconnect and More are
+  round buttons under "Actions". A narrow tab shows them as icons.
+- In a narrow file list the Permissions column, then the date, make room for the
+  names.
 - Terminal text is 11 pt by default (it was 10, while Settings said 11). A size
   you chose stays.
 - The download for a PC without Python is a zip of the app's folder. Unpack it
