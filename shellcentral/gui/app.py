@@ -217,6 +217,8 @@ def main(argv=None):
             pass
     app = QApplication([sys.argv[0]] + list(args.qt_args))
     app.setApplicationName("Shell Central")
+    from . import gc_guard
+    gc_guard.install()                   # (no Qt object destroyed on a worker)
     # apply the saved theme + its matching app/taskbar icon (dark = original
     # artwork, light = generated light-tile variant)
     from . import theme, settings as settings_mod
