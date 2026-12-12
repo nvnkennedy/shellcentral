@@ -406,6 +406,7 @@ class MainWindow(QMainWindow):
         if not self.embedded:           # updating would close and relaunch the host
             a("update", "blue", "Check for updates…", self.check_updates, name="updates")
         a("book", "purple", "Documentation", self._open_docs, name="help")
+        a("bookmark", "accent", "About Shell Central", self.show_about, name="about")
 
     # ---- menu bar ----
     def _build_menubar(self):
@@ -498,6 +499,8 @@ class MainWindow(QMainWindow):
         if "updates" in named:
             m_help.addAction(named["updates"])
         m_help.addAction(named["help"])
+        m_help.addSeparator()
+        m_help.addAction(named["about"])
         self._build_new_menu()
 
     def _sync_theme_menu(self):
@@ -2029,6 +2032,14 @@ class MainWindow(QMainWindow):
         i = self.tabs.currentIndex()
         if i >= 0:
             self._close_tab(i)
+
+    def show_about(self):
+        from .about import about_box
+        box = about_box(self)
+        try:
+            box.exec()
+        finally:
+            box.deleteLater()
 
     def _open_docs(self):
         import webbrowser

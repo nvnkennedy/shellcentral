@@ -88,7 +88,7 @@ def _settings_listener(widget: "ShellCentralWidget"):
         if target is not None and keys:
             try:
                 target.settings_changed.emit(keys)
-            except RuntimeError:         # its C++ side is gone
+            except (RuntimeError, TypeError):    # its C++ side is gone
                 pass
     return changed
 
@@ -118,7 +118,7 @@ def _install_crash_guard() -> None:
         for widget in list(_LIVE.values()):
             try:
                 widget.log_message.emit(f"[ERROR] Unexpected error:\n{text.rstrip()}")
-            except RuntimeError:
+            except (RuntimeError, TypeError):
                 pass
 
     sys.excepthook = report
@@ -656,7 +656,9 @@ class ShellCentralWidget(QWidget):
             session._finish()
             try:
                 self.session_closed.emit(session)
-            except RuntimeError:         # the host already deleted this widget
+            except (RuntimeError, TypeError):
+                # the host deleted this widget: gone, or (from ``destroyed``)
+                # half gone, when PySide6 no longer knows its signals' arguments
                 pass
 
     def _on_current_changed(self, page) -> None:

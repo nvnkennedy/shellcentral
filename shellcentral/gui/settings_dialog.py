@@ -173,9 +173,10 @@ class SettingsDialog(QDialog):
         f.addRow("Keyword colouring", self.highlight)
         f.addRow("", _wrap("Tints plain words like 'error', 'warning' and "
                            "'success' in the terminal — on top of the server's "
-                           "own colours, never replacing them. Font, scrollback and "
-                           "colouring apply to sessions opened from now on "
-                           "(Ctrl + mouse wheel zooms an open terminal)."))
+                           "own colours, never replacing them. The size applies to "
+                           "every terminal (Ctrl + mouse wheel changes it there "
+                           "too); font, scrollback and colouring apply to "
+                           "sessions opened from now on."))
         return w
 
     def _page_defaults(self):
@@ -246,7 +247,7 @@ class SettingsDialog(QDialog):
         w = QWidget(); v = QVBoxLayout(w)
         self.docs = QCheckBox("Open docs on first run")
         self.docs.setChecked(self.cfg.get("open_docs_first_run", True))
-        self.shortcut = QCheckBox("Create a desktop shortcut on first run")
+        self.shortcut = QCheckBox("Keep the Desktop and Start-menu shortcuts")
         self.shortcut.setChecked(self.cfg.get("make_shortcut_first_run", True))
         v.addWidget(self.docs); v.addWidget(self.shortcut)
         return w

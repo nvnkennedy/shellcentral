@@ -77,3 +77,73 @@ def test_a_size_that_is_no_number_falls_back_to_the_default(settings):
     """(a settings file edited by hand: the Settings dialog opens, too)"""
     saved(settings, term_font_size="big")
     assert sizes(settings)[1:3] == (11, 11)
+
+
+# ------------------------------------------------ one size for every open terminal
+@pytest.fixture()
+def terminals(settings):
+    from shellcentral.gui.vt100 import Vt100Terminal
+    sent = []
+    made = [Vt100Terminal(sent.append) for _ in range(2)]
+    for term in made:
+        term.sent = sent
+        term.show()
+    yield made
+    for term in made:
+        term.cleanup()
+        term.deleteLater()
+
+
+def press(term, key, mods, text=""):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+    QApplication.sendEvent(term, QKeyEvent(QEvent.KeyPress, key, mods, text))
+
+
+def wheel(term, steps):
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+    QApplication.sendEvent(term, QWheelEvent(
+        QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120 * steps), Qt.NoButton,
+        Qt.ControlModifier, Qt.NoScrollPhase, False))
+
+
+def test_zooming_one_terminal_zooms_them_all_and_is_remembered(settings, terminals):
+    from PySide6.QtTest import QTest
+    wheel(terminals[0], 1)
+    wheel(terminals[0], 1)
+    assert [t._font_size for t in terminals] == [13, 13]
+    QTest.qWait(1200)
+    with open(settings._FILE, encoding="utf-8") as fh:
+        assert json.load(fh)["term_font_size"] == 13
+
+
+def test_ctrl_plus_minus_and_zero(settings, terminals):
+    from PySide6.QtCore import Qt
+    a, b = terminals
+    press(a, Qt.Key_Plus, Qt.ControlModifier | Qt.ShiftModifier, "+")    # US keyboard
+    press(a, Qt.Key_Equal, Qt.ControlModifier)
+    press(b, Qt.Key_Plus, Qt.ControlModifier | Qt.KeypadModifier, "+")
+    assert [a._font_size, b._font_size] == [14, 14]
+    press(b, Qt.Key_Minus, Qt.ControlModifier)
+    assert [a._font_size, b._font_size] == [13, 13]
+    press(b, Qt.Key_0, Qt.ControlModifier)
+    assert [a._font_size, b._font_size] == [11, 11]
+    assert a.sent == []                                  # none of them went to the shell
+
+
+def test_the_zoom_stays_within_what_settings_take(settings, terminals):
+    for _ in range(40):
+        wheel(terminals[0], 1)
+    assert terminals[1]._font_size == 28
+    for _ in range(40):
+        wheel(terminals[0], -1)
+    assert terminals[1]._font_size == 7
+
+
+def test_a_size_set_in_settings_reaches_open_terminals(settings, terminals):
+    from shellcentral.gui import settings_api
+    assert settings_api.apply({"term_font_size": 15})["ok"]
+    assert [t._font_size for t in terminals] == [15, 15]

@@ -778,6 +778,31 @@ def _connect(turbo, ssh_server, password="good", **extra):
                              password=password, name="loop", **extra)
 
 
+def test_a_host_that_deletes_the_widget_ends_every_session(ssh_server, host, qapp, monkeypatch):
+    """No shutdown() first: every open session ends and the host's theme choice
+    goes, with no error (the first session's ``session_closed``, sent from a
+    widget already half gone, raised and left the others as they were)."""
+    from shellcentral.gui import ShellCentralWidget, qtutil, theme
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc[1]))
+    turbo = ShellCentralWidget(host.centralWidget(), theme="light")
+    sessions = [_connect(turbo, ssh_server), _connect(turbo, ssh_server),
+                turbo.open_local_terminal()]
+    assert wait_until(lambda: all(s.state in ("connected", "open") for s in sessions))
+    _connect(turbo, ssh_server).close()  # (the error came once a session had been closed)
+    closed = []
+    for session in sessions:
+        session.closed.connect(lambda s=session: closed.append(s))
+    turbo.setParent(None)
+    turbo.deleteLater()
+    del turbo                            # (the host keeps no reference either)
+    flush_deletes()
+    assert errors == []
+    assert [s.state for s in sessions] == ["closed"] * 3 and len(closed) == 3
+    assert theme._active is None
+    assert qtutil.wait_for_teardowns(10)
+
+
 def test_ssh_session_from_code_end_to_end(ssh_server, embed):
     turbo = embed()
     opened, closed, logged, up = [], [], [], []

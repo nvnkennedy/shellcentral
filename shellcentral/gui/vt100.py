@@ -18,12 +18,13 @@ from collections import deque
 
 import pyte
 import shiboken6
-from PySide6.QtCore import QEvent, QObject, QRect, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QRect, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QFontMetricsF, QPainter
 from PySide6.QtWidgets import (QApplication, QCheckBox, QMenu,
                                QMessageBox, QScrollBar, QToolTip, QWidget)
 
 from .. import paths
+from . import settings
 from .qtutil import SignalGate
 from .termscreen import TermScreen, rows_text
 
@@ -145,6 +146,9 @@ _CTRL_PUNCT = {Qt.Key_Space: 0, Qt.Key_At: 0, Qt.Key_2: 0, Qt.Key_BracketLeft: 2
                Qt.Key_Minus: 31, Qt.Key_Slash: 31}
 
 
+MIN_FONT_SIZE, MAX_FONT_SIZE = 7, 28     # what Settings take
+
+
 class _Pump(QObject):
     """Drains the readers of EVERY terminal in the process from one timer.
 
@@ -160,6 +164,30 @@ class _Pump(QObject):
         self._turn = 0
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
+        # a zoom is written to the settings once the wheel has stopped
+        self._size = None
+        self._save_size = QTimer(self)
+        self._save_size.setSingleShot(True)
+        self._save_size.setInterval(600)
+        self._save_size.timeout.connect(self._store_size)
+        settings.add_listener(_on_settings_changed)
+
+    # ---- one text size for every terminal
+    def set_size(self, size: int) -> None:
+        for term in self._live():
+            term.set_font_size(size)
+
+    def zoom(self, size: int) -> None:
+        """The user changed the size in a terminal: all take it, and it is kept
+        (Settings › Terminal font size)."""
+        self._size = max(MIN_FONT_SIZE, min(int(size), MAX_FONT_SIZE))
+        self.set_size(self._size)
+        self._save_size.start()
+
+    def _store_size(self) -> None:
+        size, self._size = self._size, None
+        if size is not None:
+            settings.save({"term_font_size": size})
 
     def add(self, term) -> None:
         self._terms.append(weakref.ref(term))
@@ -212,6 +240,14 @@ class _Pump(QObject):
 _PUMP = None
 
 
+def _on_settings_changed(keys) -> None:
+    """The size was set in Settings, or by a host program."""
+    if "term_font_size" not in keys or _PUMP is None or not shiboken6.isValid(_PUMP):
+        return
+    if QThread.currentThread() == _PUMP.thread():
+        _PUMP.set_size(settings.term_font_size())
+
+
 def _pump() -> _Pump:
     global _PUMP
     if _PUMP is None or not shiboken6.isValid(_PUMP):
@@ -246,7 +282,6 @@ class Vt100Terminal(QWidget):
         self.on_reconnect = None        # optional hook for Shift+R when disconnected
         self.reconnect_armed = False    # when True, Shift+R / Ctrl+R reconnect
         self.cols, self.rows = cols, rows
-        from . import settings
         try:
             scrollback = int(settings.get("term_scrollback") or 10000)
         except (TypeError, ValueError):
@@ -412,7 +447,8 @@ class Vt100Terminal(QWidget):
         return font
 
     def set_font_size(self, size: int):
-        """Live zoom (Ctrl+wheel): re-measure the cell and re-fit the grid."""
+        """Draw this terminal at *size*: re-measure the cell and re-fit the grid.
+        (The user's zoom is :meth:`_Pump.zoom`: it reaches every terminal.)"""
         size = max(6, min(int(size), 40))
         if size == self._font_size:
             return
@@ -688,7 +724,7 @@ class Vt100Terminal(QWidget):
             return
         steps = dy // 120 or (1 if dy > 0 else -1)
         if event.modifiers() & Qt.ControlModifier:
-            self.set_font_size(self._font_size + (1 if steps > 0 else -1))
+            _pump().zoom(self._font_size + (1 if steps > 0 else -1))
         else:
             self._scroll_lines(steps * 3)        # 3 lines per wheel notch
 
@@ -954,6 +990,16 @@ class Vt100Terminal(QWidget):
         if key == Qt.Key_F4 and mods & Qt.AltModifier:
             event.ignore()               # let the window close
             return
+        if ctrl and not mods & Qt.AltModifier:      # (AltGr is Ctrl+Alt)
+            # Ctrl+Plus is Ctrl+Shift+= on some keyboards
+            step = (1 if key == Qt.Key_Plus or (key == Qt.Key_Equal and not shift)
+                    else -1 if key == Qt.Key_Minus and not shift else 0)
+            if step:
+                _pump().zoom(self._font_size + step)
+                return
+            if key == Qt.Key_0 and not shift:
+                _pump().zoom(settings.DEFAULTS["term_font_size"])
+                return
         if ctrl and shift:
             if key == Qt.Key_C:
                 self.copy_selection()
@@ -1155,7 +1201,6 @@ class Vt100Terminal(QWidget):
             pass
 
     def _confirm_multiline(self, text: str) -> bool:
-        from . import settings
         if not settings.get("confirm_multiline_paste"):
             return True
         lines = text.rstrip("\n").count("\n") + 1
@@ -1279,7 +1324,6 @@ class Vt100Terminal(QWidget):
     def _export_look(self):
         """How the terminal looks, for a coloured save: colours, font, and
         whether keyword colouring is on (read on the GUI thread)."""
-        from . import settings
         return {"font": self._font_family, "size": self._font_size,
                 "highlight": bool(settings.get("highlight_keywords"))}
 

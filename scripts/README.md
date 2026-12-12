@@ -144,13 +144,12 @@ pane (with Clear / Save log). Opens the docs on first launch.
 ```bash
 pip install "shellcentral[gui]" pyinstaller
 python scripts/build_exe.py            # -> dist/shellcentral-gui/ and shellcentral/bin/shellcentral-gui.zip
-python scripts/build_exe.py --onefile  # -> dist/shellcentral-gui.exe (the GitHub release download)
 ```
 The wheel ships the one-folder app zipped; it is unpacked once per version, on
 first use, to `%LOCALAPPDATA%\Shell Central\app-<version>\` and started from there
 (`shellcentral/bundled.py`): the Desktop and Start-menu shortcuts run it, and so does
-`shellcentral-gui` where PySide6 is missing. The single-file exe unpacks itself to the
-temporary folder on every start, so it opens slower.
+`shellcentral-gui` where PySide6 is missing. The GitHub release carries the same zip
+for a PC without Python: unpack it anywhere and start `shellcentral-gui.exe`.
 The bundled `shellcentral/assets/icon.ico` (a hub of six devices around a `>_`
 prompt) is used as the executable and window icon. `python scripts/draw_icon.py`
 draws it, every size from its own master, and writes the icon files of the package

@@ -179,8 +179,8 @@ with exit code 2 and the reason on stderr, before anything is sent on stdout.
 The exe ships in the wheel zipped with the rest of its app
 (`shellcentral/bin/shellcentral-gui.zip`, Windows); `shellcentral.bundled.ensure_app()`
 unpacks it once per version to `%LOCALAPPDATA%\Shell Central\app-<version>\` and
-returns its path. It needs no Python. The single-file `shellcentral-gui.exe` of a
-GitHub release takes the same options.
+returns its path. It needs no Python. The GitHub release carries the
+same app as a zip, for a host that ships it itself.
 
 **The keyboard.** (`--hosting child`; an `owned` window is activated by a click, as
 any window.) A click inside Shell Central gives it the keyboard (it joins its
@@ -594,6 +594,7 @@ Action names:
 | `ssh_server` | Set up an OpenSSH server (this PC or a remote one) |
 | `settings` | Settings dialog |
 | `help` | Documentation |
+| `about` | About Shell Central: the version, who made it, the licence |
 
 ```python
 toolbar = self.addToolBar("Bench")

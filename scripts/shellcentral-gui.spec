@@ -4,7 +4,6 @@ PyInstaller spec for the one-FOLDER Shell Central GUI build: the bundled app the
 wheel ships, zipped (shellcentral/bin/shellcentral-gui.zip, see shellcentral/bundled.py).
 
     python scripts/build_exe.py            # uses this spec, then zips the app
-    python scripts/build_exe.py --onefile  # single .exe (no spec; slower startup)
 
 Run from the repo root so the relative paths below resolve. Output:
     dist/shellcentral-gui/shellcentral-gui.exe and dist/shellcentral-gui/_internal/
@@ -74,7 +73,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     console=False,
     disable_windowed_traceback=False,
     icon=ICON,
@@ -87,7 +86,6 @@ coll = COLLECT(
     a.zipfiles,
     a.datas,
     strip=False,
-    upx=True,
-    upx_exclude=[],
+    upx=False,
     name="shellcentral-gui",
 )
