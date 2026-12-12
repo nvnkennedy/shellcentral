@@ -10,6 +10,7 @@ open, and for a host that hides Shell Central's sessions: the window says so
 Beside it, in the middle of the rest, a card: the program's name, four tiles (New
 SSH session, New serial session, Local terminal, Set up SSH server) and the
 shortcuts as keys, read from the window's actions (MainWindow.shortcut_hints).
+The name, the Shortcuts heading and the shortcuts as one block are centred on it.
 File › Start page opens the page as a tab of its own while sessions are open.
 
 The card is as wide as there is room, up to CARD_WIDTH. Its text is never cut:
@@ -55,6 +56,7 @@ _CARD_MARGINS_SMALL = (16, 14, 16, 14)
 _TILE_MARGINS = (12, 10, 10, 10)
 _TILE_GAP = 10              # between a tile's icon and its words, and between tiles
 _TILE_MIN_WIDTH = 170       # a tile with its line of text: narrower, the line is a column
+_KEY_GAP = 28               # between the two columns of shortcuts
 _TILE_MIN_HEIGHT = 70
 _TILE_MIN_HEIGHT_BRIEF = 60  # a tile with its title only: the icon and its margins
 
@@ -540,6 +542,7 @@ class StartPage(QWidget):
         self.header, head = _part()
         name = QLabel("Shell Central")
         name.setObjectName("startName")
+        name.setAlignment(Qt.AlignCenter)
         name.setWordWrap(True)
         font = name.font()
         font.setBold(True)                   # (a host's own look; else the stylesheet's)
@@ -576,18 +579,27 @@ class StartPage(QWidget):
         self.keys, keys = _part(top=14)
         caption = QLabel("Shortcuts")
         caption.setObjectName("startCaption")
+        caption.setAlignment(Qt.AlignCenter)
         font = caption.font()
         font.setBold(True)
         caption.setFont(font)
         keys.addWidget(caption)
         keys.addSpacing(6)
-        self._key_grid = QGridLayout()
-        self._key_grid.setHorizontalSpacing(16)
+        # one block as wide as its words, in the middle (see _fit_keys)
+        block = self._key_block = QWidget()
+        block.setObjectName("startPart")
+        self._key_grid = QGridLayout(block)
+        self._key_grid.setContentsMargins(0, 0, 0, 0)
+        self._key_grid.setHorizontalSpacing(_KEY_GAP)
         self._key_grid.setVerticalSpacing(7)
-        for column in (0, 1):
-            self._key_grid.setColumnStretch(column, 1)
-        keys.addLayout(self._key_grid)
+        middle = QHBoxLayout()
+        middle.setContentsMargins(0, 0, 0, 0)
+        middle.addStretch(1)
+        middle.addWidget(block)
+        middle.addStretch(1)
+        keys.addLayout(middle)
         self._hints = []
+        self._key_cells = []
         card.addWidget(self.keys)
 
         across = QHBoxLayout()
@@ -611,6 +623,7 @@ class StartPage(QWidget):
             return
         self._hints = hints
         grid = self._key_grid
+        self._key_cells = []
         while grid.count():
             old = grid.takeAt(0).widget()
             old.hide()
@@ -621,12 +634,34 @@ class StartPage(QWidget):
             line = QHBoxLayout(cell)
             line.setContentsMargins(0, 0, 0, 0)
             line.setSpacing(8)
-            line.addWidget(_Key(keys), 0, Qt.AlignVCenter)
+            key = _Key(keys)
+            line.addWidget(key, 0, Qt.AlignVCenter)
             words = QLabel(text)
             words.setObjectName("startKeyText")
             words.setWordWrap(True)
             line.addWidget(words, 1)
             grid.addWidget(cell, i // 2, i % 2)
+            self._key_cells.append((cell, key, words))
+
+    def _fit_keys(self, room):
+        """The shortcuts' two columns as wide as their longest line; where that is
+        more than *room*, their words wrap, the one with more to give first."""
+        wide, least = [0, 0], [0, 0]
+        for i, (_cell, key, words) in enumerate(self._key_cells):
+            for label in (key, words):
+                label.ensurePolished()           # the stylesheet's font
+            before = key.sizeHint().width() + 8 + 1
+            advance = words.fontMetrics().horizontalAdvance
+            wide[i % 2] = max(wide[i % 2], before + advance(words.text()))
+            least[i % 2] = max(least[i % 2], before + max(map(advance, words.text().split())))
+        over = sum(wide) + _KEY_GAP - room
+        for at in sorted((0, 1), key=lambda n: least[n] - wide[n]):
+            less = max(0, min(over, wide[at] - least[at]))
+            wide[at] -= less
+            over -= less                     # (still some: too narrow for the shortcuts)
+        for i, (cell, _key, _words) in enumerate(self._key_cells):
+            cell.setFixedWidth(max(1, wide[i % 2]))
+        self._key_block.setFixedWidth(max(1, sum(wide) + _KEY_GAP))
 
     # ---- which layout fits ------------------------------------------------
     def _use_layout(self, name):
@@ -776,6 +811,7 @@ class StartPage(QWidget):
         columns = next((n for n, each in options if inner >= n * each + (n - 1) * _TILE_GAP),
                        1)
         self._place_tiles(columns)
+        self._fit_keys(inner)
 
     def _balance_scroll_bar(self):
         """Half the scroll bar's width moved from the right margin to the left

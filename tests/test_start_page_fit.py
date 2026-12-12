@@ -18,7 +18,8 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QPoint, QRect  # noqa: E402
+from PySide6.QtCore import QPoint, QRect, Qt  # noqa: E402
+from PySide6.QtGui import QFontInfo  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QGridLayout, QLabel, QLayout,  # noqa: E402
                                QMainWindow, QScrollArea, QStatusBar, QToolBar, QToolButton)
@@ -30,7 +31,8 @@ ROOT = os.path.dirname(HERE)
 # at 100 % and at 125 % (1093 x 614 and 1536 x 864 logical), less the taskbar and
 # the title bar; a host window of 1093 x 546; smaller windows.
 SIZES = [(1366, 737), (1093, 583), (1093, 546), (1920, 1049), (1536, 833),
-         (1200, 780), (900, 600), (760, 520), (640, 480)]
+         (1200, 780), (900, 600), (760, 520), (640, 480),
+         (1366, 700), (1920, 1000), (2560, 1400)]
 
 
 def settle():
@@ -83,6 +85,66 @@ def side_problems(page):
             else part.minimumSizeHint().height()
         if not side.rect().contains(box) or box.height() < need:
             problems.append(f"{part.objectName()}: {box} (needs {need} px) in {side.size()}")
+    return problems
+
+
+def ink(image, box, ratio):
+    """The first and the last column (logical px) of *box* in *image* with
+    anything on the background."""
+    left, right = round(box.left() * ratio), round((box.right() + 1) * ratio) - 1
+    rows = range(round(box.top() * ratio), round((box.bottom() + 1) * ratio))
+    under = image.pixel(left, rows[0])
+    marked = [x for x in range(left, right + 1) if any(image.pixel(x, y) != under for y in rows)]
+    return (marked[0] / ratio, (marked[-1] + 1) / ratio) if marked else (None, None)
+
+
+def off_centre(page):
+    """What on the page is not in the middle: the card in the room beside the
+    sessions (the room left and right of it, and above and below it, differ by 1 px
+    at most); on the card the name, the Shortcuts heading and the shortcuts as one
+    block; the dashed card's words in it. In Windows' own font the text is also
+    measured as it is painted (a letter's side room may differ by a pixel or two;
+    the stand-in test font's is wide)."""
+    settle()
+    problems = []
+    card = page.card
+    area = card_area(page, page)
+    box = QRect(card.mapTo(page, QPoint(0, 0)), card.size())
+    across, down = scroll_bars(page)
+    for scrolls, before, after, way in (
+            (across, box.left() - area.left(), area.right() - box.right(), "left / right"),
+            (down, box.top() - area.top(), area.bottom() - box.bottom(), "above / below")):
+        if not scrolls and abs(before - after) > 1:
+            problems.append(f"the card has {before} / {after} px {way}")
+
+    def painted(holder, parts, what):
+        shown = [p for p in parts if p.isVisibleTo(holder)]
+        if not shown:
+            return
+        left = min(p.mapTo(holder, QPoint(0, 0)).x() for p in shown)
+        right = holder.width() - max(p.mapTo(holder, QPoint(p.width(), 0)).x() for p in shown)
+        if abs(left - right) > 1:
+            problems.append(f"{what}: {left} / {right} px beside it")
+        if len(shown) == 1 and not shown[0].alignment() & Qt.AlignHCenter:
+            problems.append(f"{what}: its text is not centred")
+        if QFontInfo(shown[0].font()).family() != "Segoe UI":
+            return
+        image = holder.grab().toImage()
+        ratio = image.devicePixelRatio()
+        box = QRect()
+        for part in shown:
+            box = box.united(QRect(part.mapTo(holder, QPoint(0, 0)), part.size()))
+        first, last = ink(image, box, ratio)
+        if abs(first - (holder.width() - last)) > 3:
+            problems.append(f"{what}: {first} px left, {holder.width() - last} px right of it")
+    painted(card, [page.findChild(QLabel, "startName")], "the name")
+    painted(card, [label for label in card.findChildren(QLabel, "startCaption")], "Shortcuts")
+    painted(card, card.findChildren(QLabel, "startKey")
+            + card.findChildren(QLabel, "startKeyText"), "the shortcuts")
+    empty = page.side.empty
+    if empty.isVisibleTo(page):
+        for label in (empty.title, empty.text):
+            painted(empty, [label], label.text()[:16])
     return problems
 
 
@@ -193,7 +255,7 @@ def check_window(win, top, sizes, label):
             failures.append(f"{where}: the card is {dx:+.1f} px off the middle across")
         if abs(dy) > 1:
             failures.append(f"{where}: the card is {dy:+.1f} px off the middle up and down")
-        failures += [f"{where}: {p}" for p in cut_text(win._home)]
+        failures += [f"{where}: {p}" for p in cut_text(win._home) + off_centre(win._home)]
     return failures
 
 
@@ -288,7 +350,7 @@ def slot_failures(saved, expect=None):
             try:
                 if any(scroll_bars(page)):
                     failures.append(f"{where}: a scroll bar")
-                failures += [f"{where}: {p}" for p in cut_text(page)]
+                failures += [f"{where}: {p}" for p in cut_text(page) + off_centre(page)]
                 card = QRect(page.card.mapTo(page, QPoint(0, 0)), page.card.size())
                 area = card_area(page, page)
                 dx = (card.left() + card.right()) / 2 - (area.left() + area.right()) / 2
@@ -535,6 +597,66 @@ def test_the_card_is_centred_right_after_opening_and_after_the_last_tab_closes(
     finally:
         win.hide()
         win.deleteLater()
+
+
+def centre_failures():
+    """The page in the window's content and as a tab, with nothing and with some
+    sessions saved, the panel closed, floating and pinned, after a theme change
+    and at every few pixels of width and height, through every layout."""
+    from shellcentral.gui import settings
+    from shellcentral.gui.start_page import LAYOUTS
+    failures = []
+    win = desktop_window()
+    win.resize(1366, 700)
+    real, saved_before = win._all_sessions, list(win.store.sessions)
+    try:
+        for saved in (0, 4):
+            win.store.sessions = some_sessions(saved)
+            win.refresh_sessions()
+            for name in ("light", "dark"):
+                win.set_theme(name)
+                for panel in ("closed", "floating", "pinned"):
+                    win._set_sessions_pinned(panel == "pinned")
+                    win.toggle_sidebar(panel != "closed")
+                    failures += [f"{saved} saved, {name}, {panel}: {p}"
+                                 for p in off_centre(win._home)]
+                win.toggle_sidebar(False)
+        win._set_sessions_pinned(False)
+        page, seen = win._home, set()
+        for width, height in ([(w, 700) for w in range(1200, 500, -13)]
+                              + [(1100, h) for h in range(720, 180, -11)]
+                              + [(719, h) for h in range(460, 320, -9)]):
+            win.resize(width, height)
+            failures += [f"{win.width()}x{win.height()} {page.layout_name}: {p}"
+                         for p in off_centre(page)]
+            seen.add(page.layout_name)
+        assert seen == set(LAYOUTS), seen
+        from test_turboadb_layout import _Page
+        win.resize(1366, 700)
+        tab = _Page()
+        win._host_session_widget(tab, "fake", name="fake")
+        win.open_home()
+        for name in ("light", "dark"):
+            win.set_theme(name)
+            failures += [f"the Start tab, {name}: {p}" for p in off_centre(win._start_tab)]
+        win._close_tab(win.tabs.indexOf(win._start_tab))
+        win._close_session_widget(tab)
+        assert real() == []
+    finally:
+        win.store.sessions = saved_before
+        win.hide()
+        win.deleteLater()
+        settings.save({"theme": "dark", "sessions_pinned": False})
+    settle()
+    return failures
+
+
+@pytest.mark.parametrize("scale", [1, 1.25])
+def test_the_welcome_text_is_in_the_middle_on_every_screen(tmp_path, scale):
+    """The name and the Shortcuts heading stood at the card's left edge, the
+    shortcuts in two columns as wide as the card."""
+    failures = run_scaled(tmp_path, scale, "t.centre_failures()")
+    assert not failures, "\n".join(failures[:40])
 
 
 def font_change_failures():
