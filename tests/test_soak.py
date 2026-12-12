@@ -13,6 +13,7 @@ from __future__ import annotations
 import ctypes
 import os
 import random
+import sys
 import threading
 import time
 
@@ -118,8 +119,11 @@ def open_session(central, server):
 
 @pytest.mark.parametrize("host_styles", ["application", "window"])
 @pytest.mark.parametrize("theme_of_tool", ["own", "inherit"])
-def test_soak_inside_a_host(qapp, quiet_settings, flooding, host_styles, theme_of_tool):
+def test_soak_inside_a_host(qapp, quiet_settings, flooding, host_styles, theme_of_tool,
+                            monkeypatch):
     from shellcentral.gui import ShellCentralWidget, qtutil
+    errors = []                          # what escapes a slot ends here
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(repr(exc[1])))
     dice = random.Random(20261212)
     host = QMainWindow()
     page = QWidget()
@@ -138,7 +142,7 @@ def test_soak_inside_a_host(qapp, quiet_settings, flooding, host_styles, theme_o
             layout.addWidget(central)
             sessions = [open_session(central, flooding) for _ in range(2)]
             sessions.append(central.open_local_terminal())
-            assert wait_until(lambda: all(s.state == "connected" for s in sessions[:2]))
+            assert wait_until(lambda both=sessions[:2]: all(s.state == "connected" for s in both))
             for session in sessions[:2]:
                 logs = session.widget.logs_tab
                 logs.cmd.setEditText("soak-flood")
@@ -180,6 +184,7 @@ def test_soak_inside_a_host(qapp, quiet_settings, flooding, host_styles, theme_o
         qapp.setStyleSheet("")
         host.deleteLater()
         QTest.qWait(20)
+    assert errors == []
     used = stack_used()
     if ROUNDS > 1:
         print(f"\n{host_styles}/{theme_of_tool}: {ROUNDS} rounds, slowest restyle "
