@@ -237,6 +237,7 @@ class PinnedCell(QFrame):
         name = split_view.session_name(window, self.session)
         where = address(self.session)
         self.name.setText(name)
+        self.setAccessibleName(name)     # (whose Maximise, Unpin and pages these are)
         self.address.setText("" if where == name else where)
         state = window._states.get(self.session, "ok")
         self.dot.set_state(state)

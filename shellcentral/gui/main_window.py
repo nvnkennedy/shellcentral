@@ -178,6 +178,7 @@ class MainWindow(QMainWindow):
         self._title_numbers = {}         # session name -> the last "(n)" its tabs got
         self._work_area_saved = None     # what F11 hid, to bring back
         self._pins = []                  # the pinned sessions, in the order of the grid
+        self._pins_said = ""             # what the status bar said of them last
         self._grid = None                # the Pinned tab, while they are side by side
         self._watched_window = None      # whose screenChanged, and the screen whose
         self._watched_screen = None      # signals, _room_may_have_changed hears
@@ -1274,7 +1275,10 @@ class MainWindow(QMainWindow):
         page = self.tabs.widget(index)
         self._follow_split_focus(self._holds_sessions(page))
         if self._hosting is None:        # else _host_session_widget announces it
-            self._announce(self._session_in(page))
+            page = self._session_in(page)
+            # (the tab in front gets another index when one before it closes)
+            if page is not getattr(self, "_announced", None):
+                self._announce(page)
 
     def _announce(self, page) -> None:
         """Say which page (session) is now in front: current_page_changed."""
@@ -2018,7 +2022,7 @@ class MainWindow(QMainWindow):
         if self.is_pinned(session):
             self._pins.remove(session)
             self._sync_pins()
-            self._pins_changed()
+            self._pins_changed(asked=True)
             self.log_panel.append(f"[OK] Unpinned '{name}'")
             return False
         if not self.can_pin(session):
@@ -2039,18 +2043,19 @@ class MainWindow(QMainWindow):
                    f"Pinned sessions are side by side when {where} has {self._ROOM.width()} × "
                    f"{self._ROOM.height()} of room; until then they are tabs.")
             self.notify(f"Pinned '{name}'. {why}", "info")
-        self._pins_changed()
+        self._pins_changed(asked=True)
         return True
 
     def apply_sessions_layout(self) -> None:
         """Settings › Appearance › Sessions changed: follow it at once."""
         self._sync_pins()
+        self._pins_changed()             # (the status bar names the setting)
 
     @staticmethod
     def _sessions_layout() -> str:
         from . import settings as _s
         value = _s.get("sessions_layout")
-        return value if value in dict(_s.SESSIONS_LAYOUTS) else "auto"
+        return value if value in [v for v, _label in _s.SESSIONS_LAYOUTS] else "auto"
 
     def _in_grid(self, session) -> bool:
         return self._grid is not None and self._grid.cell(session) is not None
@@ -2081,7 +2086,9 @@ class MainWindow(QMainWindow):
         grid = self._grid
         if (grid.sessions() if grid is not None else []) == want:
             return
-        front = self._session_in(self.tabs.currentWidget())
+        front = self.tabs.currentWidget()
+        if not getattr(front, "is_split_tab", False):    # (the Split tab stays itself)
+            front = self._session_in(front)
         stay = bool(want) and grid is not None and self.tabs.currentWidget() is grid
         focus = QApplication.focusWidget() or self.window().focusWidget()
         ours = focus is not None and self.isAncestorOf(focus)
@@ -2110,7 +2117,7 @@ class MainWindow(QMainWindow):
         if announce:
             self._announce_if_changed()
         self._refresh_tab_icons()
-        self._sync_pin_buttons()
+        self._pins_changed()
 
     def _keep_focus(self, widget, ours) -> None:
         """The keyboard back to *widget*, which had it before sessions moved
@@ -2137,15 +2144,21 @@ class MainWindow(QMainWindow):
             self._pins.remove(session)
             self._sync_pins(announce=False)
 
-    def _pins_changed(self) -> None:
-        """Say what is pinned: the status bar, the tabs' tooltips, the Pin buttons."""
+    def _pins_changed(self, asked=False) -> None:
+        """Say what is pinned: the status bar, the tabs' tooltips, the Pin buttons.
+        *asked*: the user has just pinned or unpinned something."""
         count = len(self._pins)
+        bar, said = self.statusBar(), self._pins_said
         if count and self._grid is not None:
             from . import settings as _s
             label = dict(_s.SESSIONS_LAYOUTS)[self._sessions_layout()]
-            self.statusBar().showMessage(
-                f"{count} session{'s' if count != 1 else ''} pinned · Settings › Appearance › "
-                f"Sessions: {label}")
+            self._pins_said = (f"{count} session{'s' if count != 1 else ''} pinned · "
+                               f"Settings › Appearance › Sessions: {label}")
+            # over what it said before, or nothing: other news stays for its time
+            if asked or bar.currentMessage() in ("", said):
+                bar.showMessage(self._pins_said)
+        elif said and bar.currentMessage() == said:
+            bar.clearMessage()
         self._sync_pin_buttons()
 
     def _sync_pin_buttons(self) -> None:
