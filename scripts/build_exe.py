@@ -4,19 +4,18 @@ Build the Shell Central Qt (PySide6) app for Windows, with its icon, using
 PyInstaller.
 
     pip install "shellcentral[gui]" pyinstaller
-    python scripts/build_exe.py            # the bundled app, for the wheel
-    python scripts/build_exe.py --onefile  # one exe, for the GitHub release page
+    python scripts/build_exe.py
 
-Output:
-    the bundled app: dist/shellcentral-gui/ (shellcentral-gui.exe and _internal/),
-                     zipped to shellcentral/bin/shellcentral-gui.zip - the wheel ships
-                     that, and shellcentral.bundled unpacks it once per version to
-                     %LOCALAPPDATA%\\Shell Central\\app-<version>\\
-    --onefile:       dist/shellcentral-gui.exe, for a download without Python. It
-                     unpacks itself (about 70 MB) to the temporary folder on
-                     every start, so its window takes seconds longer to come.
+Output: dist/shellcentral-gui/ (shellcentral-gui.exe and _internal/), zipped to
+shellcentral/bin/shellcentral-gui.zip. The wheel ships that, and
+shellcentral.bundled unpacks it once per version to
+%LOCALAPPDATA%\\Shell Central\\app-<version>\\; the GitHub release carries the
+same zip, for a PC without Python (scripts/release.py puts it in dist/).
 
-Both carry the dark-tile icon and a version resource that names them
+Always one folder, and no UPX: antivirus programs take a packed file, and an exe
+that unpacks Python and Qt to the temporary folder on every start, for malware.
+
+The exe carries the dark-tile icon and a version resource that names it
 "Shell Central" (Task Manager shows that name and icon). Run from the repo root.
 """
 
@@ -80,10 +79,7 @@ def zip_app(folder: Path, out: Path) -> None:
     os.replace(tmp, out)
 
 
-def main(argv=None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
-    onefile = "--onefile" in argv
-
+def main() -> int:
     try:
         import PyInstaller  # noqa
     except ImportError:
@@ -92,58 +88,12 @@ def main(argv=None) -> int:
     VERSION_FILE.parent.mkdir(parents=True, exist_ok=True)
     VERSION_FILE.write_text(version_info_text(version()), encoding="utf-8")
     env = dict(os.environ, SHELLCENTRAL_VERSION_FILE=str(VERSION_FILE))
-    if onefile:
-        # Build directly (no spec) for a single-file exe.
-        datas = [
-            (ROOT / "shellcentral" / "assets" / "icon.ico", "shellcentral/assets"),
-            (ROOT / "shellcentral" / "assets" / "icon.png", "shellcentral/assets"),
-            (ROOT / "shellcentral" / "assets" / "icon-light.ico", "shellcentral/assets"),
-            (ROOT / "shellcentral" / "assets" / "icon-light.png", "shellcentral/assets"),
-            (ROOT / "shellcentral" / "setup_openssh_server.ps1", "shellcentral"),
-            (ROOT / "shellcentral" / "README.md", "shellcentral"),
-            (ROOT / "LICENSE", "shellcentral"),          # GPL v3: the text goes with it
-            (ROOT / "shellcentral" / "openssh", "shellcentral/openssh"),
-        ]
-        sep = ";" if os.name == "nt" else ":"
-        cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
-               "--onefile", "--windowed", "--name", "shellcentral-gui",
-               "--icon", str(ICON), "--version-file", str(VERSION_FILE)]
-        for src, dest in datas:
-            cmd += ["--add-data", f"{src}{sep}{dest}"]
-        for mod in ("winrm", "keyring.backends", "requests_ntlm", "spnego"):
-            cmd += ["--hidden-import", mod]
-        # pywinrm ships its own tests (winrm.tests), which import pytest — and
-        # pytest pulls in numpy where it is installed: 12 MB of test tooling the
-        # app never runs. Collecting winrm's submodules must not take them along.
-        # Nor may another Qt binding (one per app). The one-folder build's spec
-        # (shellcentral-gui.spec) excludes the same.
-        for mod in ("winrm.tests", "pytest", "_pytest", "pytestqt", "numpy",
-                    "PyQt5", "PyQt6", "PySide2"):
-            cmd += ["--exclude-module", mod]
-        cmd += ["--collect-submodules", "paramiko",
-                "--collect-submodules", "serial",
-                "--collect-submodules", "pyte",
-                "--collect-submodules", "shellcentral",
-                # WinRM (offline remote install) uses requests_ntlm + spnego,
-                # imported lazily — collect them so the frozen exe has them.
-                "--collect-submodules", "winrm",
-                "--collect-submodules", "requests_ntlm",
-                "--collect-submodules", "spnego",
-                # NB: use the package entry script (absolute `import shellcentral…`),
-                # NOT shellcentral/gui_app.py — running the latter as __main__ breaks
-                # its relative imports ("attempted relative import with no known
-                # parent package").
-                str(ROOT / "scripts" / "gui_entry.py")]
-    else:
-        cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", str(SPEC)]
+    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", str(SPEC)]
 
     print("Running:", " ".join(str(c) for c in cmd))
     rc = subprocess.call(cmd, cwd=str(ROOT), env=env)
     if rc != 0:
         return rc
-    if onefile:
-        print("\nDone. Executable at: dist/shellcentral-gui.exe (for the GitHub release)")
-        return 0
     started = time.monotonic()
     zip_app(APP_DIR, APP_ZIP)
     size = APP_ZIP.stat().st_size / 1e6

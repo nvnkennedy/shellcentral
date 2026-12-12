@@ -99,8 +99,8 @@ with exit code 2 and the reason on stderr, before anything is sent on stdout.
 The exe ships in the wheel zipped with the rest of its app
 (`shellcentral/bin/shellcentral-gui.zip`, Windows); `shellcentral.bundled.ensure_app()`
 unpacks it once per version to `%LOCALAPPDATA%\Shell Central\app-<version>\` and
-returns its path. It needs no Python. The single-file `shellcentral-gui.exe` of a
-GitHub release takes the same options.
+returns its path. It needs no Python. The GitHub release carries the
+same app as a zip, for a host that ships it itself.
 
 **The keyboard.** A click inside Shell Central gives it the keyboard (it joins its
 input to your window's thread, as Windows does for a parent and child window), and

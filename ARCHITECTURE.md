@@ -332,14 +332,14 @@ temporary folder renamed into place, so a half-unpacked app never runs) and star
 it from there. The Desktop and Start-menu shortcuts run `pythonw -m
 shellcentral.bundled`, which starts that app on its own (Task Manager shows its
 program file's icon) and survives updates; `shellcentral-gui` runs it where PySide6
-is missing. The single-file exe (`--onefile`) is for the GitHub release page only:
-it unpacks itself to the temporary folder on every start.
+is missing. The GitHub release carries the same zip for a PC without Python.
+There is no single-file exe and no UPX: antivirus programs take a packed file, or
+an exe that unpacks itself to the temporary folder on every start, for malware.
 
 ```
 python scripts/build_exe.py             # the app, zipped to shellcentral/bin/shellcentral-gui.zip
 python scripts/release.py X.Y.Z --dry-run --wait-ci
 python scripts/release.py X.Y.Z --skip-tests
-python scripts/build_exe.py --onefile   # dist/shellcentral-gui.exe for the GitHub release
 ```
 
 A release is the tip of `main` exactly as CI tested it. `scripts/release.py`

@@ -83,9 +83,14 @@ CI has passed on the commit:
    uploads. twine asks for the PyPI token (or reads `TWINE_PASSWORD`).
 6. **Tag and GitHub release:** the script prints the `git tag` / `git push`
    commands for that commit and a link to a new GitHub release for the tag;
-   the notes are in `build/release-notes-X.Y.Z.md`. Attach the single-file exe,
-   built from that commit with `python scripts/build_exe.py --onefile`
-   (`dist\shellcentral-gui.exe`; the script prints its checksum once it is there).
+   the notes are in `build/release-notes-X.Y.Z.md`. Attach the wheel,
+   the sdist and `dist\ShellCentral-X.Y.Z-win64.zip`, the app for a PC without
+   Python (the script lists them with their checksums). Before that, scan the
+   three with Microsoft Defender.
+
+The app is always built as one folder, without UPX: antivirus programs take a
+packed file, and an exe that unpacks itself to the temporary folder on every
+start, for malware.
 
 Push the one tag, not `--tags`. GitHub's API allows 60 anonymous requests an
 hour; `GITHUB_TOKEN` raises that. `--no-ci-check`, `--no-exe`,
