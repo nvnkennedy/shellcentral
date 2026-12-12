@@ -2551,6 +2551,10 @@ class SSHHandler:
                     while True:
                         end = raw.find(b"\n") + 1
                         if not end:
+                            if begun and len(raw) > self._LINE_PIECE:
+                                # (what is kept back may be the end marker's)
+                                on_line(raw[:-64].decode(encoding, errors="replace"))
+                                del raw[:-64]
                             return None
                         line = bytes(raw[:end])
                         del raw[:end]
@@ -2941,10 +2945,13 @@ class SSHHandler:
         ...     print(line)
         """
         # _status (the GUI's Logs page, stream()): a dict this fills in:
-        # "cancelled", and "exit_code" once the command has ended (-1: none
-        # came). With "interrupt" set in it, stop_event ends the command on
-        # its pty (_end_pty_command) instead of only closing the channel.
+        # "cancelled", and, for a caller that put it in, "exit_code" once the
+        # command has ended (-1: none came). That caller also gets output with
+        # no line end in pieces of _LINE_PIECE. With "interrupt" set in it,
+        # stop_event ends the command on its pty (_end_pty_command) instead of
+        # only closing the channel.
         fired = _cancel_test(cancel)     # a bad cancel fails here, before anything starts
+        page = _status is not None and "exit_code" in _status
         to = self.config.connect_timeout
         chan = self.transport.open_session(timeout=to)
         try:
@@ -2981,7 +2988,7 @@ class SSHHandler:
                     data = chan.recv(65536)
                     if not data:
                         # EOF: command ended (its exit status may come after it)
-                        if _status is not None:
+                        if page:
                             chan.status_event.wait(2.0)
                         break
                     buf += data
@@ -2989,11 +2996,14 @@ class SSHHandler:
                     buf = parts.pop()
                     for ln in parts:
                         yield ln.decode(encoding, errors="replace")
+                    if page and len(buf) > self._LINE_PIECE:
+                        piece, buf = buf, b""
+                        yield piece.decode(encoding, errors="replace")
                 except socket.timeout:
                     if chan.exit_status_ready() and not chan.recv_ready():
                         break
                     continue
-            if _status is not None and chan.exit_status_ready():
+            if page and chan.exit_status_ready():
                 _status["exit_code"] = chan.exit_status
             if buf:
                 yield buf.decode(encoding, errors="replace")
@@ -3004,6 +3014,7 @@ class SSHHandler:
                 pass
 
     _END_WAIT = 1.0              # s a command may take to end after each ask
+    _LINE_PIECE = 1 << 20        # bytes of one line the Logs page takes at once
 
     def _end_pty_command(self, chan, pid: Optional[int] = None,
                          login: bool = False) -> None:
@@ -3015,15 +3026,25 @@ class SSHHandler:
 
         *login*: the command runs in an interactive login shell, which drops
         the rest of its line (our exit) on Ctrl-C, so it is sent again; and
-        the kill goes through such a shell too."""
+        the kill goes through such a shell too. That shell outlives the
+        command, so the channel says nothing about *pid* there: once the shell
+        has printed the end marker the command is gone, its number may be
+        another process's, and nothing is killed."""
+        seen = b""
+
         def ended(wait: float = self._END_WAIT) -> bool:
+            nonlocal seen
             deadline = time.monotonic() + wait
             chan.settimeout(0.1)
             while time.monotonic() < deadline:
                 if chan.closed or chan.exit_status_ready():
                     return True
                 try:
-                    if not chan.recv(65536):     # (what it still prints is dropped)
+                    data = chan.recv(65536)      # (what it still prints is dropped)
+                    if not data:
+                        return True
+                    seen = seen[-16:] + data
+                    if login and b"NDKEND" in seen:
                         return True
                 except socket.timeout:
                     pass
@@ -3031,7 +3052,7 @@ class SSHHandler:
         try:
             chan.sendall(b"\x03")
             if login and not ended(0.3):     # (Ctrl-C flushes what was typed before it)
-                chan.sendall(b"exit\n")
+                chan.sendall(b"echo NDK''END; exit\n")
             if ended():
                 return
             if not pid or pid <= 1:
