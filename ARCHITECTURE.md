@@ -49,6 +49,7 @@ shellcentral/
     ├── main_window.py     menu bar, tab row, Sessions panel, tabs, split view, log,
     │                      status chips, View › Layout, F11 work area
     ├── split_view.py      the Split tab: pages of several sessions side by side
+    ├── pinned_grid.py     the Pinned tab: up to four whole sessions side by side
     ├── session_tabs.py    the tab row and SessionTabs (the tabs' pages, QTabWidget-like)
     ├── sessions_panel.py  the Sessions panel: Open now / Saved
     ├── page_bar.py        a session's pages down its tab's left edge; its rows of buttons
@@ -234,6 +235,41 @@ runs the same `ShellCentralWidget` in a process of its own:
   (`python -m shellcentral.gui`, or the bundled exe) and speaks the protocol.
   `shellcentral/embed_qt.py` is the widget for Qt hosts of any binding around it; it
   imports nothing of `shellcentral.gui`.
+
+## GUI: several sessions on one screen
+
+Two tabs show more than one session, and both only *move* the sessions' widgets
+(no second shell, connection or reader thread):
+
+* **Split** (`split_view.py`) holds single pages. A page is lent; a placeholder
+  keeps its place in its session until it comes back.
+* **Pinned** (`pinned_grid.py`) holds whole sessions, up to four. The session
+  stays in `SessionTabs` with its tab hidden (`send_to` / `bring_back`), so its
+  title, its order and every path that closes it are the same; making it the
+  current tab brings the grid forward with that cell in use. The layout
+  (`arrange`), the icons that stand in for a page's own buttons
+  (`_PageActions`) and the header's parts are the split view's.
+
+Together: a page lives in one place. Pinning a session takes its pages out of the
+Split tab; *Add to split* on a pinned session lends that one page, and its cell
+shows the placeholder; *Split all* leaves out the sessions in the grid, which
+are side by side already.
+
+`MainWindow._pins` is what is pinned; `_sync_pins()` is the one place that makes the
+tabs match it, the `sessions_layout` setting and the room (`_room()`: the
+screen's available geometry for a desktop window, our own size in a host). It is
+called at once for the user's doing, and 300 ms after the last sign that the
+room changed (`QWindow.screenChanged`, the screen's `availableGeometryChanged`,
+`geometryChanged` and `logicalDotsPerInchChanged`, or our resize in a host), with
+a 48 px hysteresis on the way back to tabs. It keeps the session in front and the
+keyboard where they were, and announces nothing when the session in front is the
+same. Terminals take the keyboard as they show, so the grid ignores focus
+changes while it moves cells (`_busy`, `_shown`).
+
+A terminal's size is debounced (90 ms), and a size it has only in passing is not
+taken. When it does get narrower, the lines above the cursor are kept whole and
+show up to the edge (`TermScreen.resize_keeping_cursor`), so a pinned session's
+output is all there again in its own tab.
 
 ## Serial over SSH
 
