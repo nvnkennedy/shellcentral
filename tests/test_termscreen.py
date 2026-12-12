@@ -204,3 +204,34 @@ def test_a_narrower_screen_does_not_cut_the_lines_already_out():
     stream.feed(b"\x1b[2J\x1b[H$ ")                      # cleared is cleared
     screen.resize_keeping_cursor(5, 60)
     assert "".join(shown(screen)).strip() == "$"
+
+
+@pytest.mark.parametrize("typed, line", [
+    (b"\x1b[A\r12345\x1b[K", "12345"),                   # written over, the rest erased
+    (b"\x1b[A\r\x1b[5Cxy", "abcdexyhij"),                # some of it written over
+    (b"\x1b[A\r\x1b[2P", "cdefghij"),                    # characters taken out
+    (b"\x1b[A\r\x1b[2@", "  abcdefgh"),                  # … and put in
+    (b"\x1b[A\r\x1b[2X", "  cdefghij"),                  # … and erased
+    ("\x1b[A\ré".encode(), "ébcdefghij"),
+])
+def test_a_line_written_to_in_a_narrower_screen_ends_at_its_edge(typed, line):
+    """What is kept of a line past the edge belongs to the line as it was: a
+    program that changes the line there means what can be seen (a prompt of two
+    rows, top). The old end came back behind the new text."""
+    screen, stream = make(cols=20, rows=4)
+    stream.feed(b"abcdefghijKLMNOPQRST\r\nother line stays\r\n# ")
+    screen.resize_keeping_cursor(4, 10)
+    stream.feed(b"\x1b[A" + typed)
+    assert shown(screen)[0] == line
+    screen.resize_keeping_cursor(4, 20)
+    assert shown(screen)[0] == line and shown(screen)[1] == "other line stays"
+
+
+def test_a_kept_end_goes_with_its_line_after_a_full_screen_program():
+    """The same for a line from before vim, in a window made narrower under it."""
+    screen, stream = make(cols=20, rows=4)
+    stream.feed(b"abcdefghijKLMNOPQRST\r\n# \x1b[?1049hvim")
+    screen.resize_keeping_cursor(4, 10)
+    stream.feed(b"\x1b[?1049l\x1b[A\r12345\x1b[K")
+    screen.resize_keeping_cursor(4, 20)
+    assert shown(screen)[0] == "12345"
