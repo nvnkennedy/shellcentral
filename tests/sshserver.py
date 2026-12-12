@@ -170,6 +170,128 @@ class StubSFTP(paramiko.SFTPServerInterface):
         return paramiko.SFTP_OK
 
 
+class LogTarget:
+    """What the Logs page finds on a target: scripted answers to its look at
+    the target and to its log commands (``server.log_target = LogTarget(...)``).
+
+    The login's home folder does not exist (a head unit's root): sshd says so
+    before the command's own output, and there is no ~/.profile (nor, with
+    *etc_profile* False, an /etc/profile). Its sh ends when ``.`` cannot read
+    its file, as POSIX has it. A command that follows runs until Ctrl-C (unless
+    it is *deaf* to it), a kill of its process, or the channel's close."""
+
+    NOISE = b"Could not chdir to home directory /root: No such file or directory\r\n"
+    PID = 4242
+
+    def __init__(self, system, tools=(), files=(), dmesg_follow=False,
+                 etc_profile=False, deaf=False, answers=True):
+        self.system, self.tools, self.files = system, dict(tools), list(files)
+        self.dmesg_follow, self.etc_profile = dmesg_follow, etc_profile
+        self.deaf, self.answers = deaf, answers
+        self.probes, self.commands = [], []      # the exec strings, by kind
+        self.shell_probes = []                   # the look, when a login shell took it
+        self.ran = []                            # the log command of each
+        self.ends = []                           # how each that follows ended
+        self.killed = threading.Event()
+
+    def run(self, channel, cmd, finish):
+        if cmd.startswith("kill "):
+            self.kill(cmd)
+            finish(channel, 0)
+        elif "shellcentral-target-begin" in cmd:
+            self.probes.append(cmd)
+            channel.sendall(self._look().encode())
+            finish(channel, 0)
+        else:
+            self.commands.append(cmd)
+            self._log_command(channel, cmd, finish)
+
+    def kill(self, cmd):
+        if str(self.PID) in cmd:
+            self.killed.set()
+
+    def in_shell(self, channel, text):
+        """*text*, evaluated by the QNX login shell: its exit code, "int" when
+        Ctrl-C ended it, "quit" when the channel went; None: not one of ours."""
+        code = []
+
+        def finish(_channel, status):
+            code.append(status)
+        if text.startswith("kill "):
+            self.kill(text)
+            return 0
+        if "shellcentral-target-begin" in text:
+            self.shell_probes.append(text)
+            channel.sendall(self._look().replace("\n", "\r\n").encode())
+            return 0
+        if "#shellcentral-logs" not in text:
+            return None
+        self.commands.append(text)
+        ended = len(self.ends)
+        self._log_command(channel, text, finish)
+        if not code:
+            return "quit"
+        return "int" if self.ends[ended:][-1:] == ["ctrl-c"] else code[0]
+
+    def _look(self):
+        if not self.answers:
+            return "go away\n"
+        out = ["shellcentral-target-begin", f"os {self.system}", "uname 0"]
+        out += [f"tool {name} {path}" for name, path in self.tools.items()]
+        for name in self.files:
+            out += [f"file {name}", f"read {name}"]
+        if self.dmesg_follow:
+            out.append("follow dmesg")
+        return "\n".join([*out, "shellcentral-target-end", ""])
+
+    def _log_command(self, channel, cmd, finish):
+        if "$$" in cmd:                          # (sshd's line: an exec's)
+            channel.sendall(self.NOISE)
+        for part in cmd.split(";"):              # "." without a look at the file first
+            part = part.strip()
+            if (part.startswith(". $HOME") or part.startswith(". /etc/profile")
+                    and not self.etc_profile):
+                finish(channel, 1)
+                return
+        if "#shellcentral-logs" in cmd:
+            tag = re.search(r"#shellcentral-logs(\S*) ", cmd).group(1)
+            channel.sendall(f"#shellcentral-logs{tag} {self.PID}\r\n".encode())
+        line = re.split("; |\n", cmd)[-1]
+        self.ran.append(line)
+        words = line.split()
+        paths = {**self.tools, **{path: path for path in self.tools.values()}}
+        if words[0] not in paths:
+            channel.sendall(f"sh: {words[0]}: not found\r\n".encode())
+            finish(channel, 127)
+            return
+        if "--bad" in words:
+            channel.sendall(b"unknown option --bad\r\n")
+            finish(channel, 3)
+            return
+        channel.sendall(f"{words[0].rsplit('/', 1)[-1]} line 1\r\n".encode())
+        if not {"-f", "-w", "-F"} & set(words):
+            finish(channel, 0)
+            return
+        channel.settimeout(0.05)
+        while True:
+            if self.killed.is_set():
+                self.ends.append("killed")
+                finish(channel, 143)
+                return
+            try:
+                data = channel.recv(100)
+            except socket.timeout:
+                continue
+            if not data:
+                self.ends.append("closed")
+                return
+            if b"\x03" in data:
+                self.ends.append("ctrl-c, ignored" if self.deaf else "ctrl-c")
+                if not self.deaf:
+                    finish(channel, 130)
+                    return
+
+
 class Server(paramiko.ServerInterface):
     """Scripted server behaviour + a record of what clients did."""
 
@@ -201,10 +323,12 @@ class Server(paramiko.ServerInterface):
         # a QNX head unit: an exec session cannot start programs ("sh: uname:
         # cannot execute"), an interactive login shell can (see _qnx_shell)
         self.qnx = False
+        self.shell_exits = 0             # how many times it was left with exit
         self.shell_lines = []            # what the QNX shell was sent, line by line
         # called (on the server's thread) when a password is refused: a test
         # closes the connection there, as a server at MaxAuthTries does
         self.on_refusal = None
+        self.log_target = None           # a LogTarget: what the Logs page finds
         self.sftp_delay = 0.0            # s an SFTP remove takes (a slow link)
 
     # ---- auth ----
@@ -315,11 +439,20 @@ class Server(paramiko.ServerInterface):
             elif part.startswith("export "):
                 state["status"] = 0
             elif part == "exit":
+                self.shell_exits += 1
                 return "exit"
             elif part == "quit-now":
                 return "quit"
             elif part.startswith("eval "):
-                for line in shlex.split(part[5:])[0].split("\n"):
+                text = shlex.split(part[5:])[0]
+                ours = (self.log_target.in_shell(channel, text)
+                        if self.log_target is not None else None)
+                if isinstance(ours, str):
+                    return ours
+                if ours is not None:
+                    state["status"] = ours
+                    return None
+                for line in text.split("\n"):
                     for piece in parts_of(line):
                         stop = run(piece)
                         if stop:
@@ -367,6 +500,8 @@ class Server(paramiko.ServerInterface):
                         if stop == "quit":
                             channel.close()
                             return
+                        if stop == "int":      # Ctrl-C drops the rest of the line
+                            break
                     if state["prompt"]:
                         channel.sendall(state["prompt"].encode())
         except Exception:
@@ -378,6 +513,9 @@ class Server(paramiko.ServerInterface):
             if self.qnx:
                 channel.sendall_stderr(f"sh: {cmd.split()[0]}: cannot execute\n".encode())
                 self._finish(channel, 126)
+                return
+            if self.log_target is not None:
+                self.log_target.run(channel, cmd, self._finish)
                 return
             sudo = _SUDO_RE.match(cmd)
             if sudo:

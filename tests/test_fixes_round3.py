@@ -72,7 +72,7 @@ class _OneShot:
     def __init__(self, count):
         self.count = count
 
-    def iter_lines(self, command, stop_event=None, get_pty=True):
+    def iter_lines(self, command, stop_event=None, get_pty=True, **_more):
         for i in range(self.count):
             yield f"boot[{i}]: message {i}"
 

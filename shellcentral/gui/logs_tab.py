@@ -3,23 +3,28 @@ pick or type a follow command, filter by regex, pause, clear, save."""
 
 from __future__ import annotations
 
+import logging
+import os
 import re
 import threading
 import time
 from collections import deque
 
 from PySide6.QtCore import Qt, QThread, Signal, QTimer
-from PySide6.QtGui import (QColor, QFont, QKeySequence, QSyntaxHighlighter,
+from PySide6.QtGui import (QColor, QKeySequence, QSyntaxHighlighter,
                            QTextCharFormat, QTextCursor, QTextDocument)
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QLineEdit,
-                               QPushButton, QPlainTextEdit, QCheckBox)
+                               QPushButton, QPlainTextEdit, QCheckBox,
+                               QStyledItemDelegate)
 from PySide6.QtGui import QShortcut
 
 from ..results import strip_ansi
-from . import qtutil
+from . import log_sources, qtutil, settings, vt100
 
-_PRESETS = ["journalctl", "slog2info", "dmesg", "journalctl -f", "slog2info -w",
-            "dmesg -w", "tail -f /var/log/messages"]
+# The server's own line at a login whose home folder does not exist (a head
+# unit's root), before the command's output: it goes to the session's log
+_HOME_NOISE = "Could not chdir to home directory "
+_MISSING_ROLE = int(Qt.UserRole) + 1    # why a source is not on the target ("": it is)
 # every line received is kept (unfiltered) up to this many, so changing the
 # filter re-filters what already arrived instead of only what comes next, and
 # Save writes them all
@@ -34,9 +39,14 @@ _SCAN_LINES = 20000         # stored lines re-filtered per step
 _CHUNK = 500                # lines added to the view per call
 _STEP_BUDGET = 0.015
 _TICK_MS = 50
+# Qt lays a line without spaces out in quadratic time (100 KB: 2 s, 1 MB: minutes,
+# on the GUI thread): the view shows this much of one, Save writes it whole
+_SHOWN_CHARS = 10000
+_CHUNK_CHARS = 100000       # text added to the view per call
 # how long a Save result stays in the status row before the live line count may
 # take it back (it was re-set every tick, so the result showed for < 50 ms)
 _NOTE_SECONDS = 6.0
+_SAID_LINES = 3             # lines of a failed command's output repeated under it
 
 
 # Level colouring: the first rule that matches a line decides its colour. The
@@ -60,8 +70,54 @@ def _level_style(line: str):
     return None
 
 
+def _shown(line: str) -> str:
+    """*line* as the view shows it."""
+    more = len(line) - _SHOWN_CHARS
+    if more <= 0:
+        return line
+    return f"{line[:_SHOWN_CHARS]} [… {more:,} more characters: Save writes them …]"
+
+
 class _Marker(str):
     """A line Shell Central adds itself (output was skipped): shown under any filter."""
+
+
+class _SourceDelegate(QStyledItemDelegate):
+    """A row of the command list: the command, and why it cannot be picked.
+    Painted only: the item's own text stays the command (what is typed is
+    completed from it)."""
+
+    def initStyleOption(self, option, index):  # noqa: N802 - Qt API
+        super().initStyleOption(option, index)
+        why = index.data(_MISSING_ROLE)
+        if why:
+            option.text = f"{option.text}   ({why})"
+
+
+class _LogView(QPlainTextEdit):
+    """The log's text, in the terminals' font and at their one size: Ctrl+wheel
+    here changes it for them all, as in a terminal."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setReadOnly(True)
+        self.size_pt = 0
+        self.set_font_size(settings.term_font_size())
+        vt100.follow_text_size(self)
+
+    def set_font_size(self, size: int):
+        self.size_pt = size
+        self.setFont(vt100.terminal_font(settings.get("term_font"), size))
+        # (the theme gives every widget a font size, which beats setFont's)
+        self.setStyleSheet(f"background:#000000; color:#cfe3f7; font-size:{size}pt;")
+
+    def wheelEvent(self, event):  # noqa: N802 - Qt API
+        if not vt100.zoom_by_wheel(event, self.size_pt):
+            super().wheelEvent(event)
+
+    def keyPressEvent(self, event):  # noqa: N802 - Qt API
+        if not vt100.zoom_by_key(event, self.size_pt):
+            super().keyPressEvent(event)
 
 
 class _LevelHighlighter(QSyntaxHighlighter):
@@ -89,10 +145,19 @@ class _LogThread(QThread):
     counted, so the view says so instead of silently leaving a gap."""
     stopped = Signal()
 
-    def __init__(self, handler, command, stop_event, get_pty=True, cap=200000):
+    def __init__(self, handler, command, stop_event, get_pty=True, cap=200000,
+                 target=None, own=False):
+        """*target* (a log_sources.LogTarget): *command* is for a POSIX shell.
+        It is looked up there and sent in the login's environment; a source the
+        target does not have is stood in for by one it has, but for the user's
+        *own* command (the session's, or a typed one). None: *command* is sent as it is."""
         super().__init__()
         self.handler, self.command, self.stop_event = handler, command, stop_event
         self._get_pty = get_pty
+        self._target, self._own = target, own
+        self._tag = "-" + os.urandom(4).hex()
+        self.over = threading.Event()    # nothing more is done on the connection
+        self._said: deque = deque(maxlen=_SAID_LINES)    # the latest output
         self._lines: deque = deque()
         self._lock = threading.Lock()
         self._cap = cap
@@ -105,17 +170,83 @@ class _LogThread(QThread):
                 self._dropped += 1
             self._lines.append(line)
 
+    def _prepare(self) -> str:
+        """The exec string; ``command`` becomes what the user sees as run."""
+        if self._target is None:
+            return self.command
+        found = self._target.ask()
+        if not self._own:
+            other = log_sources.stand_in(self.command, found)
+            if other != self.command:
+                why = log_sources.offers(found)[self.command]
+                self._add(_Marker(f"[{self.command}: {why}. Showing {other}]"))
+                self.command = other
+        self.command = log_sources.resolve(self.command, found)
+        return self._target.command(self.command, self._tag)
+
+    def _take(self, line: str, status: dict):
+        """A line of output; the two that are not the command's are left out."""
+        if self._target is not None and "pid" not in status:
+            pid = log_sources.pid_of(line.rstrip("\r"), self._tag)
+            if pid is not None:
+                status["pid"] = pid
+                line = log_sources.before_pid(line)
+                if not line.strip():
+                    return
+            if line.startswith(_HOME_NOISE):
+                emit = getattr(self.handler, "_emit", None)
+                if emit is not None:
+                    emit(logging.INFO, f"The server said: {line}")
+                return
+        if line.strip():
+            self._said.append(line.strip())
+        self._add(line)
+
+    def _report(self, status: dict):
+        """The command failed: what ran, its exit code and what it said last
+        (its stderr comes in with its output). Stop is no failure."""
+        code = status["exit_code"]
+        if code in (0, None) or self.stop_event.is_set():
+            return
+        if code < 0:
+            how = "ended without an exit code (stopped by a signal, or the connection closed)"
+        else:
+            how = f"failed with exit code {code}"
+        self._add(_Marker(f"[{self.command}: {how}]"))
+        for line in self._said:
+            self._add(_Marker(f"[it said: {line}]"))
+        found = self._target.found if self._target is not None else None
+        if code == 127 and found is not None:
+            there = [cmd for cmd, why in log_sources.offers(found).items() if not why]
+            if there:
+                self._add(_Marker(f"[on this target: {', '.join(there)}]"))
+
     def run(self):
+        # (see SSHHandler.iter_lines: Stop ends the command on the target too)
+        status = {"interrupt": self._get_pty, "exit_code": None}
         try:
+            text = self._prepare()
             # get_pty=True: tools like slog2info line-buffer on a TTY but
             # FULLY buffer on a pipe (so nothing shows until ~4 KB fills). A PTY
             # makes them stream line-by-line. Pagers are disabled in the command
             # (SYSTEMD_PAGER/PAGER=cat) so journalctl doesn't wait on `less`.
-            for ln in self.handler.iter_lines(self.command, stop_event=self.stop_event,
-                                              get_pty=self._get_pty):
-                self._add(strip_ansi(ln))
+            if self.stop_event.is_set():           # (Stop while the target was asked)
+                pass
+            elif self._target is not None and self._target.login:
+                status["exit_code"] = self.handler._login_exec(
+                    text, timeout=None, encoding="utf-8", stop_event=self.stop_event,
+                    on_line=lambda ln: self._take(strip_ansi(ln), status),
+                    status=status).exit_code
+                self._report(status)
+            else:
+                for ln in self.handler.iter_lines(text, stop_event=self.stop_event,
+                                                  get_pty=self._get_pty, _status=status):
+                    self._take(strip_ansi(ln), status)
+                self._report(status)
         except Exception as exc:
-            self._add(f"[ERROR] {exc}")
+            self._add(_Marker(f"[ERROR] {self.command}: {exc}"))
+        finally:
+            self.over.set()
         self.stopped.emit()
 
     def pull(self, maxn=3000) -> list:
@@ -136,10 +267,17 @@ class LogsTab(QWidget):
     title = "Logs"
     _save_done = Signal(str)            # status text, from the save worker
     _find_done = Signal(int, int)       # search id, matches: from the find worker
+    _target_known = Signal(object)      # a LogTarget that has its answer
 
-    def __init__(self, parent=None):
+    def __init__(self, own_command: str = "", parent=None):
+        """*own_command*: the session's own log command, offered first."""
         super().__init__(parent)
         self.handler = None
+        self._own_command = (own_command or "").replace("\r", "").strip()
+        self._target = None            # log_sources.LogTarget of this connection
+        self._chosen = False           # the user picked or typed a command
+        self._typed = ""               # what they typed last
+        self._stopping: list = []      # stopped workers, maybe still ending their command
         self._thread = None            # NB: not `thread` — that is QObject.thread()
         self._sources: list = []       # stopped workers still holding lines, oldest first
         self.stop_event = threading.Event()
@@ -157,7 +295,18 @@ class LogsTab(QWidget):
 
         lay = QVBoxLayout(self)
         row = QHBoxLayout()
-        self.cmd = QComboBox(); self.cmd.setEditable(True); self.cmd.addItems(_PRESETS)
+        self.cmd = QComboBox(); self.cmd.setEditable(True)
+        self.cmd.setItemDelegate(_SourceDelegate(self.cmd))
+        if self._own_command:
+            self.cmd.addItem(self._own_command)
+            self.cmd.setItemData(0, "This session's own log command", Qt.ToolTipRole)
+        self.cmd.addItems([c for c in log_sources.PRESETS if c != self._own_command])
+        self.cmd.setMaxVisibleItems(self.cmd.count() + 2)
+        self.cmd.setToolTip("The log command to run: one from the list, or type your own")
+        self.cmd.lineEdit().textEdited.connect(self._on_typed)
+        self.cmd.activated.connect(self._on_chosen)
+        self._target_known.connect(self._on_target_known)
+        self._target_gate = qtutil.SignalGate(self._target_known)
         self.filter = QLineEdit(); self.filter.setPlaceholderText("filter (regex, optional)")
         self.start = QPushButton("Start"); self.start.setProperty("role", "ok")
         self.stop = QPushButton("Stop"); self.stop.setProperty("role", "danger")
@@ -183,10 +332,8 @@ class LogsTab(QWidget):
         self._note_timer.timeout.connect(self._note_expired)
         self._status_stale = False      # an update waited: show it when the note goes
 
-        self.view = QPlainTextEdit(); self.view.setReadOnly(True)
-        self.view.setFont(QFont("Consolas", 9))
+        self.view = _LogView()
         self.view.setMaximumBlockCount(_VIEW_LINES)
-        self.view.setStyleSheet("background:#000000; color:#cfe3f7;")
         self._highlighter = _LevelHighlighter(self.view.document())
 
         # find-in-log (Ctrl+F): Enter / F3 = next, Shift+Enter / Shift+F3 = previous
@@ -244,7 +391,71 @@ class LogsTab(QWidget):
         self.filter.textChanged.connect(lambda _t: self._filter_timer.start(300))
 
     def set_handler(self, handler):
+        """A new connection (also a reconnect): what the last one's target had
+        is forgotten. The target is asked when the page shows or Start is
+        pressed, never for the connect's sake."""
         self.handler = handler
+        if self._target is not None:
+            self._target.forget()
+        windows = getattr(handler, "known_os", None) == "windows"
+        self._target = None if handler is None or windows else log_sources.LogTarget(handler)
+        self._show_offers(None)
+        # (later: a reconnect turns to the Terminal page right after this)
+        qtutil.single_shot(0, self, self._ask_if_shown)
+
+    # ---- what the target has ----
+    def showEvent(self, event):  # noqa: N802 - Qt API
+        super().showEvent(event)
+        self._ask_if_shown()
+
+    def _ask_if_shown(self):
+        if self.isVisible():
+            self._ask(self._target)
+
+    def _ask(self, target):
+        """Ask *target* what it has, on a thread of its own (it asks once)."""
+        if target is None or target.settled:
+            return
+        gate = self._target_gate
+
+        def work():
+            target.ask()
+            gate.emit(target)
+        threading.Thread(target=work, name="logs-target", daemon=True).start()
+
+    def _on_target_known(self, target):
+        if target is self._target:                    # (not an earlier connection's)
+            self._show_offers(target.found)
+
+    def _show_offers(self, found):
+        """Grey the sources the target does not have, with the reason; with
+        nothing known (None) every one can be picked."""
+        model = self.cmd.model()
+        for command, why in log_sources.offers(found).items():
+            if command == self._own_command:
+                continue
+            item = model.item(self.cmd.findText(
+                command, Qt.MatchExactly | Qt.MatchCaseSensitive))
+            item.setEnabled(not why)
+            item.setData(why, _MISSING_ROLE)
+            item.setToolTip(why[:1].upper() + why[1:])
+        view = self.cmd.view()                        # (wide enough for the reasons)
+        view.setMinimumWidth(view.sizeHintForColumn(0) + 2 * view.frameWidth()
+                             + view.verticalScrollBar().sizeHint().width())
+        text = self.cmd.currentText()
+        if not self._chosen and text != self._own_command:
+            other = log_sources.stand_in(text, found)
+            if other != text:
+                # (by its index: with only the text set, the box emits activated,
+                # as if the user had picked it, once it loses the focus)
+                self.cmd.setCurrentIndex(self.cmd.findText(
+                    other, Qt.MatchExactly | Qt.MatchCaseSensitive))
+
+    def _on_chosen(self, *_):
+        self._chosen = True
+
+    def _on_typed(self, text):
+        self._chosen, self._typed = True, text.replace("\r", "").strip()
 
     # ---- stream control ----
     def _start(self):
@@ -255,27 +466,16 @@ class LogsTab(QWidget):
         self._reset_find()
         self._count = 0
         self.stop_event = threading.Event()
-        raw = self.cmd.currentText().strip()
-        if getattr(self.handler, "known_os", None) == "windows":
-            # cmd.exe / PowerShell: run the command as typed. (The POSIX wrapper
-            # below is a syntax error there, so nothing could ever be followed
-            # on a Windows host.)
-            cmd, get_pty = raw, False
-        else:
-            # The log runs over a NON-login exec channel, which (unlike the
-            # terminal's login PTY) has a bare PATH — so QNX tools like slog2info
-            # show up as "No such file or directory". Source the login profile to
-            # inherit the real PATH, AND prepend the usual QNX/embedded bin dirs
-            # as a fallback.
-            qnx_path = ("/ifs/bin:/ifs/usr/bin:/ifs/usr/sbin:/ifs/sbin:/proc/boot:"
-                        "/system/bin:/system/xbin:/usr/bin:/usr/sbin:/bin:/sbin")
-            # disable pagers (we run on a PTY now) so journalctl etc. stream
-            # instead of piping into `less` and hanging.
-            cmd = (f'. /etc/profile 2>/dev/null; . $HOME/.profile 2>/dev/null; '
-                   f'export PATH="$PATH:{qnx_path}"; '
-                   f'export SYSTEMD_PAGER=cat PAGER=cat GIT_PAGER=cat; {raw}')
-            get_pty = True
-        self._thread = _LogThread(self.handler, cmd, self.stop_event, get_pty)
+        raw = self.cmd.currentText().replace("\r", "").strip()
+        # cmd.exe / PowerShell: run the command as typed, with no pty. (What a
+        # POSIX shell is sent is a syntax error there.) Any other target is
+        # asked what it has first, for the list or by the log's own worker,
+        # whichever comes first: one round trip.
+        windows = getattr(self.handler, "known_os", None) == "windows"
+        target = None if windows else self._target
+        self._ask(target)
+        self._thread = _LogThread(self.handler, raw, self.stop_event, not windows,
+                                  target=target, own=raw in (self._own_command, self._typed))
         self._thread.stopped.connect(self._on_stream_ended)
         self._thread.start()
         self._timer.start(_TICK_MS)
@@ -295,6 +495,8 @@ class LogsTab(QWidget):
         # LAST step, so the thread is usually still running here: dropping the
         # only reference to it then destroyed a running QThread, and Qt aborted
         # the whole app — after every one-shot preset (journalctl, dmesg …).
+        if self._thread is not None and not self._thread.over.is_set():
+            return                 # (an earlier stream's signal, on its way at Start)
         self._retire_thread()
         self._show_status(auto=True)
 
@@ -302,9 +504,14 @@ class LogsTab(QWidget):
         thread, self._thread = self._thread, None
         if thread is not None:
             qtutil.park_thread(thread)      # kept alive until it really ends
+            self._stopping = [*self._running(self._stopping), thread]
             self._sources.append(thread)    # its buffered tail is still taken
             self._on_timer()
             self._kick()
+
+    @staticmethod
+    def _running(threads) -> list:
+        return [t for t in threads if t is not None and t.isRunning()]
 
     def _toggle_pause(self):
         self._paused = not self._paused
@@ -437,9 +644,11 @@ class LogsTab(QWidget):
             self._view_reset = False
         while time.perf_counter() < deadline:
             if self._pending:
-                n = min(_CHUNK, len(self._pending))
-                self.view.appendPlainText("\n".join([self._pending.popleft()
-                                                     for _ in range(n)]))
+                lines, size = [], 0
+                while self._pending and len(lines) < _CHUNK and size < _CHUNK_CHARS:
+                    lines.append(_shown(self._pending.popleft()))
+                    size += len(lines[-1])
+                self.view.appendPlainText("\n".join(lines))
             elif self._older:
                 self._insert_older()
             elif self._scan is not None:
@@ -469,8 +678,14 @@ class LogsTab(QWidget):
             self._older_count = 0
             return
         newest = self._older[0]
-        n = min(_CHUNK, len(newest), room)
-        piece = newest[-n:]
+        n = most = min(_CHUNK, len(newest), room)
+        piece = [_shown(line) for line in newest[-most:]]
+        size = 0
+        for n in range(1, most + 1):
+            size += len(piece[-n])
+            if size >= _CHUNK_CHARS:
+                break
+        piece = piece[-n:]
         del newest[-n:]
         if not newest:
             self._older.popleft()
@@ -636,16 +851,35 @@ class LogsTab(QWidget):
         worker.start()
         return worker
 
-    def close_tab(self):
-        """Stop the stream and drop the backlog — rendering it into a view about
-        to be deleted froze the window for seconds."""
+    def end_stream(self) -> list:
+        """Stop what runs on this connection. Returns an Event for each worker
+        that still ends its command on the target, over the connection: it is
+        set once that is done. (Not the QThreads: whoever waits elsewhere could
+        be the last to hold one, and destroy it on its own thread.)"""
+        if self._thread is not None:
+            self._stop()
         self.stop_event.set()
+        if self._target is not None:
+            self._target.forget()
+        return [thread.over for thread in self._running(self._stopping)]
+
+    def close_tab(self) -> list:
+        """Stop the stream and drop the backlog — rendering it into a view about
+        to be deleted froze the window for seconds. Returns what end_stream
+        does."""
+        self.stop_event.set()
+        self._target_gate.close()
+        if self._target is not None:
+            self._target.forget()
         self._save_gate.close()
         self._find_gate.close()
         self._note_timer.stop()
         thread, self._thread = self._thread, None
         qtutil.park_thread(thread)
+        workers = [t.over for t in self._running([*self._stopping, thread])]
+        self._stopping = []
         self._sources.clear()
         self._timer.stop()
         self._filter_timer.stop()
         self._clear()
+        return workers

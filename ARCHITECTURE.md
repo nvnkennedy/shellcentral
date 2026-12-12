@@ -77,6 +77,7 @@ shellcentral/
     ├── conpty.py          a Windows pseudo console for it (no Qt)
     ├── toast.py           corner notifications
     ├── logs_tab.py        the live-log viewer (level colours, find)
+    ├── log_sources.py     which logs a target has, and the command that shows one
     ├── theme.py           dark/light stylesheet
     ├── glyphs.py          the small vector icons (theme-following), session kinds' icons
     ├── indicators.py      check boxes / radio buttons that show in a host's look
@@ -150,6 +151,20 @@ capture keeps the latest 256 MB in four rotating parts. A shell that exits
 The **Logs tab** keeps every line its worker receives, but the view shows only
 the latest 50k lines. It is built in timed steps, newest matches first. Save
 writes every stored line that passes the filter, on a worker thread.
+
+Its commands are built in `log_sources.py`. A connection's target is asked for its
+system and log tools in one exec, when the page first shows or Start is pressed
+(never while connecting), and the answer is kept; a look that failed is taken again,
+three in all. A login shell that is not a POSIX one (fish) is sent `exec sh -c`. A
+profile is read only after a look at whether it exists and a trial in a subshell:
+`.` on a missing file ends a POSIX shell that is not interactive, and the command
+after it never runs. The command's first line names its process, with a tag of that
+start's own, so no text in a log can name another. Stop sends Ctrl-C on the PTY,
+then TERM and KILL to that process if it goes on, and closes the channel last;
+closing a session, and a reconnect, wait up to 4 s for this on the teardown thread
+before they disconnect. Where an exec session cannot start programs (some QNX head
+units), the same question and then the log go through `_login_exec`, the login shell
+behind `run_login`, line by line as they come; the way is remembered per connection.
 
 ## GUI: one window, two hosts
 

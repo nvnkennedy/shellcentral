@@ -331,8 +331,29 @@ print(result["matched"], result["matches"])
 2. Add a **regex filter** if you only care about some lines.
 3. Click **Start**. Use **Pause**, **Clear**, and **Save…** as needed.
 
-The log runs on a pseudo-terminal with the login PATH, so QNX tools like
-`slog2info` actually stream instead of buffering or coming back "not found".
+The log runs on a pseudo-terminal in the login's environment, so a tool that
+buffers its output in a pipe still shows each line as it comes. A profile that is
+missing or fails does not keep the command from running. On a QNX unit where only
+a login can start programs, the log runs in a login shell of its own, never in your
+terminal, and the page shows only the command's output.
+
+The text has the terminals' font and size. Ctrl+wheel, Ctrl+Plus, Ctrl+Minus and
+Ctrl+0 in the log change the size there and in every terminal.
+
+The first time the page shows (or Start is pressed) it asks the target once which logs
+it has; a look that fails is taken again at the next Start. The ones it lacks are grey
+in the list, with the reason. If `journalctl` is missing, Start shows what there is
+instead: `logread`, `dmesg` or `/var/log/messages` on Linux, and `sloginfo` for
+`slog2info` on QNX. A command you type yourself always runs as typed. On a Windows
+target the page asks nothing. A line of more than 10,000 characters is cut short in the
+view; **Save** writes it whole.
+
+**Stop**, and closing the session, end the command on the target too. If a command
+fails, the page shows what ran, its exit code and its last lines of output. The
+full text sent to the target is in the session log.
+
+To follow a log of your own, put its command in **Log command** in the New / Edit
+connection dialog. It is offered first on that session's Logs page.
 
 **On the command line.**
 
@@ -713,8 +734,8 @@ shellcentral-gui
   **Edit** (F4) opens a text file in Shell Central's editor, local or remote. The
   **Transfers** panel underneath appears with the first transfer and keeps the
   history with progress, speed, time left, cancel and retry.
-- **Logs** tab — follow `journalctl -f` / `slog2info -w`, filter by regex, lines
-  coloured by level, Ctrl+F to find.
+- **Logs** tab — follow `journalctl -f` / `slog2info -w` (the list shows which logs
+  the target has), filter by regex, lines coloured by level, Ctrl+F to find.
 - **Local terminal** — PowerShell or Command Prompt (your shell on Linux / macOS)
   in a tab, next to the remote sessions. On Windows 10 1809 and later it is a
   real console: Tab completion, the shell's own line editing and history, and

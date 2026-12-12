@@ -658,6 +658,7 @@ def stylesheet(name: str = "dark") -> str:
         selection-background-color: {c['pick']}; selection-color: {c['pick_text']}; outline: 0;
     }}
     QComboBox QAbstractItemView::item {{ min-height: 22px; padding: 2px 6px; color: {c['text']}; }}
+    QComboBox QAbstractItemView::item:disabled {{ color: {off}; }}
     QLabel {{ background: transparent; color: {c['text']}; }}
     QPushButton {{
         background: {c['button']}; color: {c['text']}; border: none; border-radius: 6px;

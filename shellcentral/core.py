@@ -2470,7 +2470,12 @@ class SSHHandler:
         return bool(tail) and tail[-1] in "$#>%"
 
     def _login_exec(self, command, *, timeout, encoding, environment=None,
-                    cancel=None) -> CommandResult:
+                    cancel=None, on_line=None, stop_event=None,
+                    status=None) -> CommandResult:
+        """See :meth:`run_login`. A command that goes on (the GUI's Logs page):
+        with *on_line* each line it prints goes there as it comes and is not
+        kept. *stop_event* ends the command on its pty (_end_pty_command, with
+        the ``pid`` in *status*) and gives a cancelled result."""
         watch = _CancelWatch(cancel)     # a bad cancel fails here, before anything starts
         transport = self.transport
         self._emit(logging.INFO, f"$ {command}  (login shell)")
@@ -2519,8 +2524,9 @@ class SSHHandler:
                 chan.settimeout(0.1)
 
                 def pump() -> bool:
-                    """Take what arrived; False once the shell is gone."""
-                    got = False
+                    """Take what arrived (a flood: a part of it, so Stop and
+                    the time limit are looked at); False once the shell is gone."""
+                    got, most = False, len(raw) + (1 << 20)
                     while True:
                         try:
                             data = chan.recv(65536)
@@ -2530,8 +2536,37 @@ class SSHHandler:
                             return False
                         raw.extend(data)
                         got = True
-                        if not chan.recv_ready():
+                        if not chan.recv_ready() or len(raw) > most:
                             return True
+
+                def stopped() -> bool:
+                    return watch.check() or (stop_event is not None and stop_event.is_set())
+
+                begun = False
+
+                def hand_over() -> Optional[int]:
+                    """The whole lines in *raw* to on_line; the exit code once
+                    the end marker is among them."""
+                    nonlocal begun
+                    while True:
+                        end = raw.find(b"\n") + 1
+                        if not end:
+                            if begun and len(raw) > self._LINE_PIECE:
+                                # (what is kept back may be the end marker's)
+                                on_line(raw[:-64].decode(encoding, errors="replace"))
+                                del raw[:-64]
+                            return None
+                        line = bytes(raw[:end])
+                        del raw[:end]
+                        if not begun:            # (what the shell still echoed)
+                            begun = begin_at.search(line) is not None
+                            continue
+                        last = end_at.search(line)
+                        text = line[:last.start()] if last else line
+                        if text or not last:
+                            on_line(text.decode(encoding, errors="replace").rstrip("\r\n"))
+                        if last:
+                            return int(last.group(1))
 
                 def expired() -> bool:
                     return deadline is not None and time.monotonic() > deadline
@@ -2541,7 +2576,7 @@ class SSHHandler:
                 prompt_end = time.monotonic() + self._LOGIN_PROMPT_WAIT
                 last = time.monotonic()
                 while time.monotonic() < prompt_end:
-                    if watch.check():
+                    if stopped():
                         return result(-1, cancelled=True)
                     before = len(raw)
                     if not pump():
@@ -2564,7 +2599,7 @@ class SSHHandler:
                     if ready is not None:
                         break
                     scan = len(raw)
-                    if watch.check():
+                    if stopped():
                         return result(-1, cancelled=True)
                     if not pump():
                         raise SSHConnectionError(
@@ -2577,6 +2612,18 @@ class SSHHandler:
                 del raw[:ready.end()]
                 # 3. the command between the markers, and its output up to the end
                 chan.sendall("\n".join(script) + "\n")
+                while on_line is not None:
+                    if stopped():
+                        self._end_pty_command(chan, (status or {}).get("pid"), login=True)
+                        return result(-1, cancelled=True)
+                    alive = pump()
+                    code = hand_over()
+                    if code is not None:
+                        return result(code)
+                    if not alive:
+                        raise SSHConnectionError(
+                            f"The login shell on {self.config.host} closed before the "
+                            f"command finished")
                 scan = 0
                 while True:
                     found = end_at.search(raw, max(0, scan - 32))
@@ -2897,7 +2944,14 @@ class SSHHandler:
         >>> for line in ssh.iter_lines("tail -f /var/log/syslog"):
         ...     print(line)
         """
+        # _status (the GUI's Logs page, stream()): a dict this fills in:
+        # "cancelled", and, for a caller that put it in, "exit_code" once the
+        # command has ended (-1: none came). That caller also gets output with
+        # no line end in pieces of _LINE_PIECE. With "interrupt" set in it,
+        # stop_event ends the command on its pty (_end_pty_command) instead of
+        # only closing the channel.
         fired = _cancel_test(cancel)     # a bad cancel fails here, before anything starts
+        page = _status is not None and "exit_code" in _status
         to = self.config.connect_timeout
         chan = self.transport.open_session(timeout=to)
         try:
@@ -2920,6 +2974,8 @@ class SSHHandler:
         try:
             while True:
                 if stop_event is not None and stop_event.is_set():
+                    if _status is not None and _status.get("interrupt"):
+                        self._end_pty_command(chan, _status.get("pid"))
                     break
                 if fired is not None and fired():
                     if _status is not None:
@@ -2931,16 +2987,24 @@ class SSHHandler:
                 try:
                     data = chan.recv(65536)
                     if not data:
-                        break  # EOF: command ended
+                        # EOF: command ended (its exit status may come after it)
+                        if page:
+                            chan.status_event.wait(2.0)
+                        break
                     buf += data
                     parts = buf.split(b"\n")
                     buf = parts.pop()
                     for ln in parts:
                         yield ln.decode(encoding, errors="replace")
+                    if page and len(buf) > self._LINE_PIECE:
+                        piece, buf = buf, b""
+                        yield piece.decode(encoding, errors="replace")
                 except socket.timeout:
                     if chan.exit_status_ready() and not chan.recv_ready():
                         break
                     continue
+            if page and chan.exit_status_ready():
+                _status["exit_code"] = chan.exit_status
             if buf:
                 yield buf.decode(encoding, errors="replace")
         finally:
@@ -2948,6 +3012,63 @@ class SSHHandler:
                 chan.close()
             except Exception:
                 pass
+
+    _END_WAIT = 1.0              # s a command may take to end after each ask
+    _LINE_PIECE = 1 << 20        # bytes of one line the Logs page takes at once
+
+    def _end_pty_command(self, chan, pid: Optional[int] = None,
+                         login: bool = False) -> None:
+        """End the command on *chan*'s pty: Ctrl-C (to its whole foreground
+        process group), and when it goes on, TERM and then KILL to *pid*, the
+        process the channel's shell said it is, and its group. The channel is
+        still open then, so that number is still that process. The caller
+        closes the channel, which hangs up the pty for whatever is left.
+
+        *login*: the command runs in an interactive login shell, which drops
+        the rest of its line (our exit) on Ctrl-C, so it is sent again; and
+        the kill goes through such a shell too. That shell outlives the
+        command, so the channel says nothing about *pid* there: once the shell
+        has printed the end marker the command is gone, its number may be
+        another process's, and nothing is killed."""
+        seen = b""
+
+        def ended(wait: float = self._END_WAIT) -> bool:
+            nonlocal seen
+            deadline = time.monotonic() + wait
+            chan.settimeout(0.1)
+            while time.monotonic() < deadline:
+                if chan.closed or chan.exit_status_ready():
+                    return True
+                try:
+                    data = chan.recv(65536)      # (what it still prints is dropped)
+                    if not data:
+                        return True
+                    seen = seen[-16:] + data
+                    if login and b"NDKEND" in seen:
+                        return True
+                except socket.timeout:
+                    pass
+            return False
+        try:
+            chan.sendall(b"\x03")
+            if login and not ended(0.3):     # (Ctrl-C flushes what was typed before it)
+                chan.sendall(b"echo NDK''END; exit\n")
+            if ended():
+                return
+            if not pid or pid <= 1:
+                _send_signal(chan, "HUP")
+                return
+            for name in ("TERM", "KILL"):
+                kill = f"kill -{name} -{pid} 2>/dev/null || kill -{name} {pid}"
+                if login:
+                    self._login_exec(kill, timeout=5.0, encoding="utf-8")
+                else:
+                    self._exec(kill, timeout=5.0, get_pty=False, environment=None,
+                               encoding="utf-8")
+                if ended():
+                    return
+        except Exception as exc:         # the link is gone: so is the pty
+            self._emit(logging.DEBUG, f"Stop: {exc}")
 
     def stream(self, command: str, *, on_line=None, on_match=None, match=None,
                stop_on_match: bool = False, save_to: Optional[str] = None,
