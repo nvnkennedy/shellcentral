@@ -662,16 +662,22 @@ shellcentral-gui
   over the page and closes when you pick one, click outside it or press Esc; its
   pin keeps it beside the page. Right-click for open / edit / duplicate / delete.
   Sessions log in with a password, a key file, or your SSH agent.
-- **Tabbed sessions**: each tab has its pages down its left edge — **Terminal**,
-  **File transfer** and **Logs** for SSH, **Terminal** for a serial or local terminal —
-  with **Split** and **More** at the foot; the page's own buttons sit in one row
-  above it. A new terminal starts with a three-line intro: Shell Central's name, then
+- **Tabbed sessions**: each tab has a strip down its left edge. Under *Pages* are
+  flat rows, the open one filled: **Terminal**, **Files** (file transfer) and **Logs**
+  for SSH, **Terminal** for a serial or local terminal. Under *Actions* are round
+  buttons: **Split** (sessions side by side), **Reconnect** for SSH, and **More**. A
+  tab too narrow for the names shows the icons alone. The page's own buttons sit in
+  one row above it. A new terminal starts with a three-line intro: Shell Central's name, then
   the session (its kind, name, address, OS or USB adapter, jump host). Nothing
   is sent to the target.
-- A **start page** while no session is open: New session, Open session, Local
-  terminal, Set up SSH server (File → Start page brings it back as a tab). It fits
-  a small window or an embedding host's slot: a compact card, or the tiles alone.
-- **View → Layout**: Standard (page names under their icons) or Compact (icons
+- A **start page** while no session is open (File → Start page brings it back as a
+  tab). The saved sessions are at its side, each with its state and its address or
+  port: one click opens one, and its pin lists it first. Beside them are New SSH
+  session, New serial session, Local terminal, Set up SSH server, and the shortcuts
+  shown as keys. In a small window or an embedding host's slot the shortcuts go
+  first, then the sessions, then the tiles' lines of text. While the Sessions panel
+  is pinned open, the page leaves its own list out.
+- **View → Layout**: Standard (names beside the icons) or Compact (icons
   only, slimmer rows), remembered.
 - **Real terminal** — htop, vim, less render correctly and give the screen back
   when they exit. Select with the mouse, Ctrl+C copies a selection, Ctrl+wheel
