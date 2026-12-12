@@ -59,7 +59,6 @@ class LocalTerminalWidget(StripPage):
         self.which = QComboBox()
         self.which.setObjectName("shellChoice")
         self.which.addItems(available_shells())
-        self.which.setVisible(len(available_shells()) > 1)
         self.which.setToolTip("The shell: choosing another starts it in this tab")
         self.which.activated.connect(lambda _i: self.restart())
         restart = row_button("Restart", "refresh", "green",
@@ -81,6 +80,8 @@ class LocalTerminalWidget(StripPage):
         row.addWidget(clear); row.addWidget(copy_all); row.addWidget(save)
         row.addStretch(1)
         row.addWidget(self.status)
+        # (in its row by now: shown before, it was a window of its own for a moment)
+        self.which.setVisible(len(available_shells()) > 1)
         body.addWidget(self.toolbar)
         self.term = Vt100Terminal(send_fn=self._on_keys)
         self.term.resized.connect(self._on_resize)

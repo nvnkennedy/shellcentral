@@ -119,6 +119,7 @@ class TermScreen(pyte.Screen):
         self._reply = reply
         self._alt = None                 # the saved main screen while alt is shown
         self._cells: dict = {}           # attrs -> {char: Char}; see draw()
+        self._longer: dict = {}          # id(line) -> line: those kept past the edge
         super().__init__(columns, lines)
 
     # ------------------------------------------------------------- replies
@@ -193,12 +194,14 @@ class TermScreen(pyte.Screen):
         self.cursor.x = max(0, min(self.cursor.x, self.columns - 1))
         # scroll margins belong to the size they were set for
         self.margins = margins if (margins and margins.bottom < self.lines) else None
+        self._note_longer()
         self.dirty.update(range(self.lines))
 
     def reset(self) -> None:
         """Terminal reset (RIS). The scrollback is kept — it is the user's
         record of the session, not terminal state."""
         self._alt = None
+        self._longer = {}
         super().reset()
 
     # ------------------------------------------------------------- scrollback
@@ -252,6 +255,7 @@ class TermScreen(pyte.Screen):
     # ignores an unknown mode.
     def erase_in_line(self, how: int = 0, *args, **kwargs) -> None:
         if how in (0, 1, 2):
+            self._cut_line()
             super().erase_in_line(how, *args, **kwargs)
 
     def erase_in_display(self, how: int = 0, *args, **kwargs) -> None:
@@ -260,6 +264,36 @@ class TermScreen(pyte.Screen):
         if how == 3 and self._alt is None:
             self.clear_history()         # ESC[3J: what `clear` sends to drop scrollback
         super().erase_in_display(how, *args, **kwargs)
+
+    # ------------------------------------------------------------- lines past the edge
+    def _note_longer(self) -> None:
+        """Which lines on the screen go on past its edge: output from when it
+        was wider (see :meth:`resize_keeping_cursor`)."""
+        columns = self.columns
+        self._longer = {id(line): line for line in self.buffer.values()
+                        if any(x >= columns for x in line)}
+
+    def _cut_line(self) -> None:
+        """The cursor's line is written to: what it had past the edge goes. (It
+        came back behind the new text when the window was wider again.)"""
+        line = self._longer.pop(id(self.buffer.get(self.cursor.y)), None)
+        if line is not None:
+            for x in [x for x in line if x >= self.columns]:
+                del line[x]
+
+    def insert_characters(self, count=None) -> None:
+        self._cut_line()
+        super().insert_characters(count)
+        # (pyte puts one character past the edge)
+        self.buffer[self.cursor.y].pop(self.columns, None)
+
+    def delete_characters(self, count=None) -> None:
+        self._cut_line()
+        super().delete_characters(count)
+
+    def erase_characters(self, count=None) -> None:
+        self._cut_line()
+        super().erase_characters(count)
 
     # ------------------------------------------------------------- drawing
     def _cells_for(self, attrs) -> dict:
@@ -274,6 +308,7 @@ class TermScreen(pyte.Screen):
 
     def draw(self, data: str) -> None:
         if self.charset or self.g0_charset is not cs.LAT1_MAP or mo.IRM in self.mode:
+            self._cut_line()
             super().draw(data)           # another charset / insert mode: rare
             return
         if not (data.isascii() and data.isprintable()):
@@ -295,6 +330,8 @@ class TermScreen(pyte.Screen):
                     self.linefeed()
                 else:
                     cursor.x = columns - 1      # no wrap: overwrite the last cell
+            if self._longer:
+                self._cut_line()
             take = min(end - pos, columns - cursor.x)
             chunk = data[pos:pos + take]
             row = list(map(cells.get, chunk))
@@ -327,6 +364,8 @@ class TermScreen(pyte.Screen):
                     self.linefeed()
                 elif width > 0:
                     cursor.x -= width
+            if self._longer:
+                self._cut_line()
             line = buffer[cursor.y]
             if width == 1 or width == 2:
                 cell = cells.get(char)
@@ -391,6 +430,7 @@ class TermScreen(pyte.Screen):
                 self.buffer.pop(y, None)        # fresh blank line on next access
         self.cursor.y = max(0, min(cur_abs - start, new_rows - 1))
         self.cursor.x = max(0, min(cur_x, new_cols - 1))
+        self._note_longer()
         self.dirty.update(range(new_rows))
 
     # ------------------------------------------------------------- reading

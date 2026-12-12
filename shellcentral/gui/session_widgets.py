@@ -708,7 +708,7 @@ class SshSessionWidget(StripPage):
         # focus the working terminal FIRST so an SFTP hiccup can't steal it
         self.logs_tab.set_handler(handler)
         self.inner.setCurrentIndex(0)
-        self.term.setFocus()
+        split_view.focus_terminal(self)
 
         # populate the SFTP tab — never let an SFTP error break the session
         rebind = getattr(self.sftp_page, "rebind", None)
@@ -896,7 +896,7 @@ class SshSessionWidget(StripPage):
         self.term.notice("\r\n\x1b[31m[SSH connection closed]\x1b[0m  press "
                          "\x1b[1mShift+R\x1b[0m to reconnect\r\n".encode("utf-8"))
         self.term.reconnect_armed = True
-        self.term.setFocus()
+        split_view.focus_terminal(self)
         self.connected.emit(False, f"SSH connection closed: {self.session.get('host')}")
 
     def _manual_reconnect(self):
@@ -1009,7 +1009,7 @@ class SshSessionWidget(StripPage):
     def _on_inner_tab(self, index):
         # keep the terminal focused so keystrokes reach the shell
         if self.inner.tabText(index) == "Terminal":
-            self.term.setFocus()
+            split_view.focus_terminal(self)
 
     def close_session(self):
         """Shut the session down. Never waits on the GUI thread, and leaves
@@ -1215,7 +1215,7 @@ class SerialSessionWidget(StripPage):
         self.reader.closed.connect(self._on_port_closed)
         self.reader.start()
         self.term.set_source(self.reader.pull, self.reader.take_dropped)
-        self.term.setFocus()
+        split_view.focus_terminal(self)
 
     def _on_port_closed(self):
         if self._closed:

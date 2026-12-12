@@ -270,7 +270,11 @@ changes while it moves cells (`_busy`, `_shown`).
 A terminal's size is debounced (90 ms), and a size it has only in passing is not
 taken. When it does get narrower, the lines above the cursor are kept whole and
 show up to the edge (`TermScreen.resize_keeping_cursor`), so a pinned session's
-output is all there again in its own tab.
+output is all there again in its own tab. A line that is written to after that ends
+at the edge it has then (`_cut_line`).
+
+A session that connects, reconnects or gives up by itself asks for the keyboard with
+`split_view.focus_terminal()`: side by side, only the session in use gets it.
 
 ## Serial over SSH
 

@@ -545,6 +545,7 @@ def test_a_rename_shows_in_the_cell(locals_):
     window.toggle_pin(sessions[0])
     window.rename_page(sessions[0], "bench")
     assert window._grid.cell(sessions[0]).name.text() == "bench"
+    assert window._grid.cell(sessions[0]).accessibleName() == "bench"
 
 
 # --------------------------------------------------------------------------- #
