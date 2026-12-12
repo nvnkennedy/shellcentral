@@ -521,6 +521,100 @@ def test_a_host_stylesheet_set_later_still_wins(qapp, app_look, embed):
     assert visible(indicator_image(box), "#121212") >= 20
 
 
+def counting_box(window):
+    """A check box in *window* that notes each style it is given, and whether a
+    restyle of the host was under way (``box.inside``) at that moment."""
+    from PySide6.QtWidgets import QCheckBox
+
+    class Box(QCheckBox):
+        inside = False
+        given = None
+
+        def setStyle(self, style):  # noqa: N802 - Qt API
+            self.given.append(self.inside)
+            super().setStyle(style)
+    box = Box("x", window)
+    box.given = []
+    box.show()
+    QTest.qWait(30)
+    assert box.property("shellcentral_indicator")
+    return box
+
+
+def test_marks_are_never_restyled_inside_the_hosts_own_restyle(qapp, app_look, embed):
+    """Qt sends StyleChange while the host's setStyleSheet is still walking its
+    widgets: giving our boxes their style in there nests one repolish in
+    another. It waits for the event loop, once for several restyles."""
+    app_look(stylesheet="")
+    turbo = embed(theme="inherit")
+    box = counting_box(turbo.main_window)
+    box.given.clear()
+    box.inside = True
+    for colour in ("#111111", "#222222", "#333333"):
+        qapp.setStyleSheet(f"QLabel {{ color: {colour}; }}")
+    box.inside = False
+    assert box.given == []
+    QTest.qWait(30)
+    assert box.given == [False]                         # three restyles, one round
+
+
+def test_the_same_style_is_not_given_again(qapp, app_look, embed):
+    """A change of the window that leaves the application's style and stylesheet
+    as they are (its font, its own stylesheet) gives no box its style again."""
+    from shellcentral.gui import indicators
+    app_look(stylesheet="")
+    turbo = embed(theme="inherit")
+    box = counting_box(turbo.main_window)
+    box.given.clear()
+    for _ in range(5):
+        QApplication.sendEvent(turbo.main_window, QEvent(QEvent.StyleChange))
+        QTest.qWait(5)
+    indicators.follow(turbo.main_window)
+    QTest.qWait(5)
+    assert box.given == []
+
+
+def test_a_stylesheet_of_the_hosts_window_set_later_still_wins(app_look, host, embed):
+    """The same for a host that styles its window instead of the application."""
+    from PySide6.QtWidgets import QCheckBox
+    app_look(stylesheet="")
+    turbo = embed(theme="inherit")
+    box = QCheckBox("x", turbo.main_window)
+    box.show()
+    QTest.qWait(30)
+    host.setStyleSheet(HOST_SHEET.replace("#c0c0c0", "#ff00ff"))
+    QTest.qWait(30)
+    assert magenta_pixels(indicator_image(box)) >= 20
+    host.setStyleSheet("")
+    QTest.qWait(30)
+    assert magenta_pixels(indicator_image(box)) == 0
+    assert visible(indicator_image(box), "#121212") >= 20
+
+
+def test_a_window_deleted_before_its_marks_are_restyled(qapp, app_look, embed):
+    app_look(stylesheet="")
+    turbo = embed(theme="inherit")
+    counting_box(turbo.main_window)
+    qapp.setStyleSheet("QLabel { color: #123456; }")    # a round is due...
+    turbo.shutdown()
+    turbo.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.DeferredDelete)    # ...and it is gone
+    QTest.qWait(30)
+
+
+def test_the_marks_style_is_never_built_on_the_applications_own(qapp, app_look):
+    """QProxyStyle takes the ownership of its base: over QApplication.style() the
+    application's style ends up owned twice, an access violation at exit."""
+    import shiboken6
+    from shellcentral.gui import indicators
+    for sheet in ("", "QLabel { color: #e0e0e0; }"):
+        app_look(stylesheet=sheet)
+        for key in indicators._PALETTE_STYLES:
+            base = indicators._style(key).baseStyle()
+            assert (shiboken6.getCppPointer(base)[0]
+                    != shiboken6.getCppPointer(QApplication.style())[0])
+
+
 def test_a_host_style_of_its_own_is_left_alone(qapp, app_look, embed):
     """A host with its own style (a proxy, a desktop theme): Shell Central's marks
     are the host's, as before — only palette-drawn styles get the help."""

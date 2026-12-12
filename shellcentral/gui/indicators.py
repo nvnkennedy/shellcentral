@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import weakref
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPalette, QPen, QPolygonF
 from PySide6.QtWidgets import (QApplication, QCheckBox, QProxyStyle, QRadioButton,
                                QStyle, QStyleFactory)
@@ -27,7 +27,7 @@ from . import theme
 
 import shiboken6
 
-_MARK = "shellcentral_indicator"   # property set on a widget given the style
+_MARK = "shellcentral_indicator"   # property set on a widget given the style: its _token
 _STYLES = {}                   # base style key -> IndicatorStyle (owned by the app)
 _WINDOWS = {}                  # id -> Shell Central window that keeps the host's look
 _filter = None                 # the application's event filter (one)...
@@ -201,6 +201,9 @@ def _base_key() -> str:
 
 
 def _style(key) -> IndicatorStyle:
+    # Always on a base of its own, never on QApplication.style(): QProxyStyle
+    # takes the ownership of its base, and the application's style owned twice
+    # is an access violation at exit.
     style = _STYLES.get(key)
     if style is None or not shiboken6.isValid(style):            # (a new application)
         style = IndicatorStyle(QStyleFactory.create(key))     # it owns its base
@@ -220,19 +223,27 @@ def _ours(widget) -> bool:
     return False
 
 
-def _give(widget, again=False) -> None:
-    """Give *widget* the style (*again*: anew, the application's look changed:
-    the base, and the stylesheet that wraps it, are worked out afresh) — or
-    take it back where the application's style needs no help now. A widget
-    given a style of its own by someone else is left as it is."""
-    marked = bool(widget.property(_MARK))
-    if marked and not again:
+def _token(key) -> str:
+    """What a widget's look was worked out from: the base style, and the
+    application's style and stylesheet (which wrap it). The same token: giving
+    the style again would only make Qt polish the widget once more."""
+    app = QApplication.instance()
+    return f"{key}|{shiboken6.getCppPointer(app.style())[0]}|{hash(app.styleSheet())}"
+
+
+def _give(widget, key, token, again=False) -> None:
+    """Give *widget* the style for *key* (*again*: anew if the application's
+    look changed, i.e. *token*: the base, and the stylesheet that wraps it, are
+    worked out afresh) — or take it back where the application's style needs
+    no help now. A widget given a style of its own by someone else is left as
+    it is."""
+    marked = widget.property(_MARK)
+    if marked and (not again or marked == token):
         return
     if not marked and widget.testAttribute(Qt.WA_SetStyle):
         return                           # the host styled it: theirs
-    key = _base_key()
     if key:
-        widget.setProperty(_MARK, True)
+        widget.setProperty(_MARK, token)
         widget.setStyle(_style(key))
     elif marked:
         widget.setProperty(_MARK, None)
@@ -240,25 +251,48 @@ def _give(widget, again=False) -> None:
 
 
 def _restyle(window) -> None:
+    key = _base_key()
+    token = _token(key)
     for widget in _marked_children(window):
-        if widget.property(_MARK) or not widget.testAttribute(Qt.WA_SetStyle):
-            _give(widget, again=True)
+        _give(widget, key, token, again=True)
 
 
 class _Polisher(QObject):
     """Gives each check box and radio button of those windows the style as
     it is first shown (Qt polishes a widget once, before that), and again
     when the application's style or stylesheet changes (Qt leaves a widget
-    with a style of its own out of a new application stylesheet)."""
+    with a style of its own out of a new application stylesheet).
+
+    That StyleChange comes while the host's own setStyle / setStyleSheet is
+    still walking its widgets. Giving ours their style in there nested one
+    repolish in another, on the host's stack: it waits for the event loop, one
+    round for all the changes until then."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._due = set()                # ids in _WINDOWS
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(0)
+        self._timer.timeout.connect(self._restyle_due)
+
+    def _restyle_due(self):
+        due, self._due = self._due, set()
+        for key in due:
+            window = _WINDOWS.get(key)   # None: shut down, or a look of its own
+            if window is not None and shiboken6.isValid(window):
+                _restyle(window)
 
     def eventFilter(self, obj, event):  # noqa: N802 - Qt API
         kind = event.type()
         if (kind in (QEvent.Polish, QEvent.ParentChange)
                 and isinstance(obj, (QRadioButton, QCheckBox))
                 and not obj.property(_MARK) and _ours(obj)):
-            _give(obj)                   # (ParentChange: polished before it came)
+            key = _base_key()            # (ParentChange: polished before it came)
+            _give(obj, key, _token(key))
         elif kind == QEvent.StyleChange and id(obj) in _WINDOWS:
-            _restyle(obj)
+            self._due.add(id(obj))
+            self._timer.start()
         return False
 
 
