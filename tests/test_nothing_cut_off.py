@@ -16,6 +16,8 @@ def test_the_list_columns_follow_a_font_that_comes_later(qapp):
     """A list gets its window's font once it is in the window: the columns were
     measured before, and a date read "2026-1… 11:36"."""
     from shellcentral.gui.sftp_browser import ListTree
+    sheet = qapp.styleSheet()
+    qapp.setStyleSheet("")               # (an application's sheet would set the list's font)
     host = QWidget()
     font = host.font()
     font.setPointSizeF(font.pointSizeF() + 6)
@@ -38,6 +40,7 @@ def test_the_list_columns_follow_a_font_that_comes_later(qapp):
     finally:
         host.deleteLater()
         QTest.qWait(10)
+        qapp.setStyleSheet(sheet)
 
 
 def test_the_quick_connect_hint_fits_its_field(qapp):
