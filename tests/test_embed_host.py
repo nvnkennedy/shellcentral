@@ -330,7 +330,8 @@ def test_a_host_from_the_start_to_stop(view):
     assert (client.ui()["layout"], client.ui()["theme"]) == ("compact", "light")
     assert "ui" in client.features
     assert client.settings()["compact_ribbon"] is False       # shown, not saved
-    key = client.settings_schema()["sections"][0]["fields"][3]["key"]
+    key = next(f["key"] for f in client.settings_schema()["sections"][0]["fields"]
+               if f["type"] == "int")
     assert client.apply_settings({key: 13})["ok"]
     assert wait_until(lambda: [key] in told.settings, 10)
     assert client.settings()[key] == 13

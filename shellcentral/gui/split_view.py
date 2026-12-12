@@ -213,7 +213,16 @@ def lend(session, name, holder):
     else:
         _swap(page, placeholder)
     loans[name] = _Loan(holder, page, placeholder)
+    _tell_cell(session)
     return page
+
+
+def _tell_cell(session):
+    """A page went to a split or came back: the session's cell in the Pinned
+    tab (pinned_grid.py), if it is there, shows what it shows now."""
+    cell = getattr(session, "_pinned_cell", None)
+    if cell is not None:
+        cell.sync_pages()
 
 
 def take_back(session, name):
@@ -237,6 +246,7 @@ def take_back(session, name):
         _swap(placeholder, page)
     placeholder.setParent(None)
     placeholder.deleteLater()
+    _tell_cell(session)
     return page
 
 
@@ -542,9 +552,10 @@ class _Pane(QFrame):
         line.addWidget(self.actions)
         # the page's buttons | the pane's own: Add a pane (in one header), More, ✕
         self.divider = _divider()
-        self.divider.setVisible(bool(self.actions.pairs))
         line.addSpacing(3)
         line.addWidget(self.divider, 0, Qt.AlignVCenter)
+        # (in the header by now: shown before, it was a window of its own)
+        self.divider.setVisible(bool(self.actions.pairs))
         line.addSpacing(3)
         self.more = _menu_button("more", "dim", "More for this pane", self._fill_more, head)
         line.addWidget(self.more)
@@ -689,6 +700,7 @@ def arrange(widgets) -> QSplitter:
     rows = []
     for start in range(0, count, columns):
         row = QSplitter(Qt.Horizontal)
+        row.setObjectName("splitRow")
         row.setChildrenCollapsible(False)
         row.setHandleWidth(6)
         for widget in widgets[start:start + columns]:
@@ -706,6 +718,16 @@ def arrange(widgets) -> QSplitter:
         root.setSizes([1_000_000] * root.count())
     root.setObjectName("splitPanes")
     return root
+
+
+def discard(layout, old) -> None:
+    """The arrangement *old* (see :func:`arrange`) is replaced: away from
+    *layout*, and gone. It keeps its parent until then: Qt shows what a layout
+    was given when the loop runs next, and one replaced before that, without a
+    parent, came up as a window of its own and took the keyboard."""
+    layout.removeWidget(old)
+    old.hide()
+    old.deleteLater()
 
 
 class SplitTab(QWidget):
@@ -906,9 +928,7 @@ class SplitTab(QWidget):
         if root is not None:
             self._layout.addWidget(root, 1)
         if old is not None:
-            self._layout.removeWidget(old)
-            old.setParent(None)
-            old.deleteLater()
+            discard(self._layout, old)
 
     def _park_add_button(self) -> None:
         self.add_button.hide()
