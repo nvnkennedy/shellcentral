@@ -171,7 +171,9 @@ def _open_args(options: dict) -> dict:
             if not isinstance(value, list) or not all(isinstance(c, str) for c in value):
                 raise ProtocolError("quick_commands must be a list of strings")
         elif key in _OPEN_TEXT and value is not None and not isinstance(value, str):
-            raise ProtocolError(f"{key} must be a string, not {_shown(value)}")
+            # (hosts log what is refused: a password given as a number stays out)
+            raise ProtocolError(f"{key} must be a string" + (
+                "" if "password" in key else f", not {_shown(value)}"))
         clean[key] = value
     return clean
 
@@ -1539,19 +1541,24 @@ class ControlBridge(QObject):
         one that closes anyway: ``shutdown``)."""
         ask, detail = _flag("ask", ask), _flag("detail", detail)
 
+        def shut_down():
+            self.reply(rid, error=ProtocolError("confirm_close: Shell Central has shut down"))
+
         def run():
-            sessions = self.cmd_sessions(rid)
-            editors = unsaved_editor_count()
-            clear = not sessions and not editors
-            if ask:
-                fine = bool(self.widget.confirm_close())
-            else:
-                fine = clear
+            try:
+                sessions = self.cmd_sessions(rid)
+                editors = unsaved_editor_count()
+                clear = not sessions and not editors
+                fine = bool(self.widget.confirm_close()) if ask else clear
+            except Exception as exc:      # noqa: BLE001 - the host waits for an answer
+                self.reply(rid, error=exc)
+                return
+            if self.ended:               # while the question was up
+                shut_down()
+                return
             self.reply(rid, {"ok": fine, "asked": ask and not clear, "sessions": sessions,
                              "unsaved_editors": editors} if detail else fine)
-        self._later(run,
-                    on_skip=lambda: self.reply(rid, error=ProtocolError(
-                        "confirm_close: Shell Central has shut down")))
+        self._later(run, on_skip=shut_down)
         return _LATER
 
     def cmd_shutdown(self, rid, wait=_QUIT_WAIT):

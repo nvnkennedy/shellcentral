@@ -164,6 +164,7 @@ else:
 
 _MAX_SHUTDOWN_WAIT = 60.0      # the most `shutdown` waits for remote releases
 _LAST_WAIT = 30.0              # s from its last output to the end of the process
+_INBOX = 50_000                # events kept for poll_events()
 
 
 def _shutdown_wait(wait) -> float:
@@ -209,7 +210,8 @@ class ShellCentralProcess:
         self._lock = threading.Lock()
         self._write_lock = threading.Lock()
         self._history: collections.deque = collections.deque(maxlen=5000)
-        self._inbox: collections.deque = collections.deque()
+        # (bounded: a host that takes its events by callback never polls)
+        self._inbox: collections.deque = collections.deque(maxlen=_INBOX)
         self._callbacks: List[Callable[[dict], None]] = [on_event] if on_event else []
         self._stderr: collections.deque = collections.deque(maxlen=200)
         self.ready: dict = {}
@@ -351,6 +353,8 @@ class ShellCentralProcess:
                 message = json.loads(raw.decode("utf-8"))
             except (UnicodeDecodeError, ValueError):
                 continue
+            if not isinstance(message, dict):    # something else printed it
+                continue
             if "event" in message:
                 # (its own "exited" is held back: the end is told once, below,
                 # when the process has ended and the exit code is known)
@@ -471,7 +475,8 @@ class ShellCentralProcess:
         self._callbacks.append(callback)
 
     def poll_events(self) -> List[dict]:
-        """Events since the last poll — call it from a UI timer."""
+        """Events since the last poll (the latest 50 000) — call it from a UI
+        timer."""
         out = []
         while self._inbox:
             out.append(self._inbox.popleft())

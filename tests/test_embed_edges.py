@@ -178,3 +178,54 @@ def test_confirm_close_with_an_older_shell_central(monkeypatch):
     with pytest.raises(ShellCentralError, match="confirm_close_detail"):
         old.confirm_close(ask=False)             # it cannot but ask
     assert len(sent) == 2
+
+
+# ------------------------------------------------------------------ answers
+def test_a_line_that_is_no_object_does_not_stop_the_reader():
+    gui = _launch("import sys; print('5'); print('[1]'); print('null', flush=True)\n" + _START)
+    try:
+        assert gui.call("ping")["protocol"] == 1
+    finally:
+        assert gui.close(wait=0) == 0
+
+
+def test_events_nobody_polls_do_not_pile_up_for_ever():
+    from shellcentral import embed_client
+    gui = embed_client.ShellCentralProcess.__new__(embed_client.ShellCentralProcess)
+
+    class Process:
+        stdout = stderr = ()
+
+        def wait(self, _timeout=None):
+            return 0
+    gui.__init__(Process())
+    assert wait_until(lambda: gui._exit_code == 0)
+    for number in range(embed_client._INBOX + 10):
+        gui._on_event({"event": "log", "text": str(number)})
+    assert len(gui.poll_events()) == embed_client._INBOX
+
+
+def test_confirm_close_is_answered_whatever_happens_to_the_question(bridge, monkeypatch):
+    from shellcentral.gui import control
+    monkeypatch.setattr(control.QApplication, "quit", lambda: None)
+
+    def broken():
+        raise RuntimeError("no question")
+    monkeypatch.setattr(bridge.widget, "confirm_close", broken)
+    rid = bridge.request("confirm_close")
+    assert wait_until(lambda: bridge.out.reply(rid), 5)
+    assert "no question" in bridge.out.reply(rid)["error"]
+
+    monkeypatch.setattr(bridge.widget, "confirm_close", lambda: bridge.finish(0) or False)
+    rid = bridge.request("confirm_close")        # Shell Central ends while it is asked
+    assert wait_until(lambda: bridge.out.reply(rid), 5)
+    wait_until(lambda: False, 0.2)
+    answers = [m for m in bridge.out.lines if m.get("id") == rid]
+    assert len(answers) == 1 and "has shut down" in answers[0]["error"]
+
+
+# ------------------------------------------------------------------ passwords
+def test_a_password_of_the_wrong_type_is_not_repeated(bridge):
+    for key in ("password", "jump_password"):
+        said = refusal(bridge, "connect_ssh", host="10.0.0.5", **{key: 83741})
+        assert key in said and "83741" not in said

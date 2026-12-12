@@ -382,7 +382,7 @@ gui.close()
 | `allow_foreground()` | Windows: let Shell Central bring its window to the front (`focus` and `activate` do it themselves). |
 | `settings_schema()`, `settings()`, `apply_settings(changes, persist=True)`, `run_settings_action(key, timeout=60)` | As the commands ([Settings](#settings)). |
 | `on_event(callback)` | `callback(event)` for every event, on the callback thread. |
-| `poll_events()` | The events since the last poll — call it from a UI timer (Tk `after`, a `QTimer` …). |
+| `poll_events()` | The events since the last poll (the latest 50 000) — call it from a UI timer (Tk `after`, a `QTimer` …). |
 | `wait_for(event, session=None, *, timeout=30)` | The first such event, including one that already arrived. |
 | `window`, `version`, `features`, `ready`, `is_running`, `stderr_tail()` | Shell Central's own handle, version, features, `ready` event, whether it runs, its last stderr lines. |
 | `exit_code`, `asked_to_end`, `crash_record()` | The exit code once it has ended; whether this side ended it or asked it to; what was written to its `crash.log` since it started. |
