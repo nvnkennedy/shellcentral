@@ -17,7 +17,6 @@ folder gone offline) does not hold up the rest: a new worker takes over.
 from __future__ import annotations
 
 import collections
-import os
 import threading
 import time
 from types import SimpleNamespace
@@ -26,13 +25,13 @@ from typing import List, Optional
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QImage, QPixmap
 
-# File types whose icon is the file's own (a program, a shortcut, an icon
-# file, ...): looked up by path.  Every other file is looked up by its type,
-# without touching the file, as Qt and Explorer cache them.
-OWN_ICON_TYPES = frozenset((".exe", ".lnk", ".ico", ".url", ".cur", ".ani", ".scr", ".cpl",
-                            ".msc", ".appref-ms"))
+# File types whose icon is the file's own (a program, an icon file, ...):
+# looked up by path.  Every other file is looked up by its type, without
+# touching the file, as Qt and Explorer cache them.
+OWN_ICON_TYPES = frozenset((".exe", ".ico", ".cur", ".ani", ".scr", ".cpl", ".msc"))
+# Never asked of the shell: it answers with their arrow on, an overlay.
+SHORTCUT_TYPES = frozenset((".lnk", ".url", ".appref-ms"))
 
-PATH_ICONS_KEPT = 4000  # icons kept by path (programs, shortcuts, folders)
 MOST_WAITING = 5000  # lookups waiting: past this the oldest folders' give way
 STUCK_S = 3.0  # one lookup taking this long: a new worker takes over
 SETTLE_MS = 40  # icons that come in together are shown together
@@ -43,7 +42,12 @@ _SHGFI_ICON = 0x100
 _SHGFI_LARGEICON = 0x0
 _SHGFI_SMALLICON = 0x1
 _SHGFI_USEFILEATTRIBUTES = 0x10
-_SHGFI_ADDOVERLAYS = 0x20
+# Never SHGFI_ADDOVERLAYS, _OVERLAYINDEX or _LINKOVERLAY: overlays (a sync
+# client's ticks, a version control's badges) are drawn by other programs' DLLs.
+# The first icon asked for with one loads them all into this process, and into
+# the host program's when Shell Central runs inside one: a sync client's, and a
+# storage driver's that brought the whole .NET runtime along.  Qt's
+# QFileIconProvider always asks for them, so PlainIcons stands in for it.
 _DI_MASK = 0x1
 _DI_NORMAL = 0x3
 
@@ -209,6 +213,14 @@ def shell_images(w32, path: str, attributes: int, flags: int) -> List[QImage]:
     return images
 
 
+def icon_of(images) -> QIcon:
+    """The images of :func:`shell_images` as one icon (on the window's thread)."""
+    icon = QIcon()
+    for image in images:
+        icon.addPixmap(QPixmap.fromImage(image))
+    return icon
+
+
 class ShellIcons(QObject):
     """File icons from Windows' shell, looked up on a worker thread.
 
@@ -233,7 +245,6 @@ class ShellIcons(QObject):
         self._busy_since: Optional[float] = None
         self._stopped = False
         self._icons = {}  # ("folder",) / ("type", ext) -> QIcon
-        self._by_path = collections.OrderedDict()  # ("path", path) -> QIcon, oldest first
         self._settle = QTimer(self)
         self._settle.setSingleShot(True)
         self._settle.setInterval(SETTLE_MS)
@@ -252,16 +263,10 @@ class ShellIcons(QObject):
 
     def type_icon(self, ext: str, ask: bool = True) -> Optional[QIcon]:
         """The icon of files ending in *ext* (a remote file: no file here)."""
+        if ext in SHORTCUT_TYPES:
+            ext = ""                     # (a generic file)
         return self._icon(("type", ext), "x" + ext, _FILE_ATTRIBUTE_NORMAL,
                           _SHGFI_USEFILEATTRIBUTES, ask)
-
-    def path_icon(self, path: str, is_dir: bool, ask: bool = True) -> Optional[QIcon]:
-        """The icon of *path* on this PC as Explorer shows it: a folder's own
-        (Downloads, Desktop), a program's, a shortcut's with its arrow."""
-        ext = os.path.splitext(path)[1].lower()
-        if not is_dir and ext not in OWN_ICON_TYPES:
-            return self.type_icon(ext, ask)
-        return self._icon(("path", os.path.normcase(path)), path, 0, _SHGFI_ADDOVERLAYS, ask)
 
     def new_batch(self) -> None:
         """Lookups asked for from now on go before those still waiting (the
@@ -284,12 +289,7 @@ class ShellIcons(QObject):
             self._lock.notify_all()
 
     def _icon(self, key, path, attributes, flags, ask) -> Optional[QIcon]:
-        if key[0] == "path":
-            icon = self._by_path.get(key)
-            if icon is not None:
-                self._by_path.move_to_end(key)
-        else:
-            icon = self._icons.get(key)
+        icon = self._icons.get(key)
         if icon is None and ask:
             self._ask(key, path, attributes, flags)
         return icon
@@ -364,15 +364,6 @@ class ShellIcons(QObject):
             for key, _images in done:
                 self._waiting.discard(key)
         for key, images in done:
-            icon = QIcon()
-            for image in images:
-                icon.addPixmap(QPixmap.fromImage(image))
-            if key[0] == "path":
-                self._by_path[key] = icon
-                self._by_path.move_to_end(key)
-                while len(self._by_path) > PATH_ICONS_KEPT:
-                    self._by_path.popitem(last=False)
-            else:
-                self._icons[key] = icon
+            self._icons[key] = icon_of(images)
         if done and not self._settle.isActive():
             self._settle.start()
