@@ -2897,6 +2897,10 @@ class SSHHandler:
         >>> for line in ssh.iter_lines("tail -f /var/log/syslog"):
         ...     print(line)
         """
+        # _status (the GUI's Logs page, stream()): a dict this fills in:
+        # "cancelled", and "exit_code" once the command has ended (-1: none
+        # came). With "interrupt" set in it, stop_event ends the command on
+        # its pty (_end_pty_command) instead of only closing the channel.
         fired = _cancel_test(cancel)     # a bad cancel fails here, before anything starts
         to = self.config.connect_timeout
         chan = self.transport.open_session(timeout=to)
@@ -2920,6 +2924,8 @@ class SSHHandler:
         try:
             while True:
                 if stop_event is not None and stop_event.is_set():
+                    if _status is not None and _status.get("interrupt"):
+                        self._end_pty_command(chan, _status.get("pid"))
                     break
                 if fired is not None and fired():
                     if _status is not None:
@@ -2931,7 +2937,10 @@ class SSHHandler:
                 try:
                     data = chan.recv(65536)
                     if not data:
-                        break  # EOF: command ended
+                        # EOF: command ended (its exit status may come after it)
+                        if _status is not None:
+                            chan.status_event.wait(2.0)
+                        break
                     buf += data
                     parts = buf.split(b"\n")
                     buf = parts.pop()
@@ -2941,6 +2950,8 @@ class SSHHandler:
                     if chan.exit_status_ready() and not chan.recv_ready():
                         break
                     continue
+            if _status is not None and chan.exit_status_ready():
+                _status["exit_code"] = chan.exit_status
             if buf:
                 yield buf.decode(encoding, errors="replace")
         finally:
@@ -2948,6 +2959,41 @@ class SSHHandler:
                 chan.close()
             except Exception:
                 pass
+
+    _END_WAIT = 1.0              # s a command may take to end after each ask
+
+    def _end_pty_command(self, chan, pid: Optional[int] = None) -> None:
+        """End the command on *chan*'s pty: Ctrl-C (to its whole foreground
+        process group), and when it goes on, TERM and then KILL to *pid*, the
+        process the channel's shell said it is, and its group. The channel is
+        still open then, so that number is still that process. The caller
+        closes the channel, which hangs up the pty for whatever is left."""
+        def ended() -> bool:
+            deadline = time.monotonic() + self._END_WAIT
+            chan.settimeout(0.1)
+            while time.monotonic() < deadline:
+                if chan.closed or chan.exit_status_ready():
+                    return True
+                try:
+                    if not chan.recv(65536):     # (what it still prints is dropped)
+                        return True
+                except socket.timeout:
+                    pass
+            return False
+        try:
+            chan.sendall(b"\x03")
+            if ended():
+                return
+            if not pid or pid <= 1:
+                _send_signal(chan, "HUP")
+                return
+            for name in ("TERM", "KILL"):
+                self._exec(f"kill -{name} -{pid} 2>/dev/null || kill -{name} {pid}",
+                           timeout=5.0, get_pty=False, environment=None, encoding="utf-8")
+                if ended():
+                    return
+        except Exception as exc:         # the link is gone: so is the pty
+            self._emit(logging.DEBUG, f"Stop: {exc}")
 
     def stream(self, command: str, *, on_line=None, on_match=None, match=None,
                stop_on_match: bool = False, save_to: Optional[str] = None,
