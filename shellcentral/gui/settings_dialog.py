@@ -173,9 +173,10 @@ class SettingsDialog(QDialog):
         f.addRow("Keyword colouring", self.highlight)
         f.addRow("", _wrap("Tints plain words like 'error', 'warning' and "
                            "'success' in the terminal — on top of the server's "
-                           "own colours, never replacing them. Font, scrollback and "
-                           "colouring apply to sessions opened from now on "
-                           "(Ctrl + mouse wheel zooms an open terminal)."))
+                           "own colours, never replacing them. The size applies to "
+                           "every terminal (Ctrl + mouse wheel changes it there "
+                           "too); font, scrollback and colouring apply to "
+                           "sessions opened from now on."))
         return w
 
     def _page_defaults(self):
