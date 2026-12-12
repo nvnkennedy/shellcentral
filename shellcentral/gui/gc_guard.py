@@ -73,13 +73,17 @@ class _Collector(QObject):
 def install() -> bool:
     """Collect on the GUI thread only, from now until :func:`uninstall` or the
     end of the application. Call it on the GUI thread, with a QApplication;
-    False (and nothing changes) elsewhere. Calling it again is harmless."""
+    False (and nothing changes) elsewhere, or where the program switched the
+    collector off itself (it has a guard of its own). Calling it again is
+    harmless."""
     global _collector
     import shiboken6
     app = QCoreApplication.instance()
     if app is None or QThread.currentThread() != app.thread():
         return False
     if _collector is None or not shiboken6.isValid(_collector):
+        if not gc.isenabled():
+            return False                 # the program sees to it itself: left alone
         _collector = _Collector(app)
     return True
 

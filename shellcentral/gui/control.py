@@ -861,7 +861,7 @@ def _end_for_sure(after: float, unless=lambda: False) -> None:
     """End this process in *after* seconds, if it has not ended by then (or *unless*
     says that something else sees to it): nothing a stuck thread or a host that
     does not answer does leaves it behind."""
-    timer = threading.Timer(after, lambda: unless() or os._exit(_EXIT_STUCK))
+    timer = threading.Timer(after, lambda: unless() or qtutil.end_now(_EXIT_STUCK))
     timer.daemon = True
     timer.start()
 

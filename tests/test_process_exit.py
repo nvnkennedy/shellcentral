@@ -201,3 +201,40 @@ def test_a_window_deleted_at_once_does_not_report_on_its_deleted_self(tmp_path):
                          capture_output=True, text=True, timeout=120)
     assert out.returncode == 0 and out.stdout.strip() == "ok", (out.returncode,
                                                                 out.stderr[-2000:])
+
+
+@pytest.mark.skipif(os.name != "nt", reason="how Windows ends a process")
+def test_the_end_does_not_run_the_dlls_clean_up(tmp_path):
+    """os._exit() on Windows still lets every DLL clean up: Qt delivered the
+    waiting deleteLater()s there, into what PySide6 had freed already (an access
+    violation in the crash records of a PC). Windows is asked to end the process
+    as it is: the exit code and what was written still arrive."""
+    code = textwrap.dedent("""
+        import atexit, sys
+        from shellcentral.gui import qtutil
+        out = open(sys.argv[1], "wb", buffering=0)
+        atexit.register(lambda: out.write(b"python's exit handlers ran"))
+        sys.stdout.write("flushed")
+        if sys.argv[2] == "stuck":
+            qtutil.end_now(70)
+        qtutil.exit_process(7)
+        """)
+    pytest.importorskip("PySide6")
+    for how, status, said in (("end", 7, b"python's exit handlers ran"), ("stuck", 70, b"")):
+        seen = tmp_path / how
+        done = subprocess.run([sys.executable, "-c", code, str(seen), how], cwd=ROOT,
+                              env=child_env(tmp_path), capture_output=True, timeout=120)
+        assert done.returncode == status, done.stderr
+        assert seen.read_bytes() == said
+        assert done.stdout == (b"flushed" if how == "end" else b"")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="how Windows ends a process")
+def test_windows_is_asked_to_end_the_process_at_once(monkeypatch):
+    pytest.importorskip("PySide6")
+    from shellcentral.gui import qtutil
+    asked = []
+    monkeypatch.setattr(qtutil, "_terminate_self", asked.append)
+    monkeypatch.setattr(qtutil.os, "_exit", lambda code: asked.append(("os", code)))
+    qtutil.end_now(7)
+    assert asked == [7, ("os", 7)]           # (os._exit only if Windows refused)

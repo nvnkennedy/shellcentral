@@ -15,6 +15,7 @@ Three rules they exist to enforce:
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 import warnings
@@ -144,7 +145,6 @@ def _keep_clipboard() -> None:
     """Text copied in Shell Central stays on the clipboard after it ends: Windows
     holds only a promise of it until OleFlushClipboard, which Qt calls when the
     application is destroyed, and exit_process ends it before that."""
-    import os
     if os.name != "nt":
         return
     try:
@@ -158,6 +158,28 @@ def _keep_clipboard() -> None:
         pass
 
 
+def _terminate_self(code: int) -> None:
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel32.TerminateProcess(kernel32.GetCurrentProcess(), code & 0xFFFFFFFF)
+
+
+def end_now(code: int) -> None:
+    """End this process here, with *code*. On Windows os._exit() still lets
+    every DLL clean up: Qt then delivers the waiting deleteLater()s into what
+    PySide6 has freed, an access violation on the way out. So Windows is asked
+    to end the process as it is. Any thread may call it."""
+    if os.name == "nt":
+        try:
+            _terminate_self(code)
+        except Exception:
+            pass
+    os._exit(code)
+
+
 def exit_process(code: int):
     """End this process with *code*, now: the exit handlers run (logging, the
     library's own), then the process ends without Python's finalization.
@@ -168,7 +190,6 @@ def exit_process(code: int):
     Windows, SIGABRT elsewhere) instead of ending with *code*: the exit code
     a host program or a script reads. The OS frees what is left."""
     import atexit
-    import os
     import sys
     _keep_clipboard()
     try:
@@ -185,7 +206,7 @@ def exit_process(code: int):
                 stream.flush()
         except Exception:
             pass
-    os._exit(code)
+    end_now(code)
 
 
 class FunctionThread(QThread):

@@ -372,7 +372,7 @@ gui.close()
 
 | | |
 |---|---|
-| `launch(parent=None, *, hide=(), theme=None, command=None, env=None, cwd=None, timeout=60, hosting=None, layout=None, font_family=None, font_size=None, on_event=None, frameless=False)` | Class method, `ShellCentralProcess.launch(…)`: start Shell Central (in `parent`, or as its own window; `frameless`: one you place and show) and wait for `ready`. `on_event` is an `on_event` callback that misses nothing, `ready` included. `command` overrides how it is started, e.g. `["C:/tools/shellcentral-gui.exe"]`. |
+| `launch(parent=None, *, hide=(), theme=None, command=None, env=None, cwd=None, timeout=60, hosting=None, layout=None, font_family=None, font_size=None, on_event=None, frameless=False)` | Class method, `ShellCentralProcess.launch(…)`: start Shell Central (in `parent`, or as its own window; `frameless`: one you place and show) and wait for `ready`. `on_event` is an `on_event` callback that misses nothing, `ready` included. `command` overrides how it is started, e.g. `["C:/tools/shellcentral-gui.exe"]`. It waits until Shell Central is ready (seconds, up to `timeout`): call it from a worker thread. `ShellCentralHost` does that for you. |
 | `call(cmd, *, timeout=30, **args)` | Any command of the table above; returns its result or raises `ShellCentralError` (with `.type`). |
 | `call_async(cmd, callback=None, **args)` | The same without waiting; `callback(result_or_error)` runs on the callback thread (also, with an error, if Shell Central exits first). |
 | `connect_ssh`, `open_serial`, `open_serial_over_ssh`, `open_saved`, `open_local_terminal` | Return the new session's id. |
@@ -386,7 +386,7 @@ gui.close()
 | `wait_for(event, session=None, *, timeout=30)` | The first such event, including one that already arrived. |
 | `window`, `version`, `features`, `ready`, `is_running`, `stderr_tail()` | Shell Central's own handle, version, features, `ready` event, whether it runs, its last stderr lines. |
 | `exit_code`, `asked_to_end`, `crash_record()` | The exit code once it has ended; whether this side ended it or asked it to; what was written to its `crash.log` since it started. |
-| `close(wait=6, timeout=20)` | `shutdown` (`wait` 0 to 60 s, more counts as 60), wait for the process, return its exit code. The process gets `timeout` s to end, and at least `wait` + 5; if `shutdown` is refused, closing its stdin ends it as cleanly. Also a context manager. |
+| `close(wait=6, timeout=20)` | `shutdown` (`wait` 0 to 60 s, more counts as 60), wait for the process, return its exit code. The process gets `timeout` s to end, and at least `wait` + 5; if `shutdown` is refused, closing its stdin ends it as cleanly. Also a context manager. It waits that long: from a worker thread too, or use `call_async("shutdown")` and the `exited` event. |
 | `kill()` | End it at once (sessions are not released). |
 
 Waiting calls keep delivering the window messages the embedded window sends to

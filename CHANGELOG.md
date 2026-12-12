@@ -18,6 +18,9 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
   was a sync client's and a storage driver's, and the driver's brought the .NET
   runtime along. The local pane asks for the plain icons. A shortcut shows the
   icon of what it opens, with the link mark.
+- Shell Central's own process ends without running the DLLs' clean-up when a worker
+  is still busy. Windows' crash records showed an access violation there, on the
+  way out.
 - Inside a host program that keeps its own look, check boxes and radio buttons
   get their drawing style after the host's theme change, not in the middle of it,
   and only when something changed.

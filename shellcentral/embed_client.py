@@ -249,7 +249,10 @@ class ShellCentralProcess:
         without frame or taskbar button, hidden until you place it
         (``set_geometry``, in screen pixels) and show it (``set_visible``); its
         handle is ``window``. ``on_event`` is registered before the
-        process is read: it misses no event, ``ready`` included."""
+        process is read: it misses no event, ``ready`` included.
+
+        It waits for ``ready``, up to *timeout* seconds: call it from a worker
+        thread (``embed_qt.ShellCentralHost`` does), as :meth:`close`."""
         argv = list(command or gui_command()) + ["--control", "stdio"]
         if parent:
             argv += ["--embed", str(int(parent))]

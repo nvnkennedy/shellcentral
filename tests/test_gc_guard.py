@@ -97,6 +97,19 @@ def test_old_garbage_is_collected_too_but_a_full_round_is_not_repeated(guard, mo
     assert rounds == [2, 1, 2]
 
 
+def test_a_program_that_collects_by_itself_is_left_alone(qapp):
+    """A host that switched the collector off has a guard of its own: no second
+    one beside it, and it stays off."""
+    from shellcentral.gui import gc_guard
+    assert gc.isenabled() and gc_guard._collector is None
+    gc.disable()
+    try:
+        assert gc_guard.install() is False
+        assert gc_guard._collector is None and not gc.isenabled()
+    finally:
+        gc.enable()
+
+
 def test_install_twice_and_off_the_gui_thread(guard):
     first = guard._collector
     assert guard.install() and guard._collector is first
