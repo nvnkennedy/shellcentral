@@ -1001,7 +1001,8 @@ def run_hosted(args) -> int:
         proto_in, proto_out = claim_stdio()
     qt_args = match_dpi_awareness(args.embed, args.qt_args) if args.embed else args.qt_args
     app = QApplication.instance() or QApplication([sys.argv[0]] + list(qt_args))
-    from . import theme
+    from . import gc_guard, theme
+    gc_guard.install()                   # (no Qt object destroyed on a worker)
     theme.apply_app_style(app)           # this process is Shell Central's own
     widget, bridge = build_hosted(args, app, proto_out)
     if bridge is not None:

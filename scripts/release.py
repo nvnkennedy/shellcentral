@@ -27,8 +27,8 @@ unless --dry-run - uploads them. twine
 asks for the PyPI token unless TWINE_PASSWORD is set; the token is never
 written down here. At the end it prints the tag and GitHub release steps, and
 the release notes are in build/release-notes-X.Y.Z.md. The GitHub release
-carries the single-file exe (python scripts/build_exe.py --onefile writes
-dist/shellcentral-gui.exe; building the wheel leaves it there).
+carries the wheel, the sdist and the app for a PC without Python
+(dist/ShellCentral-X.Y.Z-win64.zip: the zip the wheel ships, under its own name).
 
 Usage
 -----
@@ -48,6 +48,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -63,8 +64,6 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 APP_ZIP = ROOT / "shellcentral" / "bin" / "shellcentral-gui.zip"
 APP_ZIP_IN_WHEEL = "shellcentral/bin/shellcentral-gui.zip"
 APP_EXE = "shellcentral-gui.exe"            # at the zip's top level, beside _internal/
-# the single-file exe for the GitHub release page (build_exe.py --onefile)
-ONEFILE = ROOT / "dist" / "shellcentral-gui.exe"
 CI_WORKFLOW = ".github/workflows/ci.yml"
 PACKAGE = "shellcentral"
 
@@ -385,12 +384,18 @@ def _clean(path: Path) -> None:
         path.rmdir()
 
 
+def github_zip(version: str) -> Path:
+    """The app's zip as the GitHub release names it."""
+    return ROOT / "dist" / f"ShellCentral-{version}-win64.zip"
+
+
 def build(args) -> list:
-    """Clean, build, check. Returns the distribution files. dist keeps what is
-    not a distribution (the single-file exe for the GitHub release)."""
+    """Clean, build, check. Returns the distribution files; the app's zip for
+    the GitHub release is put beside them."""
     _clean(ROOT / "build")
     for old in (ROOT / "dist").glob("*"):
-        if old.is_file() and old.name.endswith((".whl", ".tar.gz")):
+        if old.is_file() and (old.name.endswith((".whl", ".tar.gz"))
+                              or old.name.startswith("ShellCentral-")):
             old.unlink()
     for egg in ROOT.glob("*.egg-info"):
         _clean(egg)
@@ -404,6 +409,7 @@ def build(args) -> list:
         problem = wheel_app_problem()
         if problem:
             raise ReleaseError(f"Not releasing: {problem}.")
+        shutil.copyfile(APP_ZIP, github_zip(args.version))
     return dists
 
 
@@ -425,14 +431,11 @@ def next_steps(version: str, head: str, notes: Optional[Path]) -> str:
              f"?tag=v{version}&title=Shell Central%20{version}"]
     if notes:
         lines.append(f"    notes:  {notes}")
-    changed = int(git("log", "-1", "--format=%ct", "--", "shellcentral", check=False) or 0)
-    if ONEFILE.is_file() and ONEFILE.stat().st_mtime + 1 >= changed:
-        digest = hashlib.sha256(ONEFILE.read_bytes()).hexdigest().upper()
-        lines.append(f"    attach: {ONEFILE}  (SHA256 {digest[:16]}...)")
-    else:
-        lines.append(f"    attach: the single-file exe - build it from this commit with "
-                     f'python "{ROOT / "scripts" / "build_exe.py"}" --onefile, '
-                     f"then {ONEFILE}")
+    dist = ROOT / "dist"
+    for path in sorted(dist.iterdir()) if dist.is_dir() else ():
+        if path.name.endswith((".whl", ".tar.gz")) or path == github_zip(version):
+            digest = hashlib.sha256(path.read_bytes()).hexdigest().upper()
+            lines.append(f"    attach: {path}  (SHA256 {digest})")
     return "\n".join(lines)
 
 

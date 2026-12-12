@@ -701,9 +701,11 @@ shellcentral-gui
 - **View → Layout**: Standard (page names under their icons) or Compact (icons
   only, slimmer rows), remembered.
 - **Real terminal** — htop, vim, less render correctly and give the screen back
-  when they exit. Select with the mouse, Ctrl+C copies a selection, Ctrl+wheel
-  zooms, and every key goes to the shell (the window's own shortcuts are
-  Ctrl+Shift+T for a new session and Ctrl+Shift+W to close the tab).
+  when they exit. Select with the mouse, Ctrl+C copies a selection. The text is
+  11 pt; Ctrl+wheel, Ctrl+Plus and Ctrl+Minus change it in every open terminal,
+  and Shell Central remembers the size (Ctrl+0: back to 11). Every other key goes
+  to the shell (the window's own shortcuts are Ctrl+Shift+T for a new session and
+  Ctrl+Shift+W to close the tab).
 - **10,000 lines of scrollback** (configurable in Settings), and **Save all
   output**, which writes the whole session to disk, not just what's on screen.
 - **Dual-pane file browser** — this PC on

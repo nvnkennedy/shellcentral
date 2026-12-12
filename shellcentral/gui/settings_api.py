@@ -73,7 +73,8 @@ def _sections():
                     "A monospaced font. " + _NEW_TERMINALS + " On a PC without it, "
                     "the terminal uses Cascadia Mono or Consolas."),
              _field("term_font_size", "Terminal font size", "int",
-                    _NEW_TERMINALS + " Ctrl + mouse wheel zooms an open terminal.",
+                    "One size for every terminal. Ctrl + mouse wheel, Ctrl+Plus and "
+                    "Ctrl+Minus in a terminal change it too; Ctrl+0 is the default.",
                     minimum=7, maximum=28, step=1, unit="pt"),
              _field("term_scrollback", "Terminal scrollback", "int",
                     "Lines a terminal keeps to scroll back through. The whole "
@@ -150,7 +151,7 @@ def _sections():
              _field("open_docs_first_run", "Open the documentation on first run", "bool",
                     "", applies="next_start", scope="host"),
              _field("make_shortcut_first_run",
-                    "Create the Desktop and Start-menu shortcuts on first run", "bool",
+                    "Keep the Desktop and Start-menu shortcuts", "bool",
                     "", applies="next_start", scope="host"),
          ]},
     ]

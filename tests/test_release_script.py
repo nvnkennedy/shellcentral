@@ -280,35 +280,46 @@ def test_a_single_file_exe_in_the_wheel_stops_the_release(built):
         release.build(_args())
 
 
-def test_the_build_leaves_the_single_file_exe_for_the_github_release(built):
-    onefile = built.root / "dist" / "shellcentral-gui.exe"
-    onefile.write_bytes(b"MZ")
-    (built.root / "dist" / "shellcentral-1.0.0-py3-none-any.whl").write_bytes(b"old")
+def test_the_build_leaves_the_app_zip_for_the_github_release(built):
+    """The GitHub release carries the very zip the wheel does; one of an
+    earlier version does not stay beside it."""
+    dist = built.root / "dist"
+    (dist / "ShellCentral-1.0.0-win64.zip").write_bytes(b"old")
+    (dist / "shellcentral-1.0.0-py3-none-any.whl").write_bytes(b"old")
     release.build(_args())
-    assert sorted(p.name for p in (built.root / "dist").iterdir()) == [
-        "shellcentral-9.9.9-py3-none-any.whl", "shellcentral-9.9.9.tar.gz", "shellcentral-gui.exe"]
+    assert sorted(p.name for p in dist.iterdir()) == [
+        "ShellCentral-9.9.9-win64.zip", "shellcentral-9.9.9-py3-none-any.whl",
+        "shellcentral-9.9.9.tar.gz"]
+    assert (dist / "ShellCentral-9.9.9-win64.zip").read_bytes() == release.APP_ZIP.read_bytes()
 
 
-def test_the_next_steps_attach_the_single_file_exe_built_from_this_commit(
-        monkeypatch, tmp_path):
-    import os
-    onefile = tmp_path / "shellcentral-gui.exe"
-    monkeypatch.setattr(release, "ONEFILE", onefile)
+def test_the_next_steps_attach_the_wheels_files_and_the_zip(monkeypatch, tmp_path):
+    monkeypatch.setattr(release, "ROOT", tmp_path)
     monkeypatch.setattr(release, "git", lambda *args, check=True, strip=True:
-                        "1000000" if args[0] == "log" else "https://github.com/o/r.git")
-    assert "--onefile" in release.next_steps("9.9.9", SHA, None)      # not built yet
-    onefile.write_bytes(b"MZ")
-    os.utime(onefile, (999_000, 999_000))                             # an older one
-    assert "--onefile" in release.next_steps("9.9.9", SHA, None)
-    os.utime(onefile, (1_000_500, 1_000_500))
+                        "https://github.com/o/r.git")
+    (tmp_path / "dist").mkdir()
+    archive = tmp_path / "dist" / "ShellCentral-9.9.9-win64.zip"
+    assert "attach:" not in release.next_steps("9.9.9", SHA, None)     # (--no-exe: none)
+    archive.write_bytes(b"PK")
     steps = release.next_steps("9.9.9", SHA, None)
-    assert f"attach: {onefile}" in steps and "SHA256" in steps
+    assert f"attach: {archive}" in steps and "SHA256" in steps
+
+
+def test_no_packed_or_self_unpacking_program_is_built():
+    """Antivirus programs take a UPX-packed file, and an exe that unpacks itself
+    to the temporary folder on every start, for malware."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    spec = (root / "scripts" / "shellcentral-gui.spec").read_text(encoding="utf-8")
+    assert "upx=True" not in spec and spec.count("upx=False") == 2
+    for name in ("build_exe.py", "shellcentral-gui.spec", "release.py"):
+        assert "onefile" not in (root / "scripts" / name).read_text(encoding="utf-8").lower()
 
 
 # ------------------------------------------------------------------ preflight
 def _args(**kw):
     base = dict(skip_changelog=False, no_exe=False, no_ci_check=False, wait_ci=False,
-                test_pypi=False)
+                test_pypi=False, version="9.9.9")
     base.update(kw)
     return SimpleNamespace(**base)
 

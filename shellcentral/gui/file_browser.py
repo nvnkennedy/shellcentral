@@ -34,13 +34,14 @@ from PySide6.QtCore import (QDir, QDirIterator, QEvent, QFile, QFileInfo, QFileS
                             QItemSelectionModel, QMetaMethod, QMimeData, QObject, QPoint,
                             QStandardPaths, Qt, QTimer, QUrl, Signal)
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon, QKeySequence
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileIconProvider,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox,
                                QInputDialog, QLabel, QMenu, QMessageBox,
                                QPushButton, QSplitter, QStyle, QToolButton, QVBoxLayout,
                                QWidget)
 from PySide6.QtGui import QShortcut
 
 from . import glyphs
+from .file_icons import PlainIcons
 from .qtutil import close_jobs, run_job
 from .sftp_browser import (_FILL_CHUNK, DIR_SIZE, PARENT_KEYS, REMOTE_MIME, REMOTE_SOURCE_MIME,
                            ListTree, SftpBrowser, _Entry, _row_specs, _sorted_rows,
@@ -691,7 +692,7 @@ class _LocalIcons:
 
     def __init__(self, style):
         self.native = _WINDOWS and (QGuiApplication.platformName() or "") == "windows"
-        self._provider = QFileIconProvider() if self.native else None
+        self._provider = PlainIcons() if self.native else None
         self._style = {(True, False): style.standardIcon(QStyle.SP_DirIcon),
                        (True, True): style.standardIcon(QStyle.SP_DirLinkIcon),
                        (False, False): style.standardIcon(QStyle.SP_FileIcon),
