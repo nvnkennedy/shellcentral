@@ -229,3 +229,18 @@ def test_a_password_of_the_wrong_type_is_not_repeated(bridge):
     for key in ("password", "jump_password"):
         said = refusal(bridge, "connect_ssh", host="10.0.0.5", **{key: 83741})
         assert key in said and "83741" not in said
+
+
+def test_a_new_session_never_gets_a_password_left_in_the_vault(bridge, no_sessions):
+    """The vault finds a password by the session's name, on Windows in any case."""
+    store = no_sessions
+    good = dict(kind="ssh", host="10.0.0.6", username="root")
+    store._set_secret("Bench", "secret")
+    try:
+        assert "password" in refusal(bridge, "save_session", name="Bench", **good)
+        assert store.names() == []
+        result(bridge, "save_session", name="console", kind="serial", device="COM7")
+        result(bridge, "save_session", name="other", **good)
+        assert store.password("Bench") == "secret"
+    finally:
+        store._set_secret("Bench", None)

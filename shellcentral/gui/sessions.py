@@ -158,7 +158,9 @@ class SessionStore:
         * the name is in use (checked against the file as it is now) and
           *overwrite* is False;
         * the session replaced has a password in the vault and the new one is for
-          another machine or user: opening it would send that password there."""
+          another machine or user: opening it would send that password there;
+        * the name is free, but the vault has a password under it (it finds them
+          by name): nobody knows whom that one is for."""
         name = session["name"]
 
         def change(items: list) -> None:
@@ -180,6 +182,14 @@ class SessionStore:
                 items[i] = dict({"icon": existing["icon"]} if "icon" in existing else {},
                                 **session)
                 return
+            keys = [name] if session.get("host") else []
+            if session.get("use_jump"):
+                keys.append(f"{name}::jump")
+            if any(self.password(key) for key in keys):
+                raise ValueError(
+                    f"the password vault has a password under the name {name!r} from "
+                    f"another session, which this one would be sent: save it under "
+                    f"another name")
             items.append(session)
         self._commit(change)
 
