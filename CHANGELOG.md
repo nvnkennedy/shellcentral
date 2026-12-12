@@ -3,6 +3,86 @@
 All notable changes to Shell Central. Dates are ISO-8601. Shell Central carries on
 from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section.
 
+## 1.1.0 — 2026-12-12
+
+### Fixed: crashes
+- **Python's garbage collector runs on the window's thread only.** It ran on
+  whichever thread allocated memory, often an SSH reader, and destroyed timers
+  and other Qt objects there. A small test program crashed within seconds that
+  way and no longer does. Shell Central switches this on in its own processes; a
+  host program that embeds `ShellCentralWidget` in its own process calls
+  `shellcentral.gui.gc_guard.install()`.
+- **The Files tab loads no other program's code.** Qt asks Windows for file icons
+  with their overlays (a sync client's ticks, for example), and Windows then
+  loads every overlay DLL installed on the PC into the process. On one PC that
+  was a sync client and a storage driver, and the driver brought the .NET runtime along. The
+  local pane asks for the plain icons. A shortcut shows the icon of what it
+  opens, with the link mark.
+- Inside a host program that keeps its own look, check boxes and radio buttons
+  get their drawing style after the host's theme change, not in the middle of it,
+  and only when something changed.
+- A host program that deletes the widget with sessions open ends every session.
+  If a session had been closed before, only the first one ended.
+
+### Fixed: Logs page
+- **`slog2info` and `journalctl` failed with "No such file or directory".** The page
+  reads the login's profile files before the command, and in some shells a missing
+  profile file ended the shell there. A profile that is missing, broken or keeps
+  something running no longer stops the log.
+- The page looks once per connection at which log tools the target has. The list
+  offers those; the others are grey, with the reason. Where the usual tool is
+  missing it runs a stand-in and says so: `logread`, `dmesg` or
+  `/var/log/messages` on Linux, `sloginfo` on QNX.
+- It works on QNX units where only a login can start programs.
+- Stop, closing the session and a reconnect end the command on the target as well.
+- A command that fails shows the command, its exit code and its last lines.
+- A very long line no longer freezes the window. The view cuts it at 10,000
+  characters; Save writes it whole.
+- The connection dialog has a "Log command" field: the session's own command,
+  offered first on its Logs page.
+- The log has the terminals' font and text size.
+
+### Fixed: hosted as a child window
+- Starting no longer takes the keyboard from the host, a click on a Qt host's
+  field gets it back, and taking the focus or closing does not wait for the host's
+  window.
+- A password sent as a number instead of text is not repeated in the error.
+
+### Added: Shell Central as a process of its own inside a host program
+- **`shellcentral.embed_qt.ShellCentralHost`**, a widget for PySide6, PyQt6, PyQt5
+  and PySide2 programs (tested with PySide6). It starts Shell Central as its own
+  process, shows it in its place and ends it with the program. If Shell Central
+  ends unexpectedly, the widget sends `crashed` and shows a Restart button, and
+  the host keeps running. Programs in other languages use the same things
+  through `--embed` and `--control stdio`, as before; a host written for 1.0.0
+  works unchanged.
+- **Two ways to sit in the host**, `hosting="child"` (a child window, as before) and
+  `hosting="owned"` (a window kept exactly over its place). With `owned` the two
+  programs share no input queue, so typing in one works while the other hangs.
+- Start options `--hosting`, `--frameless`, `--layout`, `--font-family` and
+  `--font-size`, for that run only.
+- Commands: `save_session` (saves a session without a password, and never writes
+  to the password vault), `saved_sessions`, `rename_session`, `ui`, `menus`, and
+  `confirm_close` with the names of the open sessions. Events: `closing`,
+  `waiting_for_user`, `min_size`, `actions_changed`; `exited` carries the exit code.
+- `shellcentral settings list`, `get` and `set` read and change the settings from
+  the command line. They need no Qt and never print a password.
+- A native crash of Shell Central's own process is recorded in `crash.log`.
+
+### Added
+- **One text size for every terminal.** Ctrl + mouse wheel, Ctrl+Plus and
+  Ctrl+Minus in a terminal change them all, Ctrl+0 goes back to 11 pt, and Shell
+  Central remembers the size. The size in Settings applies to open terminals too.
+- Help › About Shell Central: the version, the developer and the licence.
+
+### Changed
+- Terminal text is 11 pt by default (it was 10, while Settings said 11). A size
+  you chose stays.
+- The download for a PC without Python is a zip of the app's folder. Unpack it
+  and start `shellcentral-gui.exe`. The single-file exe unpacked itself to the
+  temporary folder on every start, which antivirus programs take for malware;
+  for the same reason nothing is packed with UPX any more.
+
 ## 1.0.0 — 2026-12-07
 
 Shell Central is a new tool that carries on from TurboSSH 2.7.0. Everything has
