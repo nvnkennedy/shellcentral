@@ -809,6 +809,9 @@ class Vt100Terminal(QWidget):
             # ONE clean resize — no SIGWINCH storm, no lost prompt.
             self._pending_size = (cols, rows)
             self._resize_timer.start(90)
+        elif self._pending_size is not None:     # back to the size it has: nothing to do
+            self._pending_size = None
+            self._resize_timer.stop()
 
     def _apply_resize(self):
         size = self._pending_size

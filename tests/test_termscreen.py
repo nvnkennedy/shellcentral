@@ -187,3 +187,20 @@ def test_throughput_is_far_above_plain_pyte():
         pyte.HistoryScreen(160, 45, history=10000, ratio=0.5)))
     fast_dt = best_of_three(lambda: make(cols=160, rows=45, history=10000)[1])
     assert fast_dt * 3 < slow_dt, (fast_dt, slow_dt)
+
+
+def test_a_narrower_screen_does_not_cut_the_lines_already_out():
+    """A session pinned beside another one gets half the width: the lines above
+    the prompt were cut to it for good. They show whole when there is room."""
+    screen, stream = make(cols=40, rows=5)
+    stream.feed(b"[ 12.101] usb 1-1: device found\r\n[ 12.338] eth0: link up and running\r\n# ")
+    screen.resize_keeping_cursor(5, 20)
+    assert shown(screen)[:3] == ["[ 12.101] usb 1-1: d", "[ 12.338] eth0: link", "#"]
+    assert all(len(screen.cells(screen.buffer[y])) == 20 for y in range(5))
+    screen.resize_keeping_cursor(2, 20)                 # one goes to the scrollback, whole
+    screen.resize_keeping_cursor(5, 40)
+    assert shown(screen)[:3] == ["[ 12.101] usb 1-1: device found",
+                                 "[ 12.338] eth0: link up and running", "#"]
+    stream.feed(b"\x1b[2J\x1b[H$ ")                      # cleared is cleared
+    screen.resize_keeping_cursor(5, 60)
+    assert "".join(shown(screen)).strip() == "$"

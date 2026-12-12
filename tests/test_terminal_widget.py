@@ -236,3 +236,24 @@ def test_what_clear_put_in_the_scrollback_stays_there_on_a_resize(qapp):
         assert len(screen.history.top) < before and len(screen.history.top) >= len(kept)
     finally:
         term.deleteLater()
+
+
+def test_a_size_that_was_there_for_a_moment_is_not_taken(qapp):
+    """Sessions moving (a split, the Pinned tab) give a terminal a small size for
+    a moment and then the one it had: the small one was applied all the same."""
+    from PySide6.QtTest import QTest
+    from shellcentral.gui.vt100 import Vt100Terminal
+    term = Vt100Terminal(lambda data: None)
+    try:
+        term.resize(800, 400)
+        term.show()
+        QTest.qWait(200)
+        size, heard = (term.cols, term.rows), []
+        term.resized.connect(lambda *s: heard.append(s))
+        term.resize(120, 60)
+        term.resize(800, 400)
+        QTest.qWait(200)
+        assert (term.cols, term.rows) == size and heard == []
+    finally:
+        term.cleanup()
+        term.deleteLater()
