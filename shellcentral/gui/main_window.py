@@ -1111,6 +1111,7 @@ class MainWindow(QMainWindow):
         self.tabs = SessionTabs()
         self.tabs.setTabsClosable(True)
         self.tabs.setMovable(True)
+        self._front_tab = None           # the tab _on_tab_changed heard of last
         self._hosting = None             # a page being added: announced once registered
         self.tabs.currentChanged.connect(self._on_tab_changed)
         self.tabs.tabCloseRequested.connect(self._close_tab)
@@ -1274,10 +1275,11 @@ class MainWindow(QMainWindow):
     def _on_tab_changed(self, index):
         page = self.tabs.widget(index)
         self._follow_split_focus(self._holds_sessions(page))
+        # the tab in front gets another index when one before it closes
+        same, self._front_tab = page is self._front_tab, page
         if self._hosting is None:        # else _host_session_widget announces it
             page = self._session_in(page)
-            # (the tab in front gets another index when one before it closes)
-            if page is not getattr(self, "_announced", None):
+            if not same or page is not getattr(self, "_announced", None):
                 self._announce(page)
 
     def _announce(self, page) -> None:
