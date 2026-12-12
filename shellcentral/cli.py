@@ -935,6 +935,25 @@ def build_parser() -> argparse.ArgumentParser:
     p_sess.add_argument("--json", action="store_true",
                         help="emit machine-readable JSON")
 
+    p_set = sub.add_parser("settings", help="list, read or change the GUI's settings "
+                                            "(the GUI need not run)")
+    actions = p_set.add_subparsers(dest="action")
+    p_set.set_defaults(json=False)
+    p_list = actions.add_parser("list", help="every setting and its value (the default)")
+    p_get = actions.add_parser("get", help="print one setting's value")
+    p_get.add_argument("key")
+    p_put = actions.add_parser("set", help="check and save one setting")
+    p_put.add_argument("key")
+    p_put.add_argument("value", nargs="?",
+                       help="the new value: true / false, a number, text, one of the "
+                            "setting's choices, or JSON for a list. Left out for a "
+                            "password, which is asked for")
+    p_put.add_argument("--password-stdin", action="store_true",
+                       help="read the password from standard input instead of asking")
+    for p_one in (p_list, p_get, p_put):
+        p_one.add_argument("--json", action="store_true",
+                           help="emit machine-readable JSON")
+
     p_key = sub.add_parser("keygen", help="generate an RSA key pair (FILE and FILE.pub)")
     p_key.add_argument("path", help="private-key file to write")
     p_key.add_argument("--bits", type=int, default=3072)
@@ -958,6 +977,82 @@ def build_parser() -> argparse.ArgumentParser:
                                     "(same as shellcentral-shortcut; Windows)")
     sub.add_parser("version", help="print the version (same as --version)")
     return parser
+
+
+def _setting_value(field: dict, text: str):
+    """*text* from the command line as the value *field* takes (checked after
+    that by settings_api.apply, as a host program's is)."""
+    kind = field["type"]
+    if kind == "bool":
+        words = {"true": True, "yes": True, "on": True, "1": True,
+                 "false": False, "no": False, "off": False, "0": False}
+        if text.strip().lower() not in words:
+            raise _UsageError(f"{field['key']} must be true or false, not {text!r}.")
+        return words[text.strip().lower()]
+    if kind in ("int", "float"):
+        try:
+            return int(text) if kind == "int" else float(text)
+        except ValueError:
+            raise _UsageError(f"{field['key']} must be a number, not {text!r}.") from None
+    if kind == "list":
+        try:
+            return json.loads(text)
+        except ValueError as exc:
+            raise _UsageError(f"{field['key']} must be a JSON list: {exc}") from None
+    return text
+
+
+def _settings(args) -> int:
+    """`shellcentral settings`: the GUI's settings without the GUI (no Qt needed).
+    A password is never printed, only whether one is set."""
+    from .gui import settings_api
+    fields = {f["key"]: f for s in settings_api.schema()["sections"] for f in s["fields"]}
+    action = args.action or "list"
+    if action != "list" and args.key not in fields:
+        raise _UsageError(f"no setting {args.key!r}. There are: {', '.join(fields)}")
+
+    def shown(value) -> str:
+        if isinstance(value, dict) and "set" in value:
+            return "(set)" if value["set"] else "(not set)"
+        return value if isinstance(value, str) else json.dumps(value)
+    if action == "list":
+        values = settings_api.values()
+        if args.json:
+            print(json.dumps(values, indent=2))
+        else:
+            for key, value in values.items():
+                print(f"{key:26} {shown(value)}")
+        return 0
+    if action == "get":
+        value = settings_api.values()[args.key]
+        print(json.dumps(value) if args.json else shown(value))
+        return 0
+    field = fields[args.key]
+    if field["type"] == "secret":
+        if args.value is not None:
+            raise _UsageError("a password is not taken from the command line, where other "
+                              "programs can read it: leave the value out, or use "
+                              "--password-stdin.")
+        value = (sys.stdin.readline().rstrip("\r\n") if args.password_stdin
+                 else prompt_password(f"{field['label']} (empty removes it): ").reveal() or "")
+    elif args.value is None or args.password_stdin:
+        raise _UsageError(f"{args.key} needs a value.")
+    else:
+        value = _setting_value(field, args.value)
+    result = settings_api.apply({args.key: value})
+    if field["type"] == "secret" and value and result["ok"] \
+            and not settings_api.values()[args.key]["set"]:
+        result.update(ok=False, applied=[],
+                      errors={args.key: "this system has no password vault that keeps it"})
+    if args.json:
+        print(json.dumps(result, indent=2))
+    elif result["ok"]:
+        print(f"{args.key} = {shown(settings_api.values()[args.key])}")
+    if not result["ok"]:
+        if not args.json:
+            print(f"ERROR: {result['errors'].get(args.key)}", file=sys.stderr)
+        return 2
+    return 0
 
 
 def _main(argv=None) -> int:
@@ -995,6 +1090,9 @@ def _main(argv=None) -> int:
                 via = f"  via {r['jump_host']}" if r["jump_host"] else ""
                 print(f"{r['name']:24} {r['type']:7} {target}{via}")
         return 0
+
+    if args.cmd == "settings":
+        return _settings(args)
 
     if args.cmd == "diagnose":
         from .core import SSHHandler

@@ -362,3 +362,10 @@ def test_every_command_has_a_test():
     source = open(__file__, encoding="utf-8").read()
     untested = [name for name in _subcommands() if f'"{name}"' not in source]
     assert not untested, untested
+
+
+def test_settings_without_the_gui(run):
+    """More in test_embed_host.py (what is refused, passwords, no Qt)."""
+    code, out, _err = run("settings", "get", "term_font_size", "--json",
+                           target=False)
+    assert code == 0 and isinstance(json.loads(out), int)

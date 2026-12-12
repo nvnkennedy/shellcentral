@@ -291,9 +291,14 @@ def apply(changes: dict, persist: bool = True, *, window=None) -> dict:
     host_theme = None
     if window is not None and "theme" in clean and getattr(window, "theme_locked", False):
         host_theme = clean["theme"]      # the host chose this window's theme: for this run
+    host_layout = None                   # (and its layout)
+    if window is not None and "compact_ribbon" in clean \
+            and getattr(window, "layout_locked", False):
+        host_layout = clean["compact_ribbon"]
     jump = {k: v for k, v in clean.items() if k in _JUMP}
     plain = {k: v for k, v in clean.items()
-             if k not in _JUMP and not (k == "theme" and host_theme is not None)}
+             if k not in _JUMP and not (k == "theme" and host_theme is not None)
+             and not (k == "compact_ribbon" and host_layout is not None)}
     if jump:
         problem = _apply_jump(jump, persist, window)
         if problem is not None:
@@ -317,6 +322,8 @@ def apply(changes: dict, persist: bool = True, *, window=None) -> dict:
             window.set_theme(host_theme)
         if "theme" in plain:
             window.apply_theme(plain["theme"])
+        if host_layout is not None:
+            window.set_compact_layout(host_layout, save=False)
         if "compact_ribbon" in plain:
             window.set_compact_layout(plain["compact_ribbon"], save=False)
     result["applied"] += sorted(clean)

@@ -186,14 +186,22 @@ runs the same `ShellCentralWidget` in a process of its own:
 - **`--embed HANDLE`**: Qt's `QWindow.fromWinId` wraps the host's native window
   and becomes the parent of Shell Central's window (Qt turns it into a `WS_CHILD`). A
   50 ms timer keeps it the size of the parent's client area and notices when
-  the parent is destroyed. Its UI thread joins the host window's thread input
+  the parent is destroyed. On a click inside it joins the host window's thread input
   (`AttachThreadInput`) — the keyboard goes to the focus window of the
   foreground thread's input state, and `SetFocus` fails across separate ones —
-  and a click inside calls `SetFocus` (a child window does not get the keyboard
-  by itself). Before Qt starts, it takes on the parent
+  and calls `SetFocus` (a child window does not get the keyboard by itself),
+  both on a thread of their own: `SetFocus` waits for the window that loses the
+  keyboard, and neither program's UI thread may wait for the other's. Before Qt starts, it takes on the parent
   window's DPI awareness (`-platform windows:dpiawareness=N`): across DPI
   contexts Windows rescales child coordinates, and an unaware host saw Shell Central
   25 % too large at 125 % scaling.
+- **`--hosting owned`** (`OwnedWindow`): no parent and no Windows owner, but a tool
+  window kept over the host's window by its system events (`SetWinEventHook`, out of
+  context, so the host is not involved) and a 50 ms timer, and kept right above the
+  host's top-level window in the stack. A real owner was measured and dropped: the
+  owner's thread waits for its owned windows when it comes to the front, which froze
+  the host for as long as Shell Central hung. `--frameless` is the bare window, placed by
+  the host.
 - **`--control stdio`**: a reader thread turns stdin lines into a Qt signal; the
   GUI thread dispatches `cmd_*` methods and writes one JSON line per answer or
   event. Standard output is then pointed at standard error so a stray `print`
@@ -204,8 +212,13 @@ runs the same `ShellCentralWidget` in a process of its own:
   answered before any UI work happens, nothing waits on the host, the window
   has `WS_EX_NOPARENTNOTIFY`, and the Python client waits with
   `PeekMessage(PM_QS_SENDMESSAGE)` so a host blocking in a call still answers.
+- **The end.** The host's end is the end of stdin, read on a thread of its own, which
+  also arms a timer that ends the process for certain (`_end_for_sure`): a stuck UI
+  thread cannot leave it behind.
 - `shellcentral/embed_client.py` is the Qt-free client: it starts the process
   (`python -m shellcentral.gui`, or the bundled exe) and speaks the protocol.
+  `shellcentral/embed_qt.py` is the widget for Qt hosts of any binding around it; it
+  imports nothing of `shellcentral.gui`.
 
 ## Serial over SSH
 

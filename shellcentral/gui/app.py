@@ -44,6 +44,28 @@ def _crash_log(text: str):
         pass
 
 
+_fault_file = None                   # crash.log, open for the interpreter's fault handler
+
+
+def record_native_crashes():
+    """A crash in native code (an access violation in a library) ends the process
+    without any exception: have Python write where every thread was to crash.log
+    then. Returns the file's path, or None when it cannot be written. (Windows
+    also reports errors a library handles by itself this way, so a record does
+    not always mean that the process ended.)"""
+    global _fault_file
+    import faulthandler
+    path = os.path.join(_FLAG_DIR, "crash.log")
+    try:
+        os.makedirs(_FLAG_DIR, exist_ok=True)
+        fh = open(path, "ab", buffering=0)
+        faulthandler.enable(fh, all_threads=True)
+    except Exception:
+        return None
+    _fault_file = fh                     # the handler writes to its descriptor
+    return path
+
+
 class _ErrorRelay(QObject):
     """Brings an uncaught error to the GUI thread and shows ONE non-modal box.
 
