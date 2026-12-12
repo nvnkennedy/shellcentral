@@ -64,7 +64,7 @@ _MINIMUM_MS = 50                # a changed minimum size is told once the layout
 # what this version has on top of protocol 1's first one (in `ready` and `ping`)
 FEATURES = ("hosting", "frameless", "start_hints", "save_session", "saved_sessions",
             "rename_session", "ui", "min_size", "menus", "waiting_for_user",
-            "confirm_close_detail", "closing", "crash_log")
+            "confirm_close_detail", "closing", "crash_log", "focus_keep")
 _END_LIMIT = 15.0               # s the way out may take on top of the host's wait
 _EXIT_STUCK = 70                # the exit code when it took longer
 # what a host may still ask once Shell Central has shut down; the rest is refused (it

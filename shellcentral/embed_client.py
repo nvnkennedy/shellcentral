@@ -627,7 +627,18 @@ class ShellCentralProcess:
         With something open the user is asked, unless ``ask`` is False; ``ok``
         is whether closing is fine (nothing open, or the user agreed). It waits
         for the user: on your UI thread use ``call_async("confirm_close",
-        callback, detail=True)`` instead."""
+        callback, detail=True)`` instead.
+
+        A Shell Central without the feature ``confirm_close_detail`` always asks
+        (``ask=False`` is refused) and does not tell the editors (None)."""
+        if "confirm_close_detail" not in self.features:
+            if not ask:
+                raise ShellCentralError("confirm_close: this Shell Central cannot answer without "
+                                        "asking (it lacks the feature confirm_close_detail)")
+            sessions = self._request("sessions", {}, 30.0)
+            fine = bool(self._request("confirm_close", {}, timeout))
+            return {"ok": fine, "asked": bool(sessions) or not fine, "sessions": sessions,
+                    "unsaved_editors": None}
         return self._request("confirm_close", {"ask": ask, "detail": True}, timeout)
 
     def show_settings(self) -> None:

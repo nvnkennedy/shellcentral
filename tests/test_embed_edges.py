@@ -133,3 +133,48 @@ def test_a_refused_host_widget_is_not_left_in_its_parent(qapp):
     with pytest.raises(ValueError):
         ShellCentralHost(parent, hosting="beside")
     assert parent.children() == []
+
+
+# ------------------------------------------------------------------ the first protocol version
+def test_coming_back_gives_an_older_shell_central_the_keyboard(qapp):
+    from shellcentral.embed_qt import ShellCentralHost
+
+    class Client:
+        window, features = 0, []
+
+        def __init__(self):
+            self.sent = []
+
+        def allow_foreground(self):
+            pass
+
+        def call_async(self, cmd, callback=None, **args):
+            self.sent.append((cmd, args))
+    view = ShellCentralHost(autostart=False)
+    view.client = client = Client()
+    back = QFocusEvent(QFocusEvent.Type.FocusIn, Qt.FocusReason.ActiveWindowFocusReason)
+    view.focusInEvent(back)
+    assert client.sent == [("focus", {})]        # (it refuses an argument)
+    client.features = ["focus_keep"]
+    view.focusInEvent(back)
+    assert client.sent[1:] == [("focus", {"keep": True})]
+    view.client = None
+    view.deleteLater()
+
+
+def test_confirm_close_with_an_older_shell_central(monkeypatch):
+    from shellcentral.embed_client import ShellCentralError, ShellCentralProcess
+    old, sent = ShellCentralProcess.__new__(ShellCentralProcess), []
+    old.ready = {"protocol": 1}
+    rows = [{"session": "s1"}]
+
+    def request(cmd, args, timeout):
+        sent.append((cmd, args))
+        return rows if cmd == "sessions" else True
+    monkeypatch.setattr(old, "_request", request)
+    assert old.confirm_close() == {"ok": True, "asked": True, "sessions": rows,
+                                   "unsaved_editors": None}
+    assert sent == [("sessions", {}), ("confirm_close", {})]
+    with pytest.raises(ShellCentralError, match="confirm_close_detail"):
+        old.confirm_close(ask=False)             # it cannot but ask
+    assert len(sent) == 2

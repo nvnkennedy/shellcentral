@@ -472,8 +472,9 @@ class ShellCentralHost(QtWidgets.QWidget):
                 and not (back and self._hosting == "owned"):
             try:
                 self.client.allow_foreground()
-                # (coming back: to whatever had it in Shell Central)
-                self.client.call_async("focus", keep=back)
+                # (coming back: to whatever had it in Shell Central, if it can tell)
+                keep = back and "focus_keep" in self.client.features
+                self.client.call_async("focus", **({"keep": True} if keep else {}))
             except ShellCentralError:
                 pass                    # it is ending
 

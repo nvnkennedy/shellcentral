@@ -209,7 +209,7 @@ UTF-8, one JSON object per line, both ways. Protocol version: `1` (in `ready`).
 What a version has beyond the first one of that protocol is listed in `features`, in
 `ready` and the answer to `ping`: `hosting`, `frameless`, `start_hints`,
 `save_session`, `saved_sessions`, `rename_session`, `ui`, `min_size`, `menus`,
-`waiting_for_user`, `confirm_close_detail`, `closing`, `crash_log`.
+`waiting_for_user`, `confirm_close_detail`, `closing`, `crash_log`, `focus_keep`.
 
 A request is `{"id": <number>, "cmd": "<command>", "args": {…}}`; `args` may be
 left out when there are none. Every request gets exactly one response with the
@@ -378,7 +378,7 @@ gui.close()
 | `connect_ssh`, `open_serial`, `open_serial_over_ssh`, `open_saved`, `open_local_terminal` | Return the new session's id. |
 | `sessions`, `current_session`, `saved_session_names`, `saved_sessions`, `save_session(kind, name, *, overwrite=False, …)`, `rename_session`, `send`, `send_line`, `screen_text`, `run`, `activate`, `close_session` | As the commands (`send` takes `str` or `bytes`; `run(session, command, timeout=60)` waits for the answer up to `timeout` + 15 s, or as long as it takes with `timeout=0`). |
 | `focus`, `ui`, `set_geometry`, `fill_parent`, `set_visible`, `set_theme`, `set_chrome`, `menus`, `trigger_action`, `show_settings`, `new_session_dialog` | As the commands. |
-| `confirm_close(ask=True, timeout=None)` | As the command, always with its detail. It waits for the user: on a UI thread use `call_async("confirm_close", callback, detail=True)`. |
+| `confirm_close(ask=True, timeout=None)` | As the command, always with its detail. It waits for the user: on a UI thread use `call_async("confirm_close", callback, detail=True)`. A Shell Central without the feature `confirm_close_detail` always asks (`ask=False` raises) and gives `None` for `unsaved_editors`. |
 | `allow_foreground()` | Windows: let Shell Central bring its window to the front (`focus` and `activate` do it themselves). |
 | `settings_schema()`, `settings()`, `apply_settings(changes, persist=True)`, `run_settings_action(key, timeout=60)` | As the commands ([Settings](#settings)). |
 | `on_event(callback)` | `callback(event)` for every event, on the callback thread. |
