@@ -21,6 +21,9 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
 - Inside a host program that keeps its own look, check boxes and radio buttons
   get their drawing style after the host's theme change, not in the middle of it,
   and only when something changed.
+- Closing a tab, or `disconnect(sticky=True)`, stops a reconnect that is under way.
+  It ran on through all its retries, up to minutes, and a host program that quit
+  meanwhile was ended by Qt with an error.
 - A host program that deletes the widget with sessions open ends every session.
   If a session had been closed before, only the first one ended.
 
