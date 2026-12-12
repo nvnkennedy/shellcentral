@@ -54,7 +54,10 @@ from TurboSSH 2.7.0 under a new name; TurboSSH's own history follows its section
 ### Fixed: terminals
 - Making a terminal narrower does not cut the lines above the prompt for good, and
   a size it has only for a moment is not sent to the target.
-- Making a split no longer flashes a small window that took the keyboard.
+- A session that reconnects in the background, beside others in a split, leaves the
+  keyboard where it is. What was typed next went to that session.
+- Opening a split or a local terminal does not flash a small window that took the
+  keyboard.
 
 ### Fixed: hosted as a child window
 - Starting no longer takes the keyboard from the host, a click on a Qt host's
