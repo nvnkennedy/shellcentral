@@ -26,7 +26,7 @@ import sys
 import tempfile
 from typing import Callable, Optional, Tuple
 
-from PySide6.QtCore import QFileInfo, QMimeDatabase, QPoint, QRect, QRectF, Qt
+from PySide6.QtCore import QDir, QFileInfo, QMimeDatabase, QPoint, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QIconEngine, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QFileIconProvider
 
@@ -108,6 +108,49 @@ class _BadgeEngine(QIconEngine):
 
     def clone(self):
         return _BadgeEngine(self._base)
+
+
+class PlainIcons:
+    """Windows' icons of files on this PC, for the local pane: what Qt's
+    QFileIconProvider answers, but without the overlays it asks for, whose DLLs
+    Windows loads into this process (see shell_icons.py). A shortcut shows what
+    it leads to, with the link mark of the remote pane's links. Asked on the
+    window's thread, as the provider is."""
+
+    def __init__(self, images=None):
+        """*images*: ``(path, attributes, flags) -> [QImage]``, the tests' own."""
+        from . import shell_icons
+        self._shell = shell_icons
+        if images is None:
+            w32 = shell_icons._win32()
+
+            def images(path, attributes, flags):
+                return shell_icons.shell_images(w32, path, attributes, flags)
+        self._images = images
+
+    def icon(self, info) -> QIcon:
+        """The icon of *info* (a QFileInfo); a null one if the shell has none."""
+        ext = "" if info.isDir() else os.path.splitext(info.fileName())[1].lower()
+        if ext not in self._shell.SHORTCUT_TYPES:
+            return self._plain(info, ext)
+        target = QFileInfo(info.symLinkTarget()) if ext == ".lnk" else QFileInfo()
+        base = QIcon()
+        if target.filePath() and not target.filePath().startswith(("//", "\\\\")):
+            if target.exists() and target.suffix().lower() != "lnk":
+                base = self._plain(target, os.path.splitext(target.fileName())[1].lower())
+        if base.isNull():                # a web link, a broken or a network one
+            base = self._of_type(".html" if ext == ".url" else "")
+        return base if base.isNull() else QIcon(_BadgeEngine(base))
+
+    def _plain(self, info, ext) -> QIcon:
+        if info.isDir() or ext in self._shell.OWN_ICON_TYPES:
+            path = QDir.toNativeSeparators(info.absoluteFilePath())
+            return self._shell.icon_of(self._images(path, 0, 0))
+        return self._of_type(ext)
+
+    def _of_type(self, ext) -> QIcon:
+        return self._shell.icon_of(self._images(
+            "x" + ext, self._shell._FILE_ATTRIBUTE_NORMAL, self._shell._SHGFI_USEFILEATTRIBUTES))
 
 
 class FileIcons:
