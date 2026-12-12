@@ -251,13 +251,18 @@ class _SshConnectThread(QThread):
         self.cfg = cfg
         self._log = log_callback
         self._cancel = threading.Event()
+        self._handler = None             # ours until it is handed over (ok)
         self.ls_colours = False          # the start line sets the ls alias (_LS_PART)
         self.linux = False               # ... and the target's kernel is Linux
         self.timings = []                # (step, seconds) of this connect, for the log
 
     def cancel(self):
-        """The tab closed: stop connecting (within a fraction of a second)."""
+        """The tab closed: stop connecting (within a fraction of a second), and
+        what is asked of the target after the login."""
         self._cancel.set()
+        handler = self._handler
+        if handler is not None and self.isRunning():
+            qtutil.run_teardown(lambda: handler.disconnect(sticky=True), "stop-connect")
 
     def run(self):
         h = None
@@ -269,7 +274,8 @@ class _SshConnectThread(QThread):
             self.timings.append((name, now - last))
             last = now
         try:
-            h = SSHHandler(self.cfg, safe=True, quiet=True, log_callback=self._log)
+            h = self._handler = SSHHandler(self.cfg, safe=True, quiet=True,
+                                           log_callback=self._log)
             res = h.connect(cancel=self._cancel)
             if isinstance(res, OperationResult) and not res.success:
                 self.fail.emit(str(res.error)); return
@@ -290,6 +296,7 @@ class _SshConnectThread(QThread):
             except Exception:
                 self.ls_colours = self.linux = False
             step("ls check")
+            self._handler = None
             self.ok.emit(h, shell)
         except Exception as exc:
             if h is not None:
@@ -1083,15 +1090,21 @@ class _SerialSshConnectThread(QThread):
         self.device = device
         self._log = log_callback
         self._cancel = threading.Event()
+        self._handler = None             # ours until it is handed over (ok)
 
     def cancel(self):
-        """The tab closed: stop connecting (within a fraction of a second)."""
+        """The tab closed: stop connecting (within a fraction of a second), and
+        what is asked of the target after the login."""
         self._cancel.set()
+        handler = self._handler
+        if handler is not None and self.isRunning():
+            qtutil.run_teardown(lambda: handler.disconnect(sticky=True), "stop-connect")
 
     def run(self):
         h = None
         try:
-            h = SSHHandler(self.cfg, safe=True, quiet=True, log_callback=self._log)
+            h = self._handler = SSHHandler(self.cfg, safe=True, quiet=True,
+                                           log_callback=self._log)
             res = h.connect(cancel=self._cancel)
             if isinstance(res, OperationResult) and not res.success:
                 self.fail.emit(str(res.error)); return
@@ -1100,6 +1113,7 @@ class _SerialSshConnectThread(QThread):
                 busy = bool(h.serial_in_use(self.device, mode="auto"))
             except Exception:
                 busy = False
+            self._handler = None
             self.ok.emit(h, busy)
         except Exception as exc:
             if h is not None:

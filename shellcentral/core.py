@@ -835,6 +835,9 @@ class SSHHandler:
         # running after a teardown must not auto-reconnect (nobody would close
         # that connection).
         self._closed = False
+        # The same, set before disconnect(sticky=True) takes the lock: a
+        # reconnect under way holds that for all its retries, and stops at this.
+        self._gone = threading.Event()
         self._kh_warned = False
         self._remote_os: Optional[str] = (
             None if config.remote_os == "auto" else config.remote_os
@@ -939,7 +942,12 @@ class SSHHandler:
                     f"disconnect(sticky=True); call connect() to open it again.")
             if self.config.auto_reconnect:
                 self._emit(logging.WARNING, "Session not active; reconnecting…")
-                self._connect_with_retries()
+                try:
+                    self._connect_with_retries(self._gone)
+                except SSHCancelledError as exc:
+                    raise SSHNotConnectedError(
+                        f"The connection to {self.config.host} was closed with "
+                        f"disconnect(sticky=True) while it reconnected.") from exc
             else:
                 raise SSHNotConnectedError("Not connected (auto_reconnect disabled).")
 
@@ -973,6 +981,7 @@ class SSHHandler:
     def _connect_explicit(self, cancel=None) -> "SSHHandler":
         with self._conn_lock:
             self._closed = False
+            self._gone.clear()
             client = self._client
             if client is not None and self.is_connected:
                 if self._made_with != _link_key(self.config):
@@ -2221,12 +2230,15 @@ class SSHHandler:
         ``sticky=True`` is for disposing of the handler for good: until the next
         explicit connect(), nothing reconnects it — a worker thread still running
         after a GUI tab closed gets SSHNotConnectedError instead of opening a
-        connection nobody would ever close.
+        connection nobody would ever close. A reconnect under way in such a
+        thread stops.
 
         Nothing is sent on the link on the way (a link whose peer stopped
         reading kept this waiting for ever): the jump connection is closed
         first, then the transport, and the channels — the shared SFTP
         session's too — close with it."""
+        if sticky:
+            self._gone.set()
         with self._conn_lock:
             self._closed = bool(sticky)
             self._close_jump()

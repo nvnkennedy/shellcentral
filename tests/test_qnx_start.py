@@ -142,8 +142,9 @@ def test_the_start_line_ends_in_print_and_nothing_of_it_is_shown(ssh_server, qnx
     assert b"printf" not in line and line.endswith(sw._LS_END_KSH.encode())
     assert b"print -n '\\033]7719;shc\\007' 2>/dev/null" in line
     assert len(line) + 1 <= 250                          # QNX reads 255 at most
-    # the mark ended the hold (its timer is a minute away)
-    assert wait_until(lambda: tab._ls_hold is None, 10), screen(tab.term)
+    # the mark ended the hold (its timer is a minute away). The echo before it
+    # comes a packet a character: a busy CI machine took over 10 s for those
+    assert wait_until(lambda: tab._ls_hold is None, 45), screen(tab.term)
     QTest.qWait(200)
     text = screen(tab.term)
     assert "QNX Neutrino 7.1 head unit" in text and "#" in text

@@ -131,3 +131,10 @@ def qapp():
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     yield app
+    # As the program does on its way out: a connect still stopping when Python
+    # ends makes Qt abort the process (0xC0000409), and a real crash at the end
+    # of a run would look the same.
+    qtutil = sys.modules.get("shellcentral.gui.qtutil")
+    if qtutil is not None:
+        qtutil.wait_for_teardowns(20)
+        qtutil.wait_parked(20)
