@@ -1,67 +1,381 @@
 """The start page: what the window shows while no session is open.
 
-A centred card: Shell Central's logo and name, four Quick start tiles (New
-session, Open session, Local terminal, Set up SSH server), three Getting
-started hints, and a footer that says what is saved and which version runs.
-File › Start page opens it as a tab of its own while sessions are open.
+At its side the saved sessions (_Side): the pinned ones first, then the others,
+each with a dot for its state, its name and its address or port; a click opens
+it and its pin moves it up or back. While none is saved, a dashed card there
+saves the first one. The side is left out while the Sessions panel is pinned
+open, and for a host that hides Shell Central's sessions: the window says so
+(MainWindow.start_side_offered).
 
-The card is as wide as the page allows, up to CARD_WIDTH, in the middle of
-the page both ways. Its text is never cut: every label wraps, each tile is as
-tall as its text needs, and the tiles stand in one column once their titles no
-longer fit on one line in two.
+Beside it, in the middle of the rest, a card: the program's name, four tiles (New
+SSH session, New serial session, Local terminal, Set up SSH server) and the
+shortcuts as keys, read from the window's actions (MainWindow.shortcut_hints).
+File › Start page opens the page as a tab of its own while sessions are open.
 
-It fits the page it is given, without a scroll bar while it can shrink (an
-embedding host may give it a short or narrow slot): the richest of three
-layouts that fits is shown, chosen again on every resize —
+The card is as wide as there is room, up to CARD_WIDTH. Its text is never cut:
+every label wraps, each tile is as tall as its text needs, and the tiles stand in
+one column once their titles no longer fit in two, word by word.
 
-* ``full``: everything above;
-* ``compact``: the logo and name over the four tiles, each its icon and title
-  (the line under the title becomes the tile's tooltip), four across where
-  they fit, else two by two, else one column;
+The page fits the room it is given, without a scroll bar while it can shrink (an
+embedding host may give it a short or narrow slot): the richest of these layouts
+that fits is shown, chosen again on every resize —
+
+* ``full``: the sessions, the card with its shortcuts;
+* ``side``: the same without the shortcuts (they go first);
+* ``keys``: the card with its shortcuts, no sessions (a narrow, tall page);
+* ``card``: the card alone, without either;
+* ``compact``: the name over the four tiles, each its icon and title (the line
+  under the title becomes the tile's tooltip), four across where they fit, else
+  two by two, else one column;
 * ``tiles``: the tiles alone, laid out the same way.
 
-Only a page too small even for the tiles scrolls.
+Only a page too small even for the tiles scrolls. The list of sessions scrolls
+by itself when there are more than fit.
 """
 
 from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QEvent, QSize, Qt
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QEvent, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFontMetrics, QPainter
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QLayout,
                                QPushButton, QScrollArea, QSizePolicy, QToolButton,
                                QVBoxLayout, QWidget)
 
-from .. import __version__
-from . import glyphs, qtutil, theme
+from . import glyphs, qtutil, shapes, theme
 
-CARD_WIDTH = 600            # the full card at its widest
+CARD_WIDTH = 660            # the card at its widest
 CARD_WIDE = 880             # the compact card at its widest (four tiles across)
-_PAGE_MARGIN = 24           # around the full card
+SIDE_WIDTH = 250            # the sessions at the side (wider for a host's larger text)
+_PAGE_MARGIN = 24           # around the card
 _PAGE_MARGIN_SMALL = 12     # around a compact card
-_CARD_MARGINS = (32, 28, 32, 26)
+_CARD_MARGINS = (20, 18, 20, 18)
 _CARD_MARGINS_SMALL = (16, 14, 16, 14)
-_TILE_MARGINS = (14, 10, 12, 10)
-_TILE_GAP = 12              # between a tile's icon and its words, and between tiles
+_TILE_MARGINS = (12, 10, 10, 10)
+_TILE_GAP = 10              # between a tile's icon and its words, and between tiles
+_TILE_MIN_WIDTH = 170       # a tile with its line of text: narrower, the line is a column
 _TILE_MIN_HEIGHT = 70
 _TILE_MIN_HEIGHT_BRIEF = 60  # a tile with its title only: the icon and its margins
 
-LAYOUTS = ("full", "compact", "tiles")   # the richest first
+# the richest first; each with what it shows: (sessions, shortcuts, name, lines)
+_PARTS = {"full": (True, True, True, True), "side": (True, False, True, True),
+          "keys": (False, True, True, True), "card": (False, False, True, True),
+          "compact": (False, False, True, False), "tiles": (False, False, False, False)}
+LAYOUTS = tuple(_PARTS)
 
-TAGLINE = "SSH, serial and SFTP toolkit — automotive / embedded Linux and QNX targets"
+_STATE_WORDS = {"ok": "open", "busy": "connecting", "down": "disconnected"}
+_STATE_TONES = {"ok": "green", "busy": "amber", "down": "red"}
 
-HINTS = (
-    ("bookmark", "green",
-     "Saved sessions sit in the Sessions panel (Ctrl+B) — double-click one to connect. "
-     "Quick connect, top right, takes user@host[:port], a saved session's name or a COM port."),
-    ("plus", "blue",
-     "New › New SSH session or New serial session adds one; Save a session (Ctrl+N) keeps "
-     "it without connecting."),
-    ("terminal", "purple",
-     "Each session opens as a tab with Terminal, File transfer and Logs pages (a serial tab: "
-     "Terminal) — the buttons above the page act on that tab."),
-)
+
+class _Pin(QToolButton):
+    """The pin of a session's row: blue while the session is pinned."""
+
+    def __init__(self, name, pinned, parent):
+        super().__init__(parent)
+        self.setObjectName("rowIcon")
+        self.setIcon(glyphs.icon("pin", "blue" if pinned else "dim"))
+        self.setIconSize(QSize(16, 16))
+        self.setFixedSize(26, 26)
+        self.setAutoRaise(True)
+        self.setCheckable(True)
+        self.setChecked(pinned)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.TabFocus)
+        self.setAccessibleName(f"{'Unpin' if pinned else 'Pin'} {name}")
+        self.setToolTip("Pinned: click to list it under Other saved" if pinned
+                        else "Pin it: listed first")
+
+    def paintEvent(self, event):  # noqa: N802 - Qt API
+        c = shapes.colors(self)
+        painter = QPainter(self)
+        if self.underMouse() or self.hasFocus():
+            shapes.box(painter, self.rect(), c["hover"],
+                       c["accent_text"] if self.hasFocus() else None, radius=6, width=1.6)
+        painter.setOpacity(1.0 if self.isChecked() or self.underMouse() else 0.6)
+        self.icon().paint(painter, self.rect().adjusted(5, 5, -5, -5))
+        painter.end()
+
+
+class _SessionRow(QPushButton):
+    """A saved session: its state's dot, its name, its address or port under it,
+    and its pin. A click, Space or Enter opens it."""
+
+    pin_clicked = Signal(bool)
+
+    def __init__(self, name, where, state, pinned):
+        super().__init__()
+        self.setObjectName("startSession")
+        self.name, self.where, self.state = name, where, state
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAttribute(Qt.WA_Hover, True)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.setAccessibleName(name)
+        self.setAccessibleDescription(self.second_line())
+        self.setToolTip(f"{name}\n{self.second_line()}\nClick to open it")
+        self.pin = _Pin(name, pinned, self)
+        self.pin.clicked.connect(self.pin_clicked)
+
+    def second_line(self) -> str:
+        """The address or port, and the state's name while it is open (the dot's
+        colour is never the only sign)."""
+        word = _STATE_WORDS.get(self.state)
+        return " · ".join(part for part in (self.where, word) if part)
+
+    def sizeHint(self):  # noqa: N802 - Qt API
+        self.ensurePolished()
+        first = QFontMetrics(shapes.semibold(self.font())).height()
+        return QSize(120, first + QFontMetrics(shapes.smaller(self.font())).height() + 16)
+
+    minimumSizeHint = sizeHint
+
+    def resizeEvent(self, event):  # noqa: N802 - Qt API
+        super().resizeEvent(event)
+        self.pin.move(self.width() - self.pin.width() - 6, (self.height() - self.pin.height()) // 2)
+
+    def keyPressEvent(self, event):  # noqa: N802 - Qt API
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter) and not event.isAutoRepeat():
+            self.click()
+            return
+        super().keyPressEvent(event)
+
+    def paintEvent(self, event):  # noqa: N802 - Qt API
+        c = shapes.colors(self)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        fill = c["sel"] if self.isDown() else c["hover"] if self.underMouse() else c["raised"]
+        shapes.box(painter, self.rect(), fill,
+                   c["accent_text"] if self.hasFocus() or self.underMouse() else c["border"],
+                   radius=8, width=1.8 if self.hasFocus() else 1.0)
+        painter.setPen(Qt.NoPen)
+        tone = _STATE_TONES.get(self.state)
+        painter.setBrush(QColor(glyphs.tone_color(tone) if tone else c["frame"]))
+        painter.drawEllipse(QRect(11, self.height() // 2 - 4, 9, 9))
+        left, room = 30, self.pin.x() - 34
+        top = 8
+        for font, text, color in ((shapes.semibold(self.font()), self.name, c["text"]),
+                                  (shapes.smaller(self.font()), self.second_line(), c["dim"])):
+            metrics = QFontMetrics(font)
+            painter.setFont(font)
+            painter.setPen(QColor(color))
+            painter.drawText(QRect(left, top, room, metrics.height()),
+                             Qt.AlignVCenter | Qt.AlignLeft,
+                             metrics.elidedText(text, Qt.ElideRight, room))
+            top += metrics.height()
+        painter.end()
+
+
+class _Empty(QFrame):
+    """The dashed card while nothing is saved, with the button that changes it."""
+
+    def __init__(self, on_save):
+        super().__init__()
+        self.setObjectName("startEmpty")
+        column = QVBoxLayout(self)
+        column.setContentsMargins(14, 14, 14, 14)
+        column.setSpacing(4)
+        mark = QLabel()
+        mark.setObjectName("startEmptyIcon")
+        mark.setAlignment(Qt.AlignCenter)
+        mark.setFixedHeight(22)
+        self._mark = mark
+        column.addWidget(mark)
+        self.title = QLabel("No sessions yet")
+        self.title.setObjectName("startEmptyTitle")
+        font = self.title.font()
+        font.setBold(True)                   # (a host's own look; else the stylesheet's)
+        self.title.setFont(font)
+        self.text = QLabel("Save a host or a COM port once, then open it here with one click.")
+        self.text.setObjectName("startEmptyText")
+        for label in (self.title, self.text):
+            label.setAlignment(Qt.AlignHCenter)
+            label.setWordWrap(True)
+            column.addWidget(label)
+        column.addSpacing(6)
+        self.button = QPushButton("Save your first session")
+        self.button.setProperty("role", "ok")
+        self.button.setCursor(Qt.PointingHandCursor)
+        self.button.setToolTip("Name it and save it; nothing connects yet")
+        self.button.clicked.connect(lambda: on_save())
+        column.addWidget(self.button)
+
+    def paintEvent(self, event):  # noqa: N802 - Qt API
+        c = shapes.colors(self)
+        painter = QPainter(self)
+        shapes.box(painter, self.rect(), c["sel"], c["accent_text"], radius=10, width=2,
+                   dashed=True)
+        at = self._mark.geometry()
+        glyphs.icon("plus", "accent").paint(
+            painter, QRect(at.center().x() - 10, at.center().y() - 10, 21, 21))
+        painter.end()
+
+
+class _Side(QFrame):
+    """The saved sessions down the page's left side (see the module's notes)."""
+
+    def __init__(self, window, parent=None):
+        super().__init__(parent)
+        self.setObjectName("startSide")
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self._win = window
+        self._shown = None                   # what the rows were made from
+        self._covered = False                # (see set_covered)
+        self._rows, self._captions = [], []
+        column = QVBoxLayout(self)
+        column.setContentsMargins(10, 10, 10, 10)
+        column.setSpacing(4)
+        self.title = QLabel("Sessions")
+        self.title.setObjectName("startSideTitle")
+        font = self.title.font()
+        font.setBold(True)
+        self.title.setFont(font)
+        column.addWidget(self.title)
+        self.empty = _Empty(lambda: window.new_session(connect=False))
+        column.addWidget(self.empty)
+        self._scroll = QScrollArea()
+        self._scroll.setObjectName("startSideScroll")
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.NoFrame)
+        self._scroll.setFocusPolicy(Qt.NoFocus)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        holder = QWidget()
+        holder.setObjectName("startSideList")
+        self._list = QVBoxLayout(holder)
+        self._list.setContentsMargins(0, 0, 0, 0)
+        self._list.setSpacing(5)
+        self._list.addStretch(1)
+        self._scroll.setWidget(holder)
+        self._scroll.viewport().setAutoFillBackground(False)
+        holder.setAutoFillBackground(False)
+        column.addWidget(self._scroll, 1)
+        column.addStretch(0)
+
+    def set_covered(self, covered: bool) -> None:
+        """Empty while the Sessions panel floats over it, which lists the same
+        (its edge would stick out from under the panel); the card stays put."""
+        if covered != self._covered:
+            self._covered = covered
+            self._show_parts()
+
+    def _show_parts(self):
+        saved = bool(self._rows)
+        self.title.setHidden(self._covered)
+        self.empty.setHidden(saved or self._covered)
+        self._scroll.setHidden(not saved or self._covered)
+
+    # ---- what it lists ----
+    def rows(self):
+        """The sessions' rows, from the top."""
+        return list(self._rows)
+
+    def row(self, name):
+        return next((row for row in self._rows if row.name == name), None)
+
+    def captions(self):
+        """The headings, from the top."""
+        return [label.text() for label in self._captions]
+
+    def captions_shown(self):
+        return list(self._captions)
+
+    def refresh(self) -> None:
+        """List *window*'s saved sessions; nothing happens while they are as before."""
+        sessions = self._win.start_sessions()
+        if sessions == self._shown:
+            return
+        self._shown = sessions
+        focused = next(((row.name, row.pin.hasFocus()) for row in self._rows
+                        if row.hasFocus() or row.pin.hasFocus()), None)
+        for old in self._captions + self._rows:
+            self._list.removeWidget(old)
+            old.hide()                       # (a click may still be running in it)
+            old.deleteLater()
+        self._rows, self._captions = [], []
+        pinned = [s for s in sessions if s[3]]
+        others = [s for s in sessions if not s[3]]
+        for caption, group in (("Pinned", pinned),
+                               ("Other saved" if pinned else "Saved", others)):
+            if not group:
+                continue
+            label = QLabel(caption)
+            label.setObjectName("startCaption")
+            label.setContentsMargins(6, 4 if self._captions else 0, 0, 0)
+            font = label.font()
+            font.setBold(True)
+            label.setFont(font)
+            self._add(label)
+            self._captions.append(label)
+            for name, where, state, is_pinned in group:
+                row = _SessionRow(name, where, state, is_pinned)
+                row.clicked.connect(lambda _=False, n=name: self._win.open_session_named(n))
+                row.pin_clicked.connect(
+                    lambda on, n=name: self._win.set_session_pinned(n, on))
+                row.installEventFilter(self)
+                row.pin.installEventFilter(self)
+                self._add(row)
+                self._rows.append(row)
+        self._show_parts()
+        if focused is not None:              # the keyboard stays with its session
+            row = self.row(focused[0])
+            if row is not None:
+                (row.pin if focused[1] else row).setFocus()
+
+    def _add(self, widget):
+        self._list.insertWidget(self._list.count() - 1, widget)
+
+    def eventFilter(self, watched, event):  # noqa: N802 - Qt API
+        if event.type() == QEvent.FocusIn:
+            row = watched if isinstance(watched, _SessionRow) else watched.parentWidget()
+            self._scroll.ensureWidgetVisible(row, 0, 6)
+        return super().eventFilter(watched, event)
+
+    # ---- its size ----
+    def wanted_width(self) -> int:
+        return max(theme.room(SIDE_WIDTH), self.empty.button.sizeHint().width() + 50
+                   if not self._rows else 0)
+
+    def needed_height(self) -> int:
+        """The least height it is of use in: the whole dashed card, or the first
+        heading with two rows (the others scroll)."""
+        self.title.ensurePolished()
+        head = 20 + self.title.sizeHint().height() + 4
+        if not self._rows:
+            return head + self.empty.heightForWidth(self.wanted_width() - 20)
+        self._captions[0].ensurePolished()
+        rows = min(2, len(self._rows))
+        return (head + self._captions[0].sizeHint().height()
+                + rows * (self._rows[0].sizeHint().height() + 5))
+
+    def paintEvent(self, event):  # noqa: N802 - Qt API
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.fillRect(QRect(self.width() - 1, 0, 1, self.height()),
+                         QColor(shapes.colors(self)["border"]))
+        painter.end()
+
+
+class _Key(QLabel):
+    """A shortcut as a key of the keyboard: its name in a box with a firmer
+    lower edge."""
+
+    def __init__(self, keys):
+        super().__init__(keys)
+        self.setObjectName("startKey")
+        self.setAlignment(Qt.AlignCenter)
+        self.setContentsMargins(8, 2, 8, 4)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        font = self.font()
+        font.setBold(True)
+        self.setFont(font)
+
+    def paintEvent(self, event):  # noqa: N802 - Qt API
+        c = shapes.colors(self)
+        painter = QPainter(self)
+        shapes.box(painter, self.rect(), c["accent_text"], radius=5)
+        shapes.box(painter, self.rect().adjusted(1, 1, -1, -2), c["sel"], radius=4)
+        painter.end()
+        super().paintEvent(event)
 
 
 class _Tile(QPushButton):
@@ -102,6 +416,9 @@ class _Tile(QPushButton):
         words.setSpacing(1)
         head = QLabel(title)
         head.setObjectName("startTileTitle")
+        font = head.font()
+        font.setBold(True)                   # (a host's own look; else the stylesheet's)
+        head.setFont(font)
         line = QLabel(text)
         line.setObjectName("startTileText")
         for label in (head, line):
@@ -174,20 +491,22 @@ def _part(top=0):
 
 
 class StartPage(QWidget):
-    """See the module's notes. *window*: the MainWindow its tiles drive."""
+    """See the module's notes. *window*: the MainWindow it drives."""
 
-    def __init__(self, window, store, parent=None):
+    def __init__(self, window, parent=None):
         super().__init__(parent)
         self.setObjectName("startPage")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self._win = window
-        self._store = store
         self.layout_name = ""                 # which of LAYOUTS shows (see _fit_page)
         self._fitting = False
         self._ready = False                   # built (events can come before)
         self._sizes = {}                      # (layout, page width) -> need (see _need)
-        outer = QVBoxLayout(self)
+        outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self.side = _Side(window)
+        outer.addWidget(self.side)
         scroll = QScrollArea()
         scroll.setObjectName("startScroll")
         scroll.setWidgetResizable(True)
@@ -195,7 +514,7 @@ class StartPage(QWidget):
         # a page too small even for the tiles scrolls; it never cuts the card
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self._scroll = scroll
-        outer.addWidget(scroll)
+        outer.addWidget(scroll, 1)
         page = QWidget()
         page.setObjectName("startBack")
         scroll.setWidget(page)
@@ -217,37 +536,18 @@ class StartPage(QWidget):
         card.setContentsMargins(*_CARD_MARGINS)
         card.setSpacing(0)
 
-        # the logo and the name (hidden in the "tiles" layout)
-        self.header = QWidget()
-        self.header.setObjectName("startPart")
-        head = QHBoxLayout(self.header)
-        head.setContentsMargins(0, 0, 0, 0)
-        head.setSpacing(12)
-        self.logo = QLabel()                 # the theme's tile (see refresh)
-        self.logo.setObjectName("startLogo")
-        self.logo.setFixedSize(44, 44)
-        head.addWidget(self.logo)
+        # the name (hidden in the "tiles" layout)
+        self.header, head = _part()
         name = QLabel("Shell Central")
         name.setObjectName("startName")
+        name.setWordWrap(True)
+        font = name.font()
+        font.setBold(True)                   # (a host's own look; else the stylesheet's)
+        font.setPointSizeF(14)
+        name.setFont(font)
         head.addWidget(name)
-        head.addStretch(1)
+        head.addSpacing(_TILE_GAP)
         card.addWidget(self.header)
-
-        # the tagline and Quick start's heading (the "full" layout only)
-        self.intro, intro = _part(top=10)
-        self.tagline = QLabel(TAGLINE)
-        self.tagline.setObjectName("startTagline")
-        self.tagline.setWordWrap(True)
-        intro.addWidget(self.tagline)
-        intro.addSpacing(22)
-        intro.addWidget(self._section("QUICK START"))
-        intro.addSpacing(10)
-        card.addWidget(self.intro)
-        # between the name and the tiles in the "compact" layout
-        self._gap = QWidget()
-        self._gap.setObjectName("startPart")
-        self._gap.setFixedHeight(_TILE_GAP)
-        card.addWidget(self._gap)
 
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
@@ -257,47 +557,38 @@ class StartPage(QWidget):
         win = window
         self.tiles = {}
         for key, glyph, tone, title, text, slot in (
-                ("new", "plus", "green", "New session",
-                 "An SSH machine, or a serial port here or over SSH", win.new_session),
-                ("open", "bookmark", "blue", "Open session",
-                 "Connect the selected saved session, or the first one", self._open_session),
-                ("local", "terminal", "teal", "Local terminal",
-                 "PowerShell or cmd on this PC", win.open_local_terminal),
-                ("server", "server", "amber", "Set up SSH server",
-                 "Install OpenSSH on this PC, offline", win.setup_ssh_server)):
+                ("ssh", "server", "green", "New SSH session", "Host, user, password or key",
+                 lambda: win.new_session(prefer_type="ssh")),
+                ("serial", "plug", "amber", "New serial session", "A COM port, here or over SSH",
+                 lambda: win.new_session(prefer_type="serial")),
+                ("local", "monitor", "blue", "Local terminal",
+                 "PowerShell or CMD" if os.name == "nt" else "A shell on this computer",
+                 lambda: win.open_local_terminal()),
+                ("server", "server", "teal", "Set up SSH server", "On this PC or a remote one",
+                 lambda: win.setup_ssh_server())):
             tile = _Tile(glyph, tone, title, text)
             tile.clicked.connect(lambda _=False, s=slot: s())
             self.tiles[key] = tile
         self._place_tiles(2)
         card.addLayout(grid)
 
-        # Getting started and the footer (the "full" layout only)
-        self.more, more = _part(top=24)
-        more.addWidget(self._section("GETTING STARTED"))
-        more.addSpacing(8)
-        for glyph, tone, text in HINTS:
-            line = QHBoxLayout()
-            line.setSpacing(10)
-            mark = QToolButton()
-            mark.setObjectName("startHintIcon")
-            mark.setIcon(glyphs.icon(glyph, tone))
-            mark.setIconSize(QSize(15, 15))
-            mark.setFocusPolicy(Qt.NoFocus)
-            mark.setAutoRaise(True)
-            mark.setFixedSize(18, 20)
-            line.addWidget(mark, 0, Qt.AlignTop)
-            hint = QLabel(text)
-            hint.setObjectName("startHint")
-            hint.setWordWrap(True)
-            line.addWidget(hint, 1)
-            more.addLayout(line)
-            more.addSpacing(8)
-        more.addSpacing(10)
-        self.footer = QLabel()
-        self.footer.setObjectName("startFooter")
-        self.footer.setWordWrap(True)
-        more.addWidget(self.footer)
-        card.addWidget(self.more)
+        # the shortcuts, as keys
+        self.keys, keys = _part(top=14)
+        caption = QLabel("Shortcuts")
+        caption.setObjectName("startCaption")
+        font = caption.font()
+        font.setBold(True)
+        caption.setFont(font)
+        keys.addWidget(caption)
+        keys.addSpacing(6)
+        self._key_grid = QGridLayout()
+        self._key_grid.setHorizontalSpacing(16)
+        self._key_grid.setVerticalSpacing(7)
+        for column in (0, 1):
+            self._key_grid.setColumnStretch(column, 1)
+        keys.addLayout(self._key_grid)
+        self._hints = []
+        card.addWidget(self.keys)
 
         across = QHBoxLayout()
         across.addStretch(1)
@@ -309,12 +600,33 @@ class StartPage(QWidget):
         self._ready = True
         self.refresh()
 
-    @staticmethod
-    def _section(text):
-        label = QLabel(text)
-        label.setObjectName("startSection")
-        label.setWordWrap(True)
-        return label
+    def shown_keys(self) -> list:
+        """The shortcuts listed: [(keys, what they do)]."""
+        return list(self._hints)
+
+    def _fill_keys(self):
+        """The shortcuts as the window has them."""
+        hints = self._win.shortcut_hints()
+        if hints == self._hints:
+            return
+        self._hints = hints
+        grid = self._key_grid
+        while grid.count():
+            old = grid.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        for i, (keys, text) in enumerate(hints):
+            cell = QWidget()
+            cell.setObjectName("startPart")
+            line = QHBoxLayout(cell)
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(8)
+            line.addWidget(_Key(keys), 0, Qt.AlignVCenter)
+            words = QLabel(text)
+            words.setObjectName("startKeyText")
+            words.setWordWrap(True)
+            line.addWidget(words, 1)
+            grid.addWidget(cell, i // 2, i % 2)
 
     # ---- which layout fits ------------------------------------------------
     def _use_layout(self, name):
@@ -322,33 +634,45 @@ class StartPage(QWidget):
         if name == self.layout_name:
             return
         self.layout_name = name
-        full = name == "full"
-        self.header.setHidden(name == "tiles")
-        self.intro.setHidden(not full)
-        self._gap.setHidden(name != "compact")
-        self.more.setHidden(not full)
+        side, keys, header, lines = _PARTS[name]
+        self.side.setHidden(not side)
+        self.header.setHidden(not header)
+        self.keys.setHidden(not keys)
         for tile in self.tiles.values():
-            tile.set_brief(not full)
-        self.card.setMaximumWidth(CARD_WIDTH if full else CARD_WIDE)
-        self.card.layout().setContentsMargins(*(_CARD_MARGINS if full else _CARD_MARGINS_SMALL))
-        self._page_margin = _PAGE_MARGIN if full else _PAGE_MARGIN_SMALL
+            tile.set_brief(not lines)
+        self.card.setMaximumWidth(CARD_WIDTH if lines else CARD_WIDE)
+        self.card.layout().setContentsMargins(*(_CARD_MARGINS if lines else _CARD_MARGINS_SMALL))
+        self._page_margin = _PAGE_MARGIN if lines else _PAGE_MARGIN_SMALL
         self._balance_scroll_bar()
         self._columns = 0                    # placed again for this layout
         self.card.layout().invalidate()
 
+    def _beside_side(self, page_width):
+        """The width left for the card on a page *page_width* wide."""
+        if not _PARTS[self.layout_name][0]:
+            return page_width
+        return page_width - self.side.width()
+
     def _card_width(self, page_width):
         """How wide the card is on a page *page_width* wide (no scroll bar)."""
-        return max(0, min(self.card.maximumWidth(), page_width - 2 * self._page_margin))
+        return max(0, min(self.card.maximumWidth(),
+                          self._beside_side(page_width) - 2 * self._page_margin))
 
     def _needs(self, page_width):
         """The page height the card needs at *page_width*, in the current
         layout (its tiles placed for that width); None where it cannot be that
-        narrow without cutting a title."""
+        narrow without cutting a title, or where the sessions at the side would
+        leave the card less than two tiles across (or may not show at all)."""
+        beside = _PARTS[self.layout_name][0]
+        if beside and not self._win.start_side_offered():
+            return None
         width = self._card_width(page_width)
         self._fit_tiles(width)
+        if beside and self._columns < 2:
+            return None
         # every layout in the card measured anew: what was hidden or shown, a
         # label's new text, a theme's new font (the tiles' own rows, the hints')
-        for part in (self.header, self.intro, self._gap, self.more):
+        for part in (self.header, self.keys):
             part.updateGeometry()
         for inner in self.card.findChildren(QLayout):
             inner.invalidate()
@@ -359,7 +683,8 @@ class StartPage(QWidget):
         # (the card's frame is in its contents margins: counted in these)
         height = layout.totalHeightForWidth(width) if layout.hasHeightForWidth() \
             else layout.totalSizeHint().height()
-        return height + 2 * self._page_margin
+        height += 2 * self._page_margin
+        return max(height, self.side.needed_height()) if beside else height
 
     def _need(self, name, page_width):
         """_needs for layout *name*, remembered per width: the sizes change only
@@ -418,7 +743,7 @@ class StartPage(QWidget):
 
     # ---- the tiles ----------------------------------------------------------
     def _place_tiles(self, columns):
-        """The Quick start tiles in *columns* columns, in their order."""
+        """The tiles in *columns* columns, in their order."""
         if columns == self._columns:
             return
         self._columns = columns
@@ -435,18 +760,19 @@ class StartPage(QWidget):
             self._fit_tiles(card_width)
 
     def _fit_tiles(self, card_width):
-        """The full card: two columns while every tile's title fits on one line
-        in half the card, else one. The compact card: four across or two by
-        two with the titles on one line, else two by two with the titles
-        wrapped word by word, else one column. Never a title cut."""
+        """The card with its lines of text: two columns while the titles fit in
+        half the card, word by word, else one. Without them: four across or two
+        by two with the titles on one line, else two by two with the titles
+        wrapped, else one column. Never a title cut."""
         margins = self.card.layout().contentsMargins()
         inner = card_width - margins.left() - margins.right() - 2 * self.card.frameWidth()
         tiles = self.tiles.values()
-        line = max(tile.one_line_width() for tile in tiles)
-        if self.layout_name in ("", "full"):
-            options = ((2, line),)
+        wrapped = max(tile.wrapped_width() for tile in tiles)
+        if self.layout_name not in _PARTS or _PARTS[self.layout_name][3]:
+            options = ((2, max(wrapped, _TILE_MIN_WIDTH)),)
         else:
-            options = ((4, line), (2, line), (2, max(tile.wrapped_width() for tile in tiles)))
+            line = max(tile.one_line_width() for tile in tiles)
+            options = ((4, line), (2, line), (2, wrapped))
         columns = next((n for n, each in options if inner >= n * each + (n - 1) * _TILE_GAP),
                        1)
         self._place_tiles(columns)
@@ -463,39 +789,13 @@ class StartPage(QWidget):
         if (margins.left(), margins.top(), margins.right()) != (left, m, right):
             self._centre.setContentsMargins(left, m, right, m)
 
-    def _open_session(self):
-        """The saved session selected in the Sessions panel, else the first one;
-        with none saved, New session."""
-        win = self._win
-        name = win._selected_name()
-        if not name and self._store.sessions:
-            name = self._store.sessions[0].get("name")
-        if name:
-            win.open_session_named(name)
-        else:
-            win.new_session()
-
     def refresh(self):
-        """Bring the logo (the theme's tile) and the footer (what is saved,
-        what is open) up to date."""
-        path = theme.icon_path(theme.current_name())
-        if os.path.exists(path):
-            ratio = self.devicePixelRatioF() or 1.0
-            pix = QPixmap(path).scaled(int(44 * ratio), int(44 * ratio), Qt.KeepAspectRatio,
-                                       Qt.SmoothTransformation)
-            pix.setDevicePixelRatio(ratio)
-            self.logo.setPixmap(pix)
-        saved = len(self._store.sessions)
-        try:
-            open_now = len(self._win._all_sessions())
-        except Exception:
-            open_now = 0
-        what = (f"{saved} saved session{'s' if saved != 1 else ''}" if saved
-                else "No saved sessions yet")
-        state = ("none open — double-click one in Sessions to connect." if saved and not open_now
-                 else f"{open_now} open." if open_now else "New session adds one.")
-        self.footer.setText(f"{what}, {state}   ·   Shell Central {__version__}")
-        self.tiles["open"].setEnabled(bool(saved))
-        self._forget_sizes()             # (another theme: other sizes; a longer footer)
+        """Bring the sessions at the side and the shortcuts up to date, and the
+        layout with them."""
+        self.side.refresh()
+        self.side.set_covered(self._win.sessions_float())
+        self.side.setFixedWidth(self.side.wanted_width())
+        self._fill_keys()
+        self._forget_sizes()             # (another theme: other sizes; other sessions)
         if self.isVisible():
             self._fit_page()

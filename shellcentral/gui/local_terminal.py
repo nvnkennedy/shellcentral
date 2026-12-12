@@ -11,10 +11,11 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidg
 
 from . import intro, qtutil
 from .localshell import LineEditor, LocalShell, available_shells
-from .page_bar import PageBar, page_row, row_button, row_separator, set_row_compact
+from .page_bar import (PageBar, StripPage, page_row, row_button, row_separator,
+                       set_row_compact)
 
 
-class LocalTerminalWidget(QWidget):
+class LocalTerminalWidget(StripPage):
     """A local shell in a tab. Same contract as the session widgets:
     ``close_session()`` shuts it down without blocking.
 

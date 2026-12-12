@@ -83,8 +83,8 @@ def test_the_sessions_panel_and_the_page_bar_show_the_number(win):
     rows = win._sessions_panel.session_list
     texts = [rows.item(i).text() for i in range(rows.count())]
     assert "board" in texts and "board (2)" in texts, texts
-    assert second.page_bar.head_name.text() == "board (2)"
-    assert first.page_bar.head_name.text() == "board"
+    assert second.page_bar.session_name() == "board (2)"
+    assert first.page_bar.session_name() == "board"
 
 
 def test_a_double_click_on_a_saved_session_opens_it_once(win, monkeypatch):

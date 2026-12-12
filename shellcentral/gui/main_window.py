@@ -204,7 +204,7 @@ class MainWindow(QMainWindow):
         self._start_tab = None           # File › Start page while sessions are open
         if self.options.home:
             from .start_page import StartPage
-            self._home = StartPage(self, self.store)
+            self._home = StartPage(self)
             self._content.addWidget(self._home)
         self.refresh_sessions()
         self._sync_content()
@@ -460,7 +460,7 @@ class MainWindow(QMainWindow):
         from PySide6.QtGui import QActionGroup
         group = QActionGroup(self)
         group.setExclusive(True)
-        self._standard_act = layout.addAction("Standard: page names under their icons")
+        self._standard_act = layout.addAction("Standard: names beside the icons")
         self._density_act = layout.addAction("Compact: icons only, slimmer rows")
         for act, compact in ((self._standard_act, False), (self._density_act, True)):
             act.setCheckable(True)
@@ -865,7 +865,7 @@ class MainWindow(QMainWindow):
         self._apply_app_icon(name)
         self._sync_theme_menu()
         self._refresh_tab_icons()
-        self._refresh_home()             # the start page's logo: the theme's tile
+        self._refresh_home()
         self.theme_changed.emit(name)
 
     def _apply_app_icon(self, name=None):
@@ -1045,6 +1045,7 @@ class MainWindow(QMainWindow):
                 action.setChecked(shown)
             # hidden by the host: neither the menu nor its keys bring it back
             action.setEnabled(not self._sidebar_by_host)
+        self._refresh_home()             # its own list: there or not (start_side_offered)
 
     def eventFilter(self, watched, event):  # noqa: N802 - Qt API
         """While the panel floats: a click anywhere outside it closes it (and it
@@ -1134,7 +1135,7 @@ class MainWindow(QMainWindow):
             return
         if self.tabs.count() == 0 and self._home is not None:
             want = self._home
-            self._home.refresh()
+            self._refresh_home()         # (safe in a window a host is deleting)
         else:
             want = self.tabs
         if content.currentWidget() is not want:
@@ -1171,18 +1172,29 @@ class MainWindow(QMainWindow):
             self._announce(self.tabs.currentWidget())
 
     def _wire_page(self, w, name):
-        """A new page's bar: the session's icon and name, Split and More, the
-        layout in force."""
+        """A new page's strip: its Split and More, the layout in force."""
         bar = getattr(w, "page_bar", None)
         if bar is not None:
-            bar.split_clicked.connect(self.toggle_split)
+            bar.split_clicked.connect(lambda pos, page=w: self._page_split_menu(page, pos))
             bar.more_clicked.connect(lambda pos, page=w: self._page_more_menu(page, pos))
         setter = getattr(w, "set_compact", None)
         if callable(setter):
             setter(self._compact_ribbon)
 
+    def _page_split_menu(self, page, pos):
+        """Split, in a session's strip: every open session side by side (or back
+        to tabs), or one page of this session into the split."""
+        from PySide6.QtWidgets import QMenu
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        menu.addAction(glyphs.icon("split", "blue"), "Split / unsplit all open sessions",
+                       self.toggle_split)
+        menu.addSeparator()
+        self._fill_split_pages(menu, page, "Add {} to the split")
+        menu.exec(pos)
+
     def _page_more_menu(self, page, pos):
-        """More, at the foot of a page bar: what can be done with this tab."""
+        """More, in a session's strip: what can be done with this tab."""
         from PySide6.QtWidgets import QMenu
         index = self.tabs.indexOf(page)
         menu = QMenu(self)
@@ -1194,9 +1206,13 @@ class MainWindow(QMainWindow):
             act = menu.addAction(glyphs.icon("folder-plus", "blue"), "New file transfer page",
                                  lambda: page.add_files_tab())
             act.setEnabled(getattr(page, "handler", None) is not None)
+        bar = getattr(page, "page_bar", None)
         reconnect = getattr(page, "_manual_reconnect", None)
         if callable(reconnect):
-            menu.addAction(glyphs.icon("refresh", "green"), "Reconnect", reconnect)
+            act = menu.addAction(glyphs.icon("refresh", "green"), "Reconnect", reconnect)
+            act.setEnabled(bar is None or bar.reconnect_button.isEnabled())
+        if bar is not None and bar.pin_state()[0]:
+            menu.addAction(bar.pin_button.icon(), bar.pin_button.text(), bar.pin_clicked.emit)
         name = (getattr(page, "session", None) or {}).get("name")
         if name and self.store.exists(name):
             menu.addAction(glyphs.icon("edit", "purple"), "Edit this session…",
@@ -1214,22 +1230,28 @@ class MainWindow(QMainWindow):
         """Add to split ▸ with *session*'s pages: the one chosen goes into a
         pane of the Split tab (opened if there is none)."""
         from . import split_view
-        from .page_bar import page_look
-        names = split_view.page_names(session) if hasattr(session, "close_session") else []
-        if not names:
+        if not hasattr(session, "close_session") or not split_view.page_names(session):
             return None
-        split = self._split_tab()
         sub = menu.addMenu(glyphs.icon("split", "blue"), "Add to split")
         sub.setToolTipsVisible(True)
+        self._fill_split_pages(sub, session)
+        return sub
+
+    def _fill_split_pages(self, menu, session, words="{}"):
+        """An entry in *menu* for each of *session*'s pages that puts it into the
+        split; *words* is the entry's text around the page's name."""
+        from . import split_view
+        from .page_bar import page_look
+        names = split_view.page_names(session) if hasattr(session, "close_session") else []
+        split = self._split_tab()
         for page in names:
             held = split is not None and split.holds(session, page)
             ok = split_view.ready(session, page)
-            text = (f"{page}  (in the split)" if held
-                    else page if ok else f"{page}  (connecting…)")
-            act = sub.addAction(glyphs.icon(*page_look(page)), text,
-                                lambda p=page: self.add_to_split(session, p))
+            text = words.format(page) + ("  (in the split)" if held
+                                         else "" if ok else "  (connecting…)")
+            act = menu.addAction(glyphs.icon(*page_look(page)), text,
+                                 lambda p=page: self.add_to_split(session, p))
             act.setEnabled(ok and not held)
-        return sub
 
     def _edit_named(self, name):
         for item in self._sessions_panel.saved_items():
@@ -1311,7 +1333,7 @@ class MainWindow(QMainWindow):
         from .start_page import StartPage
         tab = self._start_tab
         if tab is None or self.tabs.indexOf(tab) < 0:
-            tab = self._start_tab = StartPage(self, self.store)
+            tab = self._start_tab = StartPage(self)
             self._hosting = tab
             try:
                 self.tabs.insertTab(0, tab, glyphs.kind_icon("start"), "Start")
@@ -1322,11 +1344,11 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentWidget(tab)
 
     def _refresh_home(self):
-        for page in (self._home, self._start_tab):
+        for page in (getattr(self, "_home", None), getattr(self, "_start_tab", None)):
             if page is not None:
                 try:
                     page.refresh()
-                except RuntimeError:     # a closed Start tab, already deleted
+                except RuntimeError:     # a closed Start tab or the window, already deleted
                     pass
 
     # ---- the tabs' icons: the session's kind and its state ----
@@ -1365,7 +1387,7 @@ class MainWindow(QMainWindow):
                 # the tab's title ("name (2)" for a session opened twice)
                 name = (tabs.tabText(i).strip()
                         or (getattr(w, "session", None) or {}).get("name") or "")
-                bar.set_session(self._page_icon(w, ring="panel"), name)
+                bar.set_session(name)
         for split in self._split_tabs():
             split.refresh()              # its panes' icons: the sessions' state dots
 
@@ -1482,7 +1504,9 @@ class MainWindow(QMainWindow):
                           ("Ctrl+W", self._close_current_tab),
                           ("Ctrl+Shift+W", self._close_current_tab),
                           ("Ctrl+Return", self.open_selected), ("F1", self._open_docs)):
-            QShortcut(QKeySequence(seq), self, activated=slot, context=context)
+            key = QShortcut(QKeySequence(seq), self, activated=slot, context=context)
+            if seq == "Ctrl+T":
+                self._new_session_key = key      # (the start page shows it)
 
     # ---- sessions ----
     _STORE_RETRY_MS = 1500      # how soon a sessions.json in use is read again
@@ -1549,9 +1573,68 @@ class MainWindow(QMainWindow):
                       for s in self.store.sessions]
         self._sessions_panel.fill(open_rows, saved_rows, keep=keep)
         self._filter_sessions(self.quick.text())
-        self._refresh_home()        # the start page's footer counts them
+        self._refresh_home()        # the start page lists them too
         for split in self._split_tabs():
             split.refresh()         # what its chooser offers
+
+    # ---- what the start page shows of it ----
+    def start_side_offered(self) -> bool:
+        """Whether the start page may list the sessions at its side: not while
+        the Sessions panel is pinned open (the same list twice), nor for a host
+        that hides Shell Central's sessions."""
+        return not self._sidebar_by_host and self._sidebar_dock.isHidden()
+
+    def sessions_float(self) -> bool:
+        """Whether the Sessions panel is open over the page just now."""
+        return self._sessions_floating
+
+    def start_sessions(self) -> list:
+        """The saved sessions for the start page: ``(name, address or port,
+        state, pinned)`` in their order; *state* is an open one's ("ok",
+        "busy", "down"), None while it is not open."""
+        states = {}
+        for page in self._all_sessions():
+            name = (getattr(page, "session", None) or {}).get("name")
+            state = self._states.get(page, "ok")
+            if name not in states or state == "ok":
+                states[name] = state
+        return [(s.get("name"), self._address_line(s), states.get(s.get("name")),
+                 bool(s.get("pinned"))) for s in self.store.sessions]
+
+    @staticmethod
+    def _address_line(s) -> str:
+        """Whom or what a saved session opens, in full: user@host[:port], or the
+        serial port and its speed."""
+        host, user = s.get("host") or "", s.get("user") or ""
+        if s.get("type") == "serial":
+            device = s.get("device") or ""
+            if device.startswith("/dev/"):
+                device = device[5:]
+            line = f"{device} · {s.get('baud') or 115200}"
+            return f"{line} via {host}" if s.get("via_ssh") else line
+        port = s.get("port") or 22
+        return (f"{user}@{host}" if user else host) + (f":{port}" if port != 22 else "")
+
+    def set_session_pinned(self, name, pinned) -> None:
+        """Pin a saved session on the start page, or take the pin away."""
+        self._change_store("Pinning the session", self.store.set_pinned, name, pinned)
+        self.refresh_sessions()
+
+    def shortcut_hints(self) -> list:
+        """``(keys, what they do)`` for the start page, from the actions as they
+        are; one without a key, or that the host took away, is left out. The
+        last two are the terminal's own (vt100)."""
+        from .vt100 import RECONNECT_KEYS, TEXT_SIZE_KEYS
+        hints = []
+        for action, text in ((self._act_save_session, "Save a session"),
+                             (self._new_session_key, "New session"),
+                             (self._sidebar_act, "Sessions"), (self._work_act, "Work area")):
+            keys = [action.key()] if isinstance(action, QShortcut) else action.shortcuts()
+            keys = [k.toString(QKeySequence.NativeText) for k in keys if not k.isEmpty()]
+            if keys and action.isEnabled():
+                hints.append((min(keys, key=len), text))     # Ctrl+B of Ctrl+Shift+B, Ctrl+B
+        return hints + [(RECONNECT_KEYS, "Reconnect a closed session"),
+                        (TEXT_SIZE_KEYS, "Text size")]
 
     def _filter_sessions(self, text):
         self._sessions_panel.apply_filter(text)
@@ -1611,6 +1694,7 @@ class MainWindow(QMainWindow):
         if not s:
             return
         s["name"] = self.store.unique_name(s.get("name", "session") + " (copy)")
+        s.pop("pinned", None)            # (the copy is not pinned by itself)
         if not self._change_store(
                 "Duplicating the session", self.store.save, s,
                 SessionStore.password(name) or "",

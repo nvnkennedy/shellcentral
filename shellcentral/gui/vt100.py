@@ -270,6 +270,11 @@ def follow_text_size(view) -> None:
     _pump().follow(view)
 
 
+# what this terminal does itself, as the start page names the keys
+RECONNECT_KEYS = "Shift+R"       # at a closed session (see keyPressEvent)
+TEXT_SIZE_KEYS = "Ctrl+Wheel"    # see zoom_by_wheel
+
+
 def zoom_by_wheel(event, size: int) -> bool:
     """Ctrl+wheel over text of *size*: every terminal zooms. False: the event
     is no zoom."""

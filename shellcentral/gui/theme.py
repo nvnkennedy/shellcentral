@@ -201,6 +201,31 @@ def closest_to_palette(palette) -> str:
     return "light" if palette.window().color().lightness() > 127 else "dark"
 
 
+def palette_colors(palette) -> dict:
+    """The colour tokens (as THEMES has them) for what Shell Central paints in a
+    host's own look, made from its Qt *palette*: surfaces a step off its window
+    colour, its highlight for what is chosen, and only text that reads on them."""
+    base = THEMES[closest_to_palette(palette)]
+    window = palette.window().color().name()
+    text = palette.windowText().color().name()
+    highlight = palette.highlight().color().name()
+    if contrast(text, window) < 4.5:
+        text = base["text"]
+    sel = _mix(window, highlight, 0.28)
+    while contrast(text, sel) < 4.5 and sel != window:
+        sel = _mix(sel, window, 0.4)
+    raised, dim = _mix(window, text, 0.07), _mix(text, window, 0.15)
+    if contrast(dim, raised) < 4.5 or contrast(dim, sel) < 4.5:
+        dim = text
+    colours = dict(base, win=window, panel=window, raised=raised, hover=_mix(window, text, 0.14),
+                   border=_mix(window, text, 0.22), frame=_mix(window, text, 0.6), sel=sel,
+                   text=text, dim=dim)
+    for key in ("section", "accent_text"):
+        if contrast(base[key], window) < 4.5:
+            colours[key] = text
+    return colours
+
+
 def _assets_dir():
     import os
     return os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets")
@@ -484,14 +509,10 @@ def _layout_rules(c: dict, name: str) -> str:
         border-right: 1px solid {c['border']}; }}
     QScrollArea#pageBarScroll, QScrollArea#pageBarScroll QWidget#qt_scrollarea_viewport,
     QWidget#pageBarList {{ background: transparent; border: none; }}
-    QFrame#pageBarRule {{ background: {c['border']}; margin: 0 7px; }}
-    QLabel#pageBarName {{ color: {c['text']}; font-weight: 600; font-size: 9.5pt;
-        padding: 0 3px; }}
-    QToolButton#pageBarIcon {{ background: transparent; border: none; padding: 0; }}
-    QToolButton#pageButton {{ background: transparent; border: none; border-radius: 7px;
-        color: {c['dim']}; font-size: 9.5pt; padding: 3px 0 2px 0; }}
-    QToolButton#pageButton:hover {{ background: {c['raised']}; color: {c['text']}; }}
-    QToolButton#pageButton:checked {{ background: {c['sel']}; color: {c['text']}; }}
+    QLabel#pageBarCaption, QLabel#startCaption {{ background: transparent;
+        color: {c['section']}; font-size: 10pt; font-weight: 600; }}
+    /* (their shapes are painted: page_bar.PageButton, ActionButton) */
+    QToolButton#pageButton, QToolButton#pageAction {{ font-size: 10.5pt; padding: 0; }}
     QTabWidget#sessionPages::pane {{ border: none; background: {c['panel']}; }}
     QWidget#pageRow {{ background: {c['panel']}; border: none;
         border-bottom: 1px solid {c['border']}; }}
@@ -523,15 +544,24 @@ def _layout_rules(c: dict, name: str) -> str:
 
     /* ---- the start page (start_page.py) ---- */
     QWidget#startPage, QWidget#startBack, QScrollArea#startScroll,
-    QScrollArea#startScroll QWidget#qt_scrollarea_viewport {{ background: {c['panel']}; }}
+    QScrollArea#startScroll QWidget#qt_scrollarea_viewport {{ background: {c['win']}; }}
+    QFrame#startSide, QScrollArea#startSideScroll,
+    QScrollArea#startSideScroll QWidget#qt_scrollarea_viewport,
+    QWidget#startSideList {{ background: {c['panel']}; border: none; }}
     QFrame#startCard {{ background: {c['panel']}; border: 1px solid {c['border']};
-        border-radius: 8px; }}
+        border-radius: 12px; }}
     QWidget#startPart {{ background: transparent; }}
-    QLabel#startName {{ color: {atext}; font-size: 19pt; font-weight: 700; }}
-    QLabel#startTagline {{ color: {c['dim']}; font-size: 10.5pt; }}
-    QLabel#startSection {{ color: {c['section']}; font-size: 10pt; font-weight: 600;
-        letter-spacing: 1px; }}
-    QPushButton#startTile {{ background: {c['raised']}; border: 1px solid {c['raised']};
+    QLabel#startName {{ color: {atext}; font-size: 17pt; font-weight: 600; }}
+    QLabel#startSideTitle {{ background: transparent; color: {c['text']}; font-size: 12pt;
+        font-weight: 600; }}
+    QPushButton#startSession {{ font-size: 10.5pt; font-weight: 400; }}
+    QFrame#startEmpty, QFrame#startEmpty QLabel {{ background: transparent; border: none; }}
+    QLabel#startEmptyTitle {{ color: {c['text']}; font-weight: 600; }}
+    QLabel#startEmptyText {{ color: {c['dim']}; font-size: 9.5pt; }}
+    QLabel#startKey {{ background: transparent; color: {c['text']}; font-size: 9.5pt;
+        font-weight: 600; }}
+    QLabel#startKeyText {{ background: transparent; color: {c['text']}; }}
+    QPushButton#startTile {{ background: {c['raised']}; border: 1px solid {c['border']};
         border-radius: 8px; padding: 0; text-align: left; }}
     QPushButton#startTile:hover {{ border-color: {atext}; background: {c['hover']}; }}
     QPushButton#startTile:pressed {{ background: {c['sel']}; }}
@@ -539,10 +569,8 @@ def _layout_rules(c: dict, name: str) -> str:
     QLabel#startTileTitle {{ color: {c['text']}; font-weight: 600; font-size: 12pt; }}
     QLabel#startTileText {{ color: {c['dim']}; font-size: 9.5pt; }}
     {tiles}
-    QToolButton#startHintIcon, QToolButton#tileIcon, QToolButton#menuRowIcon {{
+    QToolButton#startEmptyIcon, QToolButton#tileIcon, QToolButton#menuRowIcon {{
         background: transparent; border: none; padding: 0; }}
-    QLabel#startHint {{ color: {c['text']}; font-size: 10.5pt; }}
-    QLabel#startFooter {{ color: {c['dim']}; font-size: 9.5pt; }}
 
     /* ---- New ▾ (main_window._MenuRow) ---- */
     QMenu#newMenu {{ padding: 5px; }}

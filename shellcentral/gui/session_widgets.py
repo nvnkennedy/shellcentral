@@ -21,7 +21,7 @@ from ..core import SSHHandler
 from ..serial_handler import SerialHandler
 from ..results import OperationResult
 from . import glyphs, intro, qtutil, split_view
-from .page_bar import (FILES_PAGE, PageBar, PageTabs, page_row, quick_button, row_button, row_label,
+from .page_bar import (FILES_PAGE, PageBar, PageTabs, StripPage, page_row, quick_button, row_button, row_label,
                        row_separator, set_row_compact)
 from .terminal import ReaderThread, Writer
 from .vt100 import Vt100Terminal
@@ -320,7 +320,7 @@ def _address(session: dict) -> str:
     return f"{user}@{where}" if user else where
 
 
-class SshSessionWidget(QWidget):
+class SshSessionWidget(StripPage):
     session_kind = "ssh"
     log = Signal(str)
     connected = Signal(bool, str)        # ok, message  -> main window status
@@ -345,6 +345,7 @@ class SshSessionWidget(QWidget):
         self.page_bar = PageBar(self.inner)
         self.page_bar.page_middle_clicked.connect(self._close_page_at)
         self.page_bar.page_context_menu.connect(self._page_menu)
+        self.page_bar.reconnect_clicked.connect(self._manual_reconnect)
         lay.addWidget(self.page_bar)
         lay.addWidget(self.inner, 1)
         self.status = QLabel(f"{_address(session)}  ·  connecting…")
@@ -424,6 +425,8 @@ class SshSessionWidget(QWidget):
         self._ls_waiting_since = None      # looking for the first prompt since
         self._tabs = None                  # Tab completion (see tab_completion.py)
         self.term.on_reconnect = self._manual_reconnect   # Shift+R when disconnected
+        self._connecting = True            # the first connect: until it is through or failed
+        self._sync_reconnect()
         self._connect()
 
     def _log_timings(self, timings):
@@ -444,6 +447,11 @@ class SshSessionWidget(QWidget):
         self._ct.fail.connect(self._on_reconnect_fail if self._reconnecting
                               else self._on_fail)
         self._ct.start()
+
+    def _sync_reconnect(self):
+        """Reconnect in the strip: not while a connect is under way."""
+        self.page_bar.set_reconnect_state(True, not (self._connecting or self._reconnecting
+                                                     or self._user_closed))
 
     # ---- the line typed at the session's start (see _LS_MARK) ----
     def _start_ls_line(self):
@@ -632,7 +640,8 @@ class SshSessionWidget(QWidget):
         # re-entrant: this also runs on a successful auto/Shift+R reconnect, so
         # tear down the previous connection's pieces first.
         was_reconnect = self._reconnecting
-        self._reconnecting = False
+        self._reconnecting = self._connecting = False
+        self._sync_reconnect()
         self._reconnect_until = 0.0
         self._connected_at = time.monotonic()
         self.term.reconnect_armed = False
@@ -849,6 +858,7 @@ class SshSessionWidget(QWidget):
     def _start_reconnect(self, window: float = 30.0, delay: float = 0.0):
         self._show_held_output()         # (before the notice; once only)
         self._reconnecting = True
+        self._sync_reconnect()
         self.term.reconnect_armed = False
         self._reconnect_until = time.time() + delay + window
         self.status.setText("Connection lost — reconnecting…")
@@ -874,6 +884,7 @@ class SshSessionWidget(QWidget):
             return
         # window elapsed -> stop and let the user retry with Shift+R
         self._reconnecting = False
+        self._sync_reconnect()
         self.status.setText("SSH connection closed")
         self.term.notice("\r\n\x1b[31m[SSH connection closed]\x1b[0m  press "
                          "\x1b[1mShift+R\x1b[0m to reconnect\r\n".encode("utf-8"))
@@ -891,6 +902,8 @@ class SshSessionWidget(QWidget):
         self._start_reconnect()
 
     def _on_fail(self, msg):
+        self._connecting = False
+        self._sync_reconnect()
         self.status.setText("Connect failed")
         self.term.notice(f"\r\n\x1b[31m[connect failed]\x1b[0m {msg}\r\n".encode())
         self.log.emit(f"[ERROR] {self.session['name']}: {msg}")
@@ -1097,7 +1110,7 @@ class _SerialSshConnectThread(QThread):
             self.fail.emit(f"{type(exc).__name__}: {exc}")
 
 
-class SerialSessionWidget(QWidget):
+class SerialSessionWidget(StripPage):
     session_kind = "serial"
     log = Signal(str)
     connected = Signal(bool, str)
