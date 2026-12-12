@@ -69,11 +69,14 @@ def test_a_host_window(tmp_path, hosting, scale):
                 "after_guest_hang_s", "crashed_s", "restart_s", "again_fits_s"):
         assert seen[key] is not None, (key, seen)
     assert None not in seen["resize_s"] + seen["move_s"], seen
-    assert seen["host_kept_focus"] is not False
+    assert seen["in_front"] and seen["host_kept_focus"] is True, seen
     relation = seen["relation"]
     assert relation["child"] is (hosting == "child")
     if hosting == "owned":
-        assert relation["owner"] and relation["tool_window"] and relation["above_host"]
+        # (no owner: its thread would wait for ours, see control.OwnedWindow)
+        assert relation["tool_window"] and relation["above_host"] and not relation["owner"]
+        assert seen["above_after_clicks"] and seen["covered_longest_ms"] < 100, seen
+        assert seen["dialog"] == {"on_top": True, "blocks_ours": True, "released": True}
         assert seen["host_hung"]["reached_s"] is not None, seen
         assert seen["guest_hung_host_typing_s"] < 2.5, seen
         assert seen.get("alt_f4_reaches_host", True) and seen.get("alive_after_alt_f4", True)
@@ -81,6 +84,35 @@ def test_a_host_window(tmp_path, hosting, scale):
     assert seen["page_shown"] and seen["host_alive"] and seen["crashes_in_all"] == 1
     assert seen["ended_with_widget"][0] is not None, seen
     assert not _alive(seen["pid"]) and not _alive(seen["again_pid"])
+
+
+def test_a_frameless_window_goes_where_the_host_puts_it(tmp_path):
+    from ctypes import wintypes
+    from shellcentral.embed_client import ShellCentralProcess
+    user32 = ctypes.WinDLL("user32")
+    # real pixels, not those Windows tells a program that knows of no scaling
+    user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+    user32.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+    before = user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    gui = ShellCentralProcess.launch(frameless=True, env=_env(tmp_path, 125), cwd=ROOT)
+    try:
+        window = wintypes.HWND(gui.window)
+        assert gui.ready["hosting"] == "frameless" and not user32.IsWindowVisible(window)
+        wanted = (123, 77, 1003, 701)
+        gui.set_geometry(*wanted)
+        gui.set_visible(True)
+        rect, begin = wintypes.RECT(), time.monotonic()
+        while time.monotonic() - begin < 5:
+            user32.GetWindowRect(window, ctypes.byref(rect))
+            found = (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+            if found == wanted and user32.IsWindowVisible(window):
+                break
+            time.sleep(0.02)
+        assert found == wanted and user32.IsWindowVisible(window)
+        assert user32.GetWindowLongW(window, -20) & 0x80           # no taskbar button
+    finally:
+        user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(before))
+        assert gui.close(wait=1) == 0
 
 
 @pytest.mark.parametrize("hosting,scale", WAYS)

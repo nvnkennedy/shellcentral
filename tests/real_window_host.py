@@ -127,6 +127,14 @@ def pump(seconds):
         time.sleep(0.002)
 
 
+def above_host(root, own):
+    """*own* is the first visible window above *root*."""
+    above = u.GetWindow(root, 3)
+    while above and above != own and not u.IsWindowVisible(above):
+        above = u.GetWindow(above, 3)
+    return above == own
+
+
 def until(test, timeout=20.0):
     """How long it took for *test* to hold (s), or None."""
     begin = time.monotonic()
@@ -142,9 +150,10 @@ def main(hosting, hold):
     out = {"hosting": hosting, "binding": embed_qt.BINDING}
     win = Window()
     win.setWindowTitle("Shell Central real-window test")
+    win.setWindowFlag(QtCore.Qt.WindowType.WindowStaysOnTopHint, True)   # until it is in front
     entry = QtWidgets.QLineEdit()
     tabs = QtWidgets.QTabWidget()
-    view = ShellCentralHost(hosting=hosting, theme="dark")
+    view = ShellCentralHost(hosting=hosting, theme="dark", autostart=False)
     tabs.addTab(view, "Shell Central")
     tabs.addTab(QtWidgets.QLabel("another page"), "Other")
     box = QtWidgets.QWidget()
@@ -164,6 +173,13 @@ def main(hosting, hold):
     win.activateWindow()
     entry.setFocus()
     out["dpr"] = win.devicePixelRatioF()
+    pump(0.4)
+    # started in the background, only a click brings it to the front
+    at = client_rect(int(win.winId()))
+    out["in_front"] = click(at[0] + 60, at[1] + round(20 * out["dpr"]), {os.getpid()})
+    pump(0.3)
+    u.SetWindowPos(w.HWND(int(win.winId())), w.HWND(-2), 0, 0, 0, 0, 0x13)
+    view.start()
     out["started_s"] = until(lambda: started or failed, 90)
     if failed:
         return dict(out, failed=failed)
@@ -185,7 +201,7 @@ def main(hosting, hold):
         if u.GetForegroundWindow() in (root, own) else None
     out["relation"] = {"child": u.GetParent(own) == slot, "owner": u.GetWindow(own, 4) == root,
                        "tool_window": bool(u.GetWindowLongPtrW(own, -20) & 0x80),
-                       "above_host": u.GetWindow(root, 3) == own}
+                       "above_host": until(lambda: above_host(root, own), 2) is not None}
 
     # resizing to odd sizes, moving
     out["resize_s"] = []
@@ -299,6 +315,37 @@ def main(hosting, hold):
     out["after_guest_hang_s"] = until(fits, 5)
 
     if hosting == "owned":
+        # in the stack: from its window to the host's, ours must not stay covered
+        covered, longest = None, 0.0
+        for _ in range(5):
+            click(*spot, mine)
+            pump(0.3)
+            click(*point, mine)
+            begin = time.monotonic()
+            while time.monotonic() - begin < 0.4:
+                app.processEvents()
+                now = time.monotonic()
+                if pid_of(u.WindowFromPoint(w.POINT(*spot))) == os.getpid():
+                    covered = covered or now
+                    longest = max(longest, now - covered)
+                else:
+                    covered = None
+        out["covered_longest_ms"] = round(longest * 1000, 1)
+        out["above_after_clicks"] = pid_of(u.WindowFromPoint(w.POINT(*spot))) == pid
+        # a dialog of the host's that blocks its window
+        dialog = QtWidgets.QDialog(win)
+        dialog.setModal(True)
+        dialog.resize(300, 200)
+        dialog.show()
+        pump(0.4)
+        dialog_spot = ((left + right) // 2, (top + bottom) // 2)
+        dialog.move(round(dialog_spot[0] / ratio) - 150, round(dialog_spot[1] / ratio) - 100)
+        pump(0.4)
+        out["dialog"] = {
+            "on_top": u.GetAncestor(u.WindowFromPoint(w.POINT(*dialog_spot)), 2)
+            == int(dialog.winId()), "blocks_ours": not u.IsWindowEnabled(own)}
+        dialog.close()
+        out["dialog"]["released"] = until(lambda: u.IsWindowEnabled(own), 3) is not None
         click(*[v + 20 for v in spot], mine)
         pump(0.4)
         if u.GetForegroundWindow() == own:

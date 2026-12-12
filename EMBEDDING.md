@@ -9,21 +9,93 @@ There are two ways in:
 
 | Your application is… | Use | How it runs |
 |---|---|---|
-| anything: C# WinForms / WPF, C++ Win32 / MFC / Qt, Electron, Java, Delphi, LabVIEW, Python with Tk / wxPython / PyQt5 / PyQt6 … | [the Shell Central process](#part-1--any-application-the-shellcentral-process) | Shell Central runs as its own process inside one of your windows, and you drive it over JSON lines on its stdin / stdout |
-| a PySide6 application | [`ShellCentralWidget`](#part-2--pyside6-applications-shellcentralwidget) | a `QWidget` in your own process |
+| Python with Qt: PySide6, PyQt5, PyQt6, PySide2 | [`ShellCentralHost`](#a-qt-application-in-python-shellcentralhost) | a `QWidget` that runs Shell Central as its own process and holds its window: a crash there leaves your program running |
+| anything else: C# WinForms / WPF, C++ Win32 / MFC / Qt, Electron, Java, Delphi, LabVIEW, Python with Tk / wxPython … | [the Shell Central process](#part-1--any-application-the-shellcentral-process) | Shell Central runs as its own process inside one of your windows, and you drive it over JSON lines on its stdin / stdout |
+| a PySide6 application that wants Shell Central in its own process | [`ShellCentralWidget`](#part-2--pyside6-applications-shellcentralwidget) | a `QWidget` in your own process: a native crash in it ends your program too |
 
-Both give you the same commands (open sessions, type into them, read the screen,
+All of them give you the same commands (open sessions, type into them, read the screen,
 run commands over their connection, theme …) and the same events (opened,
 connected, dropped, failed, closed).
 
 **Licensing.** Shell Central is licensed under the GNU GPL v3 (see LICENSE). In the
-first way Shell Central stays a separate program that your application starts and
-talks to over a pipe; the second loads it into your program's own process.
+first two ways Shell Central stays a separate program that your application starts and
+talks to over a pipe; the last loads it into your program's own process.
 Which obligations follow for an
 application you distribute depends on that difference; check the GPL's terms
 for your case.
 
 # Part 1 — Any application: the Shell Central process
+
+## A Qt application in Python: `ShellCentralHost`
+
+```python
+from shellcentral.embed_qt import ShellCentralHost
+
+view = ShellCentralHost(hide=("log_dock",))            # any layout, tab or dock
+view.started.connect(lambda: view.client.connect_ssh("10.0.0.5", username="root"))
+view.event_received.connect(lambda e: print(e["event"], e))
+view.crashed.connect(lambda code, detail: print("Shell Central ended:", code, detail))
+tabs.addTab(view, "SSH")
+```
+
+[`examples/embed_host_qt.py`](examples/embed_host_qt.py) is a complete host. The
+widget uses the Qt your program has imported (else the first of PyQt5, PySide6,
+PyQt6, PySide2 it finds). It starts Shell Central the first time it is shown, on a
+thread of its own, and Shell Central ends with the widget, with your application
+(also when that is killed), or on `stop()`.
+
+| Option | Meaning |
+|---|---|
+| `command` (a list) or `exe` (a path) | how to start Shell Central; by default as `embed_client.gui_command()` finds it |
+| `hide`, `theme`, `layout`, `font_family`, `font_size`, `env`, `timeout` | as for [`launch`](#from-python-shellcentralembed_client) (`timeout` 90 s) |
+| `hosting` | `"child"` (the default) or `"owned"`: see [Two ways to be hosted](#two-ways-to-be-hosted) |
+| `autostart` | `False`: only `start()` starts it |
+| `follow_minimum` | `True`: Shell Central's minimum size becomes the widget's, so your layout makes room instead of cutting it off |
+| `show_crash_page` | `False`: no message in the widget after an end nobody asked for |
+
+| Signal | When |
+|---|---|
+| `started` | `client`, the [`ShellCentralProcess`](#from-python-shellcentralembed_client), can be used |
+| `failed(str)` | it could not start, and why |
+| `event_received(object)` | every [event](#events), a dict, in order |
+| `settings_changed(list)` | keys of Shell Central's settings that changed |
+| `minimum_changed(int, int)` | the least this widget needs to show all of Shell Central, in its own logical pixels (also the attribute `shellcentral_minimum`); told once it has held for 300 ms |
+| `crashed(int, str)` | an end nobody asked for: the exit code (as a signed 32-bit number) and what is known of it: the code's name, the last lines of stderr, what was written to `crash.log` |
+| `finished` | its process has ended, by any route: once for each `started` (after `crashed`, if that comes) |
+
+`start()`, `stop()`, `restart()` and `is_running` do what they say. After an end
+nobody asked for the widget shows a short message with a Restart button; it never
+restarts by itself. `setFocus()` on the widget puts the keyboard in Shell Central.
+
+Never wait in your GUI thread for something the user has to do in Shell Central
+(`client.confirm_close()`): use `client.call_async` and the events.
+
+## Two ways to be hosted
+
+| | `child` (the default) | `owned` (Windows) |
+|---|---|---|
+| What it is | a child window of yours | a frameless window of its own, kept exactly over yours and right above your top-level window |
+| Moving, resizing, hiding, tabs, minimizing | Windows moves it with yours | it follows your window's system events; while your window is dragged fast it can be a few pixels behind |
+| Your own widgets drawn over it | are drawn over it | are covered by it (dialogs and menus, which are windows, are not) |
+| The keyboard and the mouse | one input queue for both programs: while one hangs, typing and clicks can stop in the other | two queues: either program can hang and the other goes on |
+| While Shell Central hangs | its picture moves and hides with your window | its picture stays where it was |
+| Active window | yours, always | a click inside makes its window the active one (your title bar stays drawn as active) |
+
+Take `child` where your interface draws over Shell Central or your users drag its window
+a lot. Take `owned` where neither program may ever stop the other. Other toolkits
+choose with `--hosting`; the commands and events are the same.
+
+Windows' own owner relation is not used in `owned`: the owner's thread waits for
+the windows it owns whenever it comes to the front, so a click on the host would
+freeze it while Shell Central hangs.
+
+To place the window yourself, start it with `--frameless` instead of `--embed`: a
+frameless window without a taskbar button, hidden until you give it a place
+(`set_geometry`, in pixels of the screen) and show it (`set_visible`). Its handle is
+the `window` of `ready`; you may make it a window that yours owns, with the above in
+mind.
+
+## Any toolkit
 
 ```text
  your application (any toolkit)                 Shell Central (its own process)
@@ -56,7 +128,8 @@ Tested on Windows 11 at 125 % display scaling, each host with both
 | Host | Checked |
 |---|---|
 | Python + Tk (DPI-aware and DPI-unaware) | child of the frame and fills it exactly, follows resizes, `set_geometry` / `fill_parent`, real mouse clicks and keystrokes reach its terminal, Tk's own entry gets the keyboard back, closing the Tk window ends Shell Central cleanly |
-| a PyQt5 application, as a separate process (what a PyQt6 / Qt C++ application, or a PySide6 one that wants Shell Central out of its process, does too) | the same, plus hiding and showing with the host's tab |
+| a PyQt5 application, as a separate process (what a Qt C++ application does too) | the same, plus hiding and showing with the host's tab |
+| `ShellCentralHost` in a PySide6 application, `child` and `owned`, at 100 % and 125 % (`tests/test_real_windows.py`) | fills its slot exactly; follows resizing, moving, a tab switch, hiding, minimizing; real clicks and keystrokes go where they were made, both ways; the end of either program. PyQt5, PyQt6 and PySide2 hosts of this widget are not tested |
 | C# WinForms, DPI-unaware (`examples/embed_host_winforms.cs`) | child of the panel and fills it exactly, follows a resize, commands sent over the channel run in the embedded terminal, closing the form ends Shell Central |
 
 | Platform | Status |
@@ -85,7 +158,10 @@ you send `set_geometry`.
 ## Starting it
 
 ```text
-shellcentral-gui.exe --embed <handle> --control stdio [--hide PARTS] [--theme NAME]
+shellcentral-gui.exe --embed <handle> --control stdio [--hosting child|owned]
+    [--hide PARTS] [--theme NAME] [--layout standard|compact]
+    [--font-family NAME] [--font-size POINTS]
+shellcentral-gui.exe --frameless --control stdio …
 python -m shellcentral.gui --embed <handle> --control stdio …        (with PySide6 installed)
 ```
 
@@ -94,6 +170,10 @@ New, Quick connect, the work area button), `sidebar` (the Sessions icon and
 panel), `log_dock` (the log and its chip), `status_bar`, `home` (the start page),
 `settings_entry` (File › Settings…, for a host that shows Shell Central's settings on a
 page of its own: see [Settings](#settings)). `--theme` takes a theme name or `inherit`.
+`--layout` is View › Layout, `--font-family` and `--font-size` (8 to 14 points, 10.5
+without it) the font of Shell Central's own text: your program's, so the two look like
+one. These four hold from the first paint, for this run only, and are never saved.
+The terminals keep the font of Shell Central's settings.
 A wrong option ends it at once
 with exit code 2 and the reason on stderr, before anything is sent on stdout.
 The exe ships in the wheel zipped with the rest of its app
@@ -102,15 +182,18 @@ unpacks it once per version to `%LOCALAPPDATA%\Shell Central\app-<version>\` and
 returns its path. It needs no Python. The single-file `shellcentral-gui.exe` of a
 GitHub release takes the same options.
 
-**The keyboard.** A click inside Shell Central gives it the keyboard (it joins its
+**The keyboard.** (`--hosting child`; an `owned` window is activated by a click, as
+any window.) A click inside Shell Central gives it the keyboard (it joins its
 input to your window's thread, as Windows does for a parent and child window), and
 everything typed then goes to it, Ctrl+C and Tab included. A click on one of
-your own controls takes the keyboard back: Win32, WinForms, WPF and Qt controls do
-that by themselves. Tk does not (it only takes the keyboard when its window is
+your own controls takes the keyboard back: Win32, WinForms and WPF controls do
+that by themselves, and `ShellCentralHost` sees to it for Qt. Tk does not (it only takes the keyboard when its window is
 activated), so a Tk host adds
 `root.bind_all("<Button-1>", lambda e: e.widget.focus_force(), add="+")`, as
 `examples/embed_host_tk.py` does. The `focus` request hands the keyboard to
-Shell Central from code.
+Shell Central from code. An `owned` window can only come to the front when your program,
+while it is in front itself, allows it: call Windows' `AllowSetForegroundWindow` with
+the `pid` of `ready` first (`shellcentral.embed_client` does).
 
 Never put passwords on the command line (other processes can read it): send them
 in `connect_ssh` over stdin. Shell Central takes on your window's DPI awareness by
@@ -120,6 +203,10 @@ whether your application is DPI-aware or not.
 ## The protocol
 
 UTF-8, one JSON object per line, both ways. Protocol version: `1` (in `ready`).
+What a version has beyond the first one of that protocol is listed in `features`, in
+`ready` and the answer to `ping`: `hosting`, `frameless`, `start_hints`,
+`save_session`, `saved_sessions`, `rename_session`, `ui`, `min_size`, `menus`,
+`waiting_for_user`, `confirm_close_detail`, `closing`, `crash_log`.
 
 A request is `{"id": <number>, "cmd": "<command>", "args": {…}}`; `args` may be
 left out when there are none. Every request gets exactly one response with the
@@ -164,7 +251,7 @@ events rather than wait for you; answers and the other events are never dropped.
 
 | Command | `args` | Result |
 |---|---|---|
-| `ping` | — | `{"version", "protocol", "pid"}` |
+| `ping` | — | `{"version", "protocol", "pid", "features"}` |
 | `connect_ssh` | `host`, and any of `username`, `password`, `port`, `domain`, `key_file`, `name`, `jump_host`, `jump_username`, `jump_password`, `jump_port`, `jump_domain`, `legacy_algorithms`, `ignore_host_key`, `quick_commands` | `{"session"}` — an SSH tab; nothing is saved. Host keys are checked unless `ignore_host_key` is true |
 | `open_serial` | `device`, and any of `baudrate`, `name`, `quick_commands` | `{"session"}` — a serial port on that machine |
 | `open_serial_over_ssh` | `device`, `host`, and any of `username`, `password`, `port`, `domain`, `key_file`, `baudrate`, `name`, `ignore_host_key`, `quick_commands` | `{"session"}` |
@@ -180,28 +267,33 @@ events rather than wait for you; answers and the other events are never dropped.
 | `sessions` | — | `[{"session", "name", "kind", "state"}, …]` |
 | `current_session` | — | `{"session"}` (or `null`) |
 | `saved_session_names` | — | `["…", …]` |
+| `saved_sessions` | — | `[{"name", "kind", "host", "device", "username", "port"}, …]`: the saved sessions without their passwords. `kind` is `ssh`, `serial` or `serial_over_ssh`; `null` where a field does not apply |
+| `save_session` | `kind`, `name`, the arguments of `connect_ssh`, `open_serial` or `open_serial_over_ssh`, optional `overwrite` (default false) | `{"name"}` — saved and in the Sessions panel, not opened. No password is stored (giving one is refused) and the password vault is not changed. A name in use is refused unless `overwrite`; a session with a stored password is not overwritten by one for another machine or user, which that password would then be sent to |
+| `rename_session` | `session`, `name` | `{}` — another name on an open tab; `session_renamed` follows. A saved session keeps its name |
 | `send` | `session`, and `text` *or* `data_base64` | `{}` — type into the terminal (raw bytes base64-encoded, e.g. `"Aw=="` for Ctrl-C). An SSH / serial session must be connected |
 | `send_line` | `session`, `text` | `{}` — type a line and press Enter |
 | `screen_text` | `session` | `{"text"}` — what the terminal shows now |
 | `run` | `session`, `command`, optional `timeout` (s, default 60, at most 86400; `0` is no limit) | `{"exit_code", "stdout", "stderr", "duration"}` — runs on the session's SSH connection in a channel of its own (the terminal is not touched); answered when it ends |
 | `activate` | `session` | `{}` — bring the tab forward and give it the keyboard (the Split tab while the page it shows is there) |
 | `close_session` | `session` | `{}` |
-| `focus` | — | `{}` — give Shell Central the keyboard |
-| `set_geometry` | `x`, `y`, `width`, `height` | `{}` — sit at this rectangle of your window (physical pixels, client coordinates) instead of filling it. Needs `--embed` |
+| `focus` | optional `keep` (default false) | `{}` — give Shell Central the keyboard: the terminal in front, or with `keep` whatever had it there last |
+| `ui` | — | `{"menu_bar", "ribbon", "sidebar", "log_dock", "status_bar", "settings_entry"` (shown or not)`, "layout", "theme", "min_width", "min_height", "min_width_px", "min_height_px", "pixel_ratio"}` — the smallest size Shell Central fits in, in its logical pixels and in device pixels. In less room it is cut off at the right and the bottom |
+| `set_geometry` | `x`, `y`, `width`, `height` | `{}` — sit at this rectangle of your window (physical pixels, client coordinates) instead of filling it; with `--frameless`, of the screen. Needs one of the two |
 | `fill_parent` | — | `{}` — fill your window again |
 | `set_visible` | `visible` | `{}` |
-| `window` | — | `{"window", "embedded_in", "geometry", "device_pixel_ratio", "follows_parent", "parent_client_size"}` — for chasing a layout problem |
+| `window` | — | `{"window", "embedded_in", "hosting", "geometry", "device_pixel_ratio", "follows_parent", "parent_client_size"}` — for chasing a layout problem |
 | `current_theme` | — | the theme name, or `"inherit"` |
 | `set_theme` | `name` | `{}` |
 | `set_chrome` | any of `menu_bar`, `ribbon`, `sidebar`, `log_dock`, `status_bar`, `settings_entry` (true / false; `null` leaves it as it is) | `{}` |
 | `action_names` | — | `["session", "local", …]` (see [Action names](#joining-the-hosts-menus-and-toolbars)) |
-| `trigger_action` | `name` | `{}` — as if its menu item was chosen |
-| `confirm_close` | — | `true` when nothing is open (no session, no remote-file editor with unsaved changes) or the user agreed to close; answered when they have |
+| `menus` | — | Shell Central's menus as they are now, for a host that shows them in its own: `[{"text", "visible", "items"}, …]`, an item an action `{"name", "text", "enabled", "checkable", "checked", "visible", "shortcut", "tip"}`, a menu, or `{"separator": true}`. `actions_changed` says when to ask again |
+| `trigger_action` | `name` | `{}` — as if its menu item was chosen. A name from `action_names` or from `menus` (`"menu:Edit/Copy"` for an action without a name of its own) |
+| `confirm_close` | optional `ask` (default true), `detail` (default false) | `true` when nothing is open (no session, no remote-file editor with unsaved changes) or the user agreed to close; answered when they have. `ask` false: the user is not asked, and `true` only when nothing is open. With `detail`: `{"ok", "asked", "sessions"` (as `sessions`)`, "unsaved_editors"` (how many)`}`. To close whatever is open, send `shutdown` |
 | `shutdown` | optional `wait` (s, default 6, 0 to 60: more counts as 60) | `{}` — closes every session (waiting up to `wait` for remote ports to be released, and no longer) and ends the process |
 
 Once Shell Central has shut down (by `shutdown`, or any of the ways under
 [Ending it](#ending-it)), it answers only `ping`, `shutdown` and the queries
-(`sessions`, `current_session`, `saved_session_names`, `current_theme`,
+(`sessions`, `current_session`, `saved_session_names`, `saved_sessions`, `current_theme`,
 `action_names`, `window`); every other request gets a
 `ProtocolError` until the process has ended. What was asked before still gets its
 due as it ends: an open whose session had not opened yet gets `session_failed`
@@ -212,19 +304,24 @@ answered with a `ProtocolError`.
 
 | Event | Fields | When |
 |---|---|---|
-| `ready` | `protocol`, `version`, `pid`, `window` (Shell Central's own handle), `embedded_in` | it is up and listening |
+| `ready` | `protocol`, `version`, `pid`, `window` (Shell Central's own handle), `embedded_in`, `hosting` (`child`, `owned`, `frameless` or `null`), `features`, `crash_log` (the file a native crash is recorded in, or `null`) | it is up and listening |
 | `session_opened` | `session`, `name`, `kind` (`ssh`, `serial`, `local`), `state` | a tab opened, from a request or by the user |
 | `session_connected` | `session` | the link is up (again after an automatic reconnect) |
 | `session_disconnected` | `session`, `message` | the link dropped; an SSH tab retries by itself for 30 s |
 | `session_failed` | `session`, `message` | it could not connect, or could not be opened at all |
 | `session_closed` | `session` | the tab is gone, by any route |
+| `session_renamed` | `session`, `name` | after `rename_session` |
 | `current_session_changed` | `session` (or `null`) | another tab came to the front: the user switched tabs (to the Split tab: the session working there), or a new one opened (then right after its `session_opened`) |
 | `log` | `text` | every line of Shell Central's log |
 | `theme_changed` | `theme` | |
+| `min_size` | `min_width`, `min_height`, `min_width_px`, `min_height_px`, `pixel_ratio` | the smallest size Shell Central fits in changed (`ui` tells the one before the first event). It jumps while Shell Central starts: let it rest for 300 ms before you follow it |
+| `actions_changed` | — | an action in the menus changed (enabled, checked, text …) since you last asked with `menus`; not sent before you did |
+| `waiting_for_user` | `waiting`; when true also `title`, `text` | a dialog that blocks Shell Central opened (a question, a file dialog, Settings), and, with `waiting` false, the last one closed |
 | `settings_changed` | `keys` | settings changed: in Shell Central's own Settings dialog or menus, through `apply_settings`, or saved by another Shell Central process (read when Shell Central next reads the file) |
 | `error` | `text` | an unexpected error inside Shell Central (it keeps running) |
 | `parent_closed` | — | your window went away; Shell Central is closing |
-| `exited` | — | the last line before the process ends |
+| `closing` | — | Shell Central starts to shut down, whoever asked for it; the sessions close after this |
+| `exited` | — | the last line before the process ends. `shellcentral.embed_client` tells it once the process has ended, however it ended, with `exit_code` and `asked` (whether your side asked for the end) |
 
 ### Ending it
 
@@ -236,8 +333,20 @@ Any of these closes every session cleanly (remote COM ports are released) and en
 - closing Shell Central's own window: a `WM_CLOSE` sent to it, or, without `--embed`,
   the user closing it (who is asked first when sessions are open).
 
+With `--hosting owned`, Alt+F4 in Shell Central goes to your window, as it does anywhere
+else in it: closing is up to your program.
+
+Should anything get stuck on the way out, the process ends by itself 15 s after the
+time its sessions had (6 s, or the `wait` of `shutdown`), with exit code 70: a host
+that has gone never leaves a Shell Central behind.
+
 Nothing else ends it. In particular, without `--embed`, closing one of
 Shell Central's dialogs while its window is hidden (`set_visible`) does not.
+
+A crash in native code ends the process without any of this. Its exit code is
+Windows' own (`0xC0000005` is an access violation), and Python's fault handler writes
+where every thread was to `crash.log` in Shell Central's folder (`~/.shellcentral`). That
+file also gets errors Shell Central survived.
 
 ## From Python: `shellcentral.embed_client`
 
@@ -259,17 +368,20 @@ gui.close()
 
 | | |
 |---|---|
-| `launch(parent=None, *, hide=(), theme=None, command=None, env=None, cwd=None, timeout=60)` | Class method, `ShellCentralProcess.launch(…)`: start Shell Central (in `parent`, or as its own window) and wait for `ready`. `command` overrides how it is started, e.g. `["C:/tools/shellcentral-gui.exe"]`. |
+| `launch(parent=None, *, hide=(), theme=None, command=None, env=None, cwd=None, timeout=60, hosting=None, layout=None, font_family=None, font_size=None, on_event=None, frameless=False)` | Class method, `ShellCentralProcess.launch(…)`: start Shell Central (in `parent`, or as its own window; `frameless`: one you place and show) and wait for `ready`. `on_event` is an `on_event` callback that misses nothing, `ready` included. `command` overrides how it is started, e.g. `["C:/tools/shellcentral-gui.exe"]`. |
 | `call(cmd, *, timeout=30, **args)` | Any command of the table above; returns its result or raises `ShellCentralError` (with `.type`). |
 | `call_async(cmd, callback=None, **args)` | The same without waiting; `callback(result_or_error)` runs on the callback thread (also, with an error, if Shell Central exits first). |
 | `connect_ssh`, `open_serial`, `open_serial_over_ssh`, `open_saved`, `open_local_terminal` | Return the new session's id. |
-| `sessions`, `current_session`, `saved_session_names`, `send`, `send_line`, `screen_text`, `run`, `activate`, `close_session` | As the commands (`send` takes `str` or `bytes`; `run(session, command, timeout=60)` waits for the answer up to `timeout` + 15 s, or as long as it takes with `timeout=0`). |
-| `focus`, `set_geometry`, `fill_parent`, `set_visible`, `set_theme`, `set_chrome`, `trigger_action`, `show_settings`, `new_session_dialog` | As the commands. |
+| `sessions`, `current_session`, `saved_session_names`, `saved_sessions`, `save_session(kind, name, *, overwrite=False, …)`, `rename_session`, `send`, `send_line`, `screen_text`, `run`, `activate`, `close_session` | As the commands (`send` takes `str` or `bytes`; `run(session, command, timeout=60)` waits for the answer up to `timeout` + 15 s, or as long as it takes with `timeout=0`). |
+| `focus`, `ui`, `set_geometry`, `fill_parent`, `set_visible`, `set_theme`, `set_chrome`, `menus`, `trigger_action`, `show_settings`, `new_session_dialog` | As the commands. |
+| `confirm_close(ask=True, timeout=None)` | As the command, always with its detail. It waits for the user: on a UI thread use `call_async("confirm_close", callback, detail=True)`. |
+| `allow_foreground()` | Windows: let Shell Central bring its window to the front (`focus` and `activate` do it themselves). |
 | `settings_schema()`, `settings()`, `apply_settings(changes, persist=True)`, `run_settings_action(key, timeout=60)` | As the commands ([Settings](#settings)). |
 | `on_event(callback)` | `callback(event)` for every event, on the callback thread. |
 | `poll_events()` | The events since the last poll — call it from a UI timer (Tk `after`, a `QTimer` …). |
 | `wait_for(event, session=None, *, timeout=30)` | The first such event, including one that already arrived. |
-| `window`, `version`, `ready`, `is_running`, `stderr_tail()` | Shell Central's own handle, version, `ready` event, whether it runs, its last stderr lines. |
+| `window`, `version`, `features`, `ready`, `is_running`, `stderr_tail()` | Shell Central's own handle, version, features, `ready` event, whether it runs, its last stderr lines. |
+| `exit_code`, `asked_to_end`, `crash_record()` | The exit code once it has ended; whether this side ended it or asked it to; what was written to its `crash.log` since it started. |
 | `close(wait=6, timeout=20)` | `shutdown` (`wait` 0 to 60 s, more counts as 60), wait for the process, return its exit code. The process gets `timeout` s to end, and at least `wait` + 5; if `shutdown` is refused, closing its stdin ends it as cleanly. Also a context manager. |
 | `kill()` | End it at once (sessions are not released). |
 
@@ -346,6 +458,12 @@ function place(rect) {
 The whole GUI is also a normal `QWidget` that a PySide6 application can put on a
 tab, in a splitter or in a dock, in its own process.
 
+Prefer [`ShellCentralHost`](#a-qt-application-in-python-shellcentralhost) where you can:
+there Shell Central is a process of its own. `ShellCentralWidget` runs inside yours, so
+a native crash in it (in Qt, or a library it uses) ends your program, and a hang in
+either stops both. What it has over the process is direct access: `QAction`s and
+menus for your own window, `EmbeddedSession.handler`, the widgets themselves.
+
 ```python
 from shellcentral.gui import ShellCentralWidget
 
@@ -365,8 +483,7 @@ Requirements: PySide6 — on Windows `pip install shellcentral` brings it, elsew
 wheel, `PySide6-Essentials`, is enough; the full `PySide6` works too). The host must be
 a PySide6 application, since the widget runs in the host's own process and event
 loop. A PyQt5 or PyQt6 application cannot load it (two Qt bindings cannot share one
-process): it uses Part 1, `shellcentral.embed_client.ShellCentralProcess` with
-`int(widget.winId())` of a native `QWidget` as the parent.
+process): it uses `ShellCentralHost` (Part 1).
 
 ## What embedding changes
 
@@ -392,7 +509,8 @@ the desktop app.
 
 ```python
 ShellCentralWidget(parent=None, *, menu_bar=True, ribbon=True, sidebar=True,
-               log_dock=True, status_bar=True, home=True, theme=None)
+               log_dock=True, status_bar=True, home=True, settings_entry=True,
+               theme=None, layout=None)
 ```
 
 | Option | Meaning |
@@ -402,7 +520,9 @@ ShellCentralWidget(parent=None, *, menu_bar=True, ribbon=True, sidebar=True,
 | `home` | Show the start page while no session is open. It fits the space it is given, without a scroll bar while it can shrink: the full card where there is room, else a compact one (the logo and name over the four tiles' titles), else the tiles alone. It adapts on every resize; there is nothing to call. |
 | `theme` | `None`: the user's saved Shell Central theme. A name from `shellcentral.gui.theme.THEME_NAMES`: `dark` (Black) or `light` (White); the themes of 1.1 (`midnight`, `paper`, `nord`, `nord-light`, `solarized-dark`, `solarized-light`, `dracula`) and the labels `Black` / `White` are still taken and open as the one of their kind (`current_theme()` then says `dark` or `light`): that theme, for this run only, and the theme switches are hidden. With an Shell Central theme (saved or named), Shell Central's own window uses Segoe UI 10.5 pt on Windows (the one look with ADB Central) (Qt's default there is drawn as Tahoma); the host's own font is left alone. `"inherit"`: no Shell Central stylesheet at all, so it takes the host's look (its palette and font too); icon and log colours follow the host's palette. Its text is then as clear as the host's palette makes it: for Shell Central's own Black or White look inside a host, pass the theme that matches the host's mode (`dark` or `light`, and `set_theme()` when the host switches). The Files tab's buttons and folder links are flat buttons, so they show no box in the host's style either. Only the boxes of Shell Central's check boxes and the rings of its radio buttons are drawn by Shell Central (a proxy style on those widgets) where the host's style is Fusion or Windows, or hidden behind an application stylesheet, from the palette as it is when painted: some styles, Fusion among them, draw a radio button's ring from a dark palette in a colour that does not show. A host stylesheet rule for `::indicator` still wins. |
 
-An unknown theme raises `ValueError` straight away.
+| `layout` | `None`: the saved View › Layout. `"standard"` or `"compact"`: that one for this run only; what the user or `apply_settings()` then changes is not saved either. |
+
+An unknown theme or layout raises `ValueError` straight away.
 
 ## `ShellCentralWidget`
 
@@ -440,10 +560,14 @@ Each returns an [`EmbeddedSession`](#embeddedsession) and shows the new tab.
 | `current_session()` | The tab the user is working in, or `None`. On the Split tab, the session whose pane has the keyboard focus (else its first pane's). |
 | `saved_session_names()` | Names of the sessions saved in Shell Central, re-read from disk when the file has changed (so sessions saved meanwhile in the desktop app count too; `open_saved` does the same). Cheap to poll: the Sessions list is rebuilt only on a change, and keeps the user's selection. |
 
+| `saved_sessions()` | Those sessions as `{"name", "kind", "host", "device", "username", "port"}`, without their passwords. |
+| `save_session(kind, name, *, overwrite=False, **options)` | Save a session without opening it; returns its name. `kind`: `"ssh"`, `"serial"` or `"serial_over_ssh"`, with the options of the method that opens one, except the passwords: none is stored and the password vault is not changed. `ValueError` for a password, a name in use (without `overwrite`), or overwriting a session that has a stored password with one for another machine or user. |
+
 ### Look
 
 | | |
 |---|---|
+| `ui()` | The parts shown, `layout`, `theme`, and the smallest size it fits in (as the `ui` command of Part 1). |
 | `current_theme()` | The theme in force, or `"inherit"`. |
 | `set_theme(name)` | Switch theme at once (a theme name, or `"inherit"`). Saved as the user's choice unless the host passed `theme=`, in which case it lasts for this run. |
 | `set_chrome(*, menu_bar=None, ribbon=None, sidebar=None, log_dock=None, status_bar=None, settings_entry=None)` | Show or hide the parts around the tabs; `None` leaves one as it is. |
@@ -575,6 +699,7 @@ One open tab. It stays valid after the tab closes (its `state` is then
 | `send(data)` | Type into the terminal: a `str`, or `bytes` such as `b"\x03"` (Ctrl-C). An SSH or serial session only takes input while `state` is `"connected"`, so send from its `connected` signal; before that, while it reconnects, and once closed this raises `RuntimeError` instead of losing the input. `TypeError` for a tab without a terminal. |
 | `send_line(text)` | Type a line and press Enter. |
 | `screen_text()` | What the terminal shows right now, as plain text (no scrollback). |
+| `rename(name)` | Another name on the tab. A saved session keeps the one it is saved under. |
 | `activate()` | Bring the tab to the front and give it the keyboard (the Split tab, while the page the session shows is in a pane there). |
 | `close()` | Close the tab and its connection. |
 

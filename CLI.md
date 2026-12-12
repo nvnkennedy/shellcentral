@@ -462,6 +462,29 @@ shellcentral sessions --json
 |---|---|
 | `--json` | machine-readable output |
 
+### `shellcentral settings`
+
+List, read or change the GUI's settings. The GUI need not run, and no PySide6 is
+needed; one that runs takes a change in when it next reads its settings.
+
+```bash
+shellcentral settings                              # all of them, as `settings list`
+shellcentral settings get term_font_size
+shellcentral settings set term_font_size 12
+shellcentral settings set highlight_keywords off
+shellcentral settings set machines '[{"name": "Lab", "host": "10.0.0.20"}]'
+shellcentral settings set jump_password            # asks for it
+```
+
+A value is checked as in the Settings dialog; a wrong one changes nothing and ends
+with exit code 2. A password is never printed (`(set)` or `(not set)`) and not taken
+as an argument, where other programs could read it.
+
+| Option | Meaning |
+|---|---|
+| `--json` | machine-readable output |
+| `--password-stdin` | `set`: read the password from standard input |
+
 ## The app
 
 ### `shellcentral gui`
@@ -478,6 +501,10 @@ The options make it run inside another application, whatever its UI toolkit
 | `--control stdio` | take commands and send events as JSON lines on stdin / stdout |
 | `--hide PARTS` | comma-separated parts not to show: `menu_bar`, `ribbon`, `sidebar`, `log_dock`, `status_bar`, `home` |
 | `--theme NAME` | a theme name, or `inherit` for no Shell Central styling |
+| `--hosting child\|owned` | with `--embed`: a child window of that one (the default), or a window of its own kept exactly over it (Windows) |
+| `--frameless` | without `--embed`: a frameless window, hidden until the host places and shows it |
+| `--layout standard\|compact` | View › Layout, for this run |
+| `--font-family NAME`, `--font-size POINTS` | the font of Shell Central's own text (8 to 14 points), for this run; the terminals keep theirs |
 
 `--hide` and `--theme` need `--embed` or `--control`.
 

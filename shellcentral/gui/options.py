@@ -81,6 +81,10 @@ def add_gui_options(parser: argparse.ArgumentParser) -> None:
                        help="how it lives there: child (a child window of it, the "
                             "default) or owned (a window of its own kept exactly "
                             "over it; Windows). Needs --embed")
+    group.add_argument("--frameless", action="store_true",
+                       help="without --embed: a window without a frame or a taskbar "
+                            "button, hidden until the host places and shows it. "
+                            "Needs --control")
     group.add_argument("--control", choices=CONTROLS,
                        help="take commands and send events as JSON lines on "
                             "stdin / stdout")
@@ -123,6 +127,8 @@ def validate(parser: argparse.ArgumentParser, args) -> None:
                          "or --control")
     if args.hosting and not args.embed:
         parser.error("--hosting needs --embed")
+    if args.frameless and (args.embed or not args.control):
+        parser.error("--frameless needs --control, and no --embed")
     if args.theme:
         # here, not when the window is built: by then a hosted run has claimed
         # stdio, and the error would reach the host as a dead process
@@ -143,6 +149,8 @@ def to_argv(args) -> List[str]:
         out += ["--embed", str(args.embed)]
     if getattr(args, "hosting", None):
         out += ["--hosting", args.hosting]
+    if getattr(args, "frameless", None):
+        out += ["--frameless"]
     if getattr(args, "control", None):
         out += ["--control", args.control]
     if getattr(args, "hide", None):

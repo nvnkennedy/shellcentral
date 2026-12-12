@@ -198,6 +198,16 @@ class EmbeddedSession(QObject):
         if self.state != "closed":
             self._owner.main_window.activate_session_widget(self._page)
 
+    def rename(self, name: str) -> None:
+        """Another name on the tab. A saved session keeps the one it is saved
+        under."""
+        name = name.strip()
+        if not name:
+            raise ValueError("a session needs a name")
+        if self.state != "closed":
+            self.name = name
+            self._owner.main_window.rename_page(self._page, name)
+
     def close(self) -> None:
         """Close the tab and its connection."""
         if self.state != "closed":

@@ -1830,6 +1830,14 @@ class MainWindow(QMainWindow):
         self._title_numbers[name] = number
         return f"{name} ({number})"
 
+    def rename_page(self, page, name: str) -> None:
+        """Another title for an open session's tab, everywhere it shows. The
+        saved session it came from keeps its name."""
+        index = self.tabs.indexOf(page)
+        if index >= 0:
+            self.tabs.setTabText(index, name)
+            self.refresh_sessions()
+
     def notify(self, text, kind="info", log=True):
         """Tell the user something that needs no answer: a toast in the corner,
         the status bar, and (unless the caller already logged it) the log dock."""

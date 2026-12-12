@@ -30,7 +30,8 @@ import sys
 import threading
 from typing import Optional
 
-from .embed_client import ShellCentralError, ShellCentralProcess
+from .embed_client import (ShellCentralError, ShellCentralProcess, keyboard_inside,
+                           move_keyboard)
 
 __all__ = ["ShellCentralHost", "BINDING"]
 
@@ -57,7 +58,6 @@ Signal = getattr(QtCore, "pyqtSignal", None) or QtCore.Signal
 
 _HOSTINGS = ("child", "owned")
 _LAYOUTS = (None, "standard", "compact")
-_END_WAIT = 30.0        # s: a process that said "exited" has ended by then, or is ended
 # how Windows names the ends a native crash comes as
 _CRASH_CODES = {0xC0000005: "access violation", 0xC0000374: "heap corruption",
                 0xC0000409: "fail-fast (abort)", 0xC00000FD: "stack overflow",
@@ -212,6 +212,10 @@ class ShellCentralHost(QtWidgets.QWidget):
         app = QtWidgets.QApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(self._on_quit)
+            if hosting == "child":
+                app.focusWindowChanged.connect(self._on_focus_window)
+                app.focusChanged.connect(self._on_focus_widget)
+        self._taking_note = False
 
     # ---- starting and ending ----
     @property
@@ -234,7 +238,7 @@ class ShellCentralHost(QtWidgets.QWidget):
         def tell(kind, value):
             try:
                 emit((life, kind, value))
-            except RuntimeError:        # the widget has gone
+            except (RuntimeError, TypeError):   # the widget has gone (PySide6: either)
                 pass
 
         def on_event(message):          # on the client's callback thread, in order
@@ -244,15 +248,8 @@ class ShellCentralHost(QtWidgets.QWidget):
                 if client is not None:
                     tell("ended", the_end(client))
 
-        def the_end(client):
-            """The last event there is: the process ends now."""
-            try:
-                code = client.process.wait(_END_WAIT)
-            except Exception:           # it hangs on its way out
-                client.process.kill()
-                code = client.process.wait()
-            client._stderr_reader.join(2.0)
-            code = _signed(code)
+        def the_end(client):            # (its process has ended by now)
+            code = _signed(client.exit_code)
             return code, None if client.asked_to_end else _describe_end(client, code)
 
         def work():
@@ -421,6 +418,32 @@ class ShellCentralHost(QtWidgets.QWidget):
         if self._page is not None:
             self._page.hide()
 
+    # ---- the keyboard between Shell Central (a child window) and your widgets ----
+    # Your Qt does not see clicks in another program's window, so the widget that
+    # had the focus would keep it, in its own eyes: a click on it later changes
+    # nothing, and the keys stay in Shell Central.
+    def _inside(self) -> bool:
+        """Whether Shell Central's window has the keyboard."""
+        client = self.client
+        return client is not None and bool(client.window) and keyboard_inside(client.window)
+
+    def _on_focus_window(self, _window) -> None:
+        if not self.hasFocus() and self._inside():
+            self._taking_note = True
+            try:
+                self.setFocus()         # the focus is here: your widget's cursor rests
+            finally:
+                self._taking_note = False
+            # (Qt gives this widget's own window the keyboard along with the focus)
+            move_keyboard(self.client.window)
+
+    def _on_focus_widget(self, _old, new) -> None:
+        """The focus went from here to a widget of yours (a click, the Tab key,
+        setFocus()): the keyboard follows."""
+        if new is not None and new is not self and not self.isAncestorOf(new) \
+                and self._inside():
+            move_keyboard(int(new.window().winId()))
+
     # ---- Qt ----
     def sizeHint(self):
         return QtCore.QSize(1100, 700)
@@ -441,10 +464,12 @@ class ShellCentralHost(QtWidgets.QWidget):
         ``hosting="owned"``: there it would take your window's activation away."""
         super().focusInEvent(event)
         back = event.reason() == _qt("FocusReason", "ActiveWindowFocusReason")
-        if self.client is not None and not (back and self._hosting == "owned"):
+        if self.client is not None and not self._taking_note and not self._inside() \
+                and not (back and self._hosting == "owned"):
             try:
                 self.client.allow_foreground()
-                self.client.call_async("focus")
+                # (coming back: to whatever had it in Shell Central)
+                self.client.call_async("focus", keep=back)
             except ShellCentralError:
                 pass                    # it is ending
 
