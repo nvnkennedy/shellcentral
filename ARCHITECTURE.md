@@ -77,6 +77,7 @@ shellcentral/
     ├── conpty.py          a Windows pseudo console for it (no Qt)
     ├── toast.py           corner notifications
     ├── logs_tab.py        the live-log viewer (level colours, find)
+    ├── log_sources.py     which logs a target has, and the command that shows one
     ├── theme.py           dark/light stylesheet
     ├── glyphs.py          the small vector icons (theme-following), session kinds' icons
     ├── indicators.py      check boxes / radio buttons that show in a host's look
@@ -150,6 +151,15 @@ capture keeps the latest 256 MB in four rotating parts. A shell that exits
 The **Logs tab** keeps every line its worker receives, but the view shows only
 the latest 50k lines. It is built in timed steps, newest matches first. Save
 writes every stored line that passes the filter, on a worker thread.
+
+Its commands are built in `log_sources.py`. A connection's target is asked once,
+in one exec, for its system and log tools, when the page first shows or Start is
+pressed (never while connecting). A profile is read only after a look at whether
+it exists and a trial in a subshell: `.` on a missing file ends a POSIX shell that
+is not interactive, and the command after it never runs. The command's first
+line names its process. Stop sends Ctrl-C on the PTY, then TERM and KILL to that
+process if it goes on, and closes the channel last; closing a session waits for
+this on its teardown thread before it disconnects.
 
 ## GUI: one window, two hosts
 
