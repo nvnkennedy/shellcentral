@@ -1,0 +1,106 @@
+[build-system]
+# >=77 for PEP 639 license expression + license-files support (used below).
+requires = ["setuptools>=77.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shellcentral"
+# single source of truth: shellcentral/__init__.py __version__ (see tool.setuptools.dynamic)
+dynamic = ["version"]
+description = "SSH / serial / SFTP toolkit for automotive & embedded work — a Python library, a CLI, and a Qt (PySide6) GUI with a real VT100 terminal. Native serial-over-RDP and offline OpenSSH install included."
+readme = "README.md"
+requires-python = ">=3.8"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+authors = [{ name = "Naveen Daniel Kennedy" }]
+keywords = ["ssh", "sftp", "scp", "serial", "paramiko", "automation", "pyside6",
+            "testing", "embedded", "automotive", "qnx", "rdp", "winrm"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: System :: Networking",
+    "Topic :: Software Development :: Testing",
+    "Topic :: Terminals :: Serial",
+    "Intended Audience :: Developers",
+]
+dependencies = [
+    "paramiko>=3.0",     # SSH / SFTP
+    "scp>=0.14",         # SCP-protocol transfers
+    "pyserial>=3.5",     # serial / COM-port handler
+    "keyring>=23.0",     # confidential password storage (OS vault)
+    "pywinrm>=0.5.0",    # WinRM bootstrap (enable sshd on Windows w/o SSH)
+    "pyte>=0.8.1",       # VT100 emulation for the GUI terminal (htop/vim/top)
+    # The GUI's Qt bindings come along on Windows, the platform the GUI is used
+    # on, so the GUI runs from source: its window in about 3 s, where the
+    # single-file exe that unpacked itself on every start took 7 s and more.
+    # Only where PySide6-Essentials has wheels: CPython on x64 Windows (3.8 to
+    # 3.15) and on ARM64 Windows from 3.9 (PySide6 6.9 or later). A Windows
+    # without them (ARM64 with 3.8) runs the bundled app (shellcentral/bundled.py).
+    # 32-bit Python on 64-bit Windows also says AMD64 here and has no wheels:
+    # there, pip install --no-deps shellcentral and the dependencies above.
+    # Other systems: the [gui] extra.
+    "PySide6-Essentials>=6.5; sys_platform == 'win32' and platform_python_implementation == 'CPython' and python_version < '3.16' and (platform_machine == 'AMD64' or (platform_machine == 'ARM64' and python_version >= '3.9'))",
+]
+
+[project.urls]
+Homepage = "https://nvnkennedy.github.io/shellcentral/"
+Repository = "https://github.com/nvnkennedy/shellcentral"
+Documentation = "https://github.com/nvnkennedy/shellcentral#readme"
+Changelog = "https://github.com/nvnkennedy/shellcentral/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+# PySide6 (Qt for Python, LGPL) for the GUI from source off Windows (Linux,
+# macOS): a large toolkit headless installs there do without. On Windows the
+# dependencies above bring it already.
+# PySide6-Essentials, not the PySide6 meta-package: the GUI uses QtCore, QtGui and
+# QtWidgets (the tests QtTest), all in Essentials; the meta-package adds the
+# Addons, PDF and WebEngine wheels (about 430 MB more) that nothing here imports.
+gui = ["PySide6-Essentials>=6.5"]
+all = ["PySide6-Essentials>=6.5"]
+test = ["pytest>=7.0"]       # the test suite (no network / device / display needed)
+
+[project.scripts]
+shellcentral = "shellcentral.cli:main"
+shellcentral-setup = "shellcentral.cli:setup_server_main"
+shellcentral-docs = "shellcentral.cli:open_docs"
+shellcentral-shortcut = "shellcentral.cli:create_shortcut"
+
+[project.gui-scripts]
+shellcentral-gui = "shellcentral.cli:launch_gui"
+
+[tool.setuptools]
+packages = ["shellcentral", "shellcentral.gui"]
+
+[tool.setuptools.dynamic]
+version = { attr = "shellcentral.__version__" }
+
+[tool.setuptools.package-data]
+shellcentral = ["*.ps1", "*.md", "py.typed", "openssh/*.zip", "assets/*.ico",
+            "assets/*.png", "bin/*.zip"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# test_offline.py is the original stand-alone script (module-level asserts, and
+# it switches logging off globally); it is run directly, not collected.
+addopts = "--ignore=tests/test_offline.py"
+# Paramiko's own server threads (the loopback test server) complain when a client
+# hangs up mid-request, e.g. a cancelled transfer; that is the test working.
+filterwarnings = ["ignore::pytest.PytestUnhandledThreadExceptionWarning"]
+
+[tool.ruff]
+# Keep line length lenient — this codebase favours dense, commented lines.
+line-length = 100
+target-version = "py38"
+
+[tool.ruff.lint]
+# Pyflakes (real errors: unused imports/vars, bad f-strings) + a few safe pycodestyle
+# checks. Deliberately conservative so it catches mistakes without churning style.
+select = ["F", "E9", "W6"]
+
+[tool.mypy]
+# Informational only (run in CI as non-blocking). The package ships py.typed.
+python_version = "3.8"
+ignore_missing_imports = true
+warn_unused_ignores = false
+check_untyped_defs = false
+exclude = "(^build/|^dist/)"

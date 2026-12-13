@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Build artifacts
+build/
+dist/
+# The bundled GUI app (one folder, zipped, ~70 MB) is a build artifact — it ships
+# inside the PyPI wheel, not in the source tree. `python scripts/build_exe.py`
+# builds it and writes it here.
+shellcentral/bin/*.zip
+shellcentral/bin/*.exe
+
+# Virtual envs
+.venv/
+venv/
+env/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
