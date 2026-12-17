@@ -130,8 +130,45 @@ def _close(client: ShellCentralProcess) -> None:
         pass
 
 
-def _widget_gone(lives: list, *_args) -> None:
+class _Relay(QtCore.QObject):
+    said = Signal(object)                # (life, kind, value), to the widget's _on_result
+
+
+class _Teller:
+    """What the worker threads tell the widget. They outlive it when a host deletes it
+    while Shell Central starts, and a signal of a widget that Qt is deleting ends the
+    host's program. So they never use one of the widget's: the signal is an object's of
+    its own, which is there until :meth:`close`, and Qt itself sees to it that nothing
+    reaches a widget that has gone. The lock: no message is on its way any more once
+    ``close`` has returned."""
+
+    def __init__(self, slot):
+        self._lock = threading.RLock()
+        self._relay: Optional[_Relay] = _Relay()
+        self._relay.said.connect(slot)
+
+    def tell(self, item) -> None:
+        with self._lock:
+            if self._relay is not None:
+                try:
+                    self._relay.said.emit(item)
+                except RuntimeError:     # (the application has gone, and it with it)
+                    self._relay = None
+
+    def close(self) -> None:
+        with self._lock:
+            relay, self._relay = self._relay, None
+        if relay is not None:
+            try:
+                relay.deleteLater()
+            except RuntimeError:
+                pass
+
+
+def _widget_gone(lives: list, *_args, teller: Optional[_Teller] = None) -> None:
     """The widget was deleted with Shell Central still in it."""
+    if teller is not None:
+        teller.close()
     for life in lives:
         client = life.end()
         if client is not None and client.is_running and not client.asked_to_end:
@@ -167,8 +204,6 @@ class ShellCentralHost(QtWidgets.QWidget):
 
     BASE_MINIMUM = (320, 240)
     SETTLE_MS = 300                     # a minimum counts once it has held this long
-
-    _result = Signal(object)            # from the worker threads: (life, kind, value)
 
     def __init__(self, parent=None, *, command=None, exe=None, hide=(),
                  theme: Optional[str] = None, autostart: bool = True,
@@ -211,8 +246,9 @@ class ShellCentralHost(QtWidgets.QWidget):
         self._settle.setSingleShot(True)
         self._settle.setInterval(self.SETTLE_MS)
         self._settle.timeout.connect(self._apply_minimum)
-        self._result.connect(self._on_result)
-        self.destroyed.connect(functools.partial(_widget_gone, self._lives))
+        self._teller = _Teller(self._on_result)     # for the worker threads
+        self.destroyed.connect(functools.partial(_widget_gone, self._lives,
+                                                  teller=self._teller))
         app = QtWidgets.QApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(self._on_quit)
@@ -237,13 +273,10 @@ class ShellCentralHost(QtWidgets.QWidget):
         life = self._life = _Life()
         self._lives.append(life)
         self._early = []
-        parent, emit, options = int(self.winId()), self._result.emit, self._options
+        parent, teller, options = int(self.winId()), self._teller, self._options
 
         def tell(kind, value):
-            try:
-                emit((life, kind, value))
-            except (RuntimeError, TypeError):   # the widget has gone (PySide6: either)
-                pass
+            teller.tell((life, kind, value))
 
         def on_event(message):          # on the client's callback thread, in order
             tell("event", message)

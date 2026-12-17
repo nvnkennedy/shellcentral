@@ -596,6 +596,10 @@ class ShellCentralProcess:
         self.allow_foreground()
         self.call("focus")
 
+    def cancel_progress(self, progress: str) -> None:
+        """Cancel the transfer whose ``progress`` event has that key ("p13")."""
+        self.call("cancel_progress", progress=progress)
+
     def allow_foreground(self) -> None:
         """Windows: let Shell Central's process bring its window to the front, which it
         needs to take the keyboard with ``hosting="owned"`` (your program can

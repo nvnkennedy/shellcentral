@@ -15,6 +15,7 @@ as a child widget of another application (see :mod:`shellcentral.gui.embed`)."""
 from __future__ import annotations
 
 import os
+import threading
 from dataclasses import dataclass
 from typing import Optional
 
@@ -80,8 +81,37 @@ class WindowOptions:
     status_bar: bool = True
     home: bool = True               # the start page while no session is open
     settings_entry: bool = True     # File › Settings… (a host may show them itself)
+    toasts: bool = True             # the cards in the corner (a host may show them itself)
     theme: Optional[str] = None     # None: the saved theme; a name; INHERIT_THEME
     layout: Optional[str] = None    # None: the saved layout; "standard" / "compact"
+
+
+class _DockTitle(QWidget):
+    """A dock's title with a close button that shows on any ground, also in a
+    host's own look (Qt's is a black mark on a dark title). The dock is still
+    dragged by it: the mouse is left to the dock."""
+
+    def __init__(self, text, dock):
+        super().__init__(dock)
+        self.setObjectName("dockTitle")
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(10, 3, 5, 3)
+        row.setSpacing(6)
+        label = QLabel(text)
+        label.setObjectName("dockTitleText")
+        row.addWidget(label, 1)
+        self.close_button = QToolButton()
+        self.close_button.setObjectName("innerTabClose")
+        self.close_button.setIcon(glyphs.close_icon())
+        self.close_button.setIconSize(QSize(16, 16))
+        self.close_button.setFixedSize(24, 22)
+        self.close_button.setAutoRaise(True)
+        self.close_button.setFocusPolicy(Qt.NoFocus)
+        self.close_button.setToolTip(f"Close the {text.lower()}")
+        self.close_button.setAccessibleName(f"Close the {text.lower()}")
+        self.close_button.clicked.connect(dock.close)
+        row.addWidget(self.close_button)
 
 
 class _RemoteInstallDialog(QDialog):
@@ -206,11 +236,13 @@ class MainWindow(QMainWindow):
 
         from .status_bar import StatusBar
         self.setStatusBar(StatusBar())
-        self.statusBar().showMessage("Ready — open a session, or New › New SSH session")
+        self.statusBar().showMessage("Ready — open a session, or New session › New SSH session")
         self._build_status_chips()
         self._install_shortcuts()
         from .toast import ToastHost
         self._toasts = ToastHost(self, show_log=self._show_log)
+        self._admin_said.connect(self._on_admin_said)
+        self._admin_gate = qtutil.SignalGate(self._admin_said)
         self._home = None
         self._start_tab = None           # File › Start page while sessions are open
         if self.options.home:
@@ -223,7 +255,8 @@ class MainWindow(QMainWindow):
         if self.embedded:
             o = self.options
             self.set_chrome(menu_bar=o.menu_bar, ribbon=o.ribbon, sidebar=o.sidebar,
-                            status_bar=o.status_bar, settings_entry=o.settings_entry)
+                            status_bar=o.status_bar, settings_entry=o.settings_entry,
+                            toasts=o.toasts)
             # the log is one click away (its chip) unless the host does not want it
             self._log_chip.setVisible(bool(o.log_dock))
             if not o.log_dock:
@@ -262,6 +295,7 @@ class MainWindow(QMainWindow):
             self.setStyleSheet("")
         self._sync_theme_menu()
         self.apply_theme(theme.current_name())
+        self._tab_row.set_own_look(not self._inherit_style)
 
     def _apply_stylesheet(self, name):
         """App-wide when this window IS the application. Hosted, only this widget
@@ -299,15 +333,18 @@ class MainWindow(QMainWindow):
                     self.addAction(action)
 
     def set_chrome(self, *, menu_bar=None, ribbon=None, sidebar=None, log_dock=None,
-                   status_bar=None, settings_entry=None):
+                   status_bar=None, settings_entry=None, toasts=None):
         """Show or hide the parts around the tabs; ``None`` leaves one as it is.
 
         ``ribbon``: the tab row's tools (New, Quick connect, the work area
         button). ``sidebar``: the Sessions panel and its handle (shown: open
         or closed, as the user left it). ``log_dock``: the log and its chip.
-        ``settings_entry``: File › Settings… (a host that shows Shell Central's
+        ``toasts``: the cards in the corner (a host
+        that gets them as events shows its own). ``settings_entry``: File › Settings… (a host that shows Shell Central's
         settings on a page of its own hides it; show_settings() still opens
         the dialog)."""
+        if toasts is not None:
+            self._toasts.silent = not toasts
         if settings_entry is not None:
             self.named_actions["settings"].setVisible(bool(settings_entry))
         if sidebar is not None:
@@ -334,7 +371,8 @@ class MainWindow(QMainWindow):
                 "sidebar": not self._sidebar_by_host,
                 "log_dock": not (self._log_dock.isHidden() and self._log_chip.isHidden()),
                 "status_bar": not self.statusBar().isHidden(),
-                "settings_entry": self.named_actions["settings"].isVisible()}
+                "settings_entry": self.named_actions["settings"].isVisible(),
+                "toasts": not self._toasts.silent}
 
     def _report_store_problems(self):
         """Say so when sessions.json / settings.json could not be read. Staying
@@ -393,8 +431,21 @@ class MainWindow(QMainWindow):
         self._act_save_session = a("bookmark", "blue", "Save a session (without connecting)…",
                                    lambda: self.new_session(connect=False), key="Ctrl+N",
                                    tip="Saved in the Sessions panel; connect when you like")
-        self._act_local = a("monitor", "blue", "Local terminal", self.open_local_terminal,
-                            key="Ctrl+Shift+L", name="local", tip="PowerShell or cmd on this PC")
+        from .localshell import available_shells, is_admin
+        self._act_shells = []
+        for i, label in enumerate(available_shells()):
+            self._act_shells.append(a(
+                "terminal", "blue", label, lambda n=label: self.open_shell(n),
+                key="" if i else "Ctrl+Shift+L", name="local" if not i else "local_cmd",
+                tip="A terminal on this PC, in a tab"))
+        self._act_local = self._act_shells[0]
+        if os.name == "nt" and not is_admin():
+            for i, label in enumerate(available_shells()):
+                self._act_shells.append(a(
+                    "shield", "amber", f"{label} as administrator",
+                    lambda n=label: self.open_shell(n, True),
+                    name="local_cmd_admin" if i else "local_admin",
+                    tip="In a window of its own; Windows asks first"))
         self._act_ssh_server = a("server", "teal", "Set up SSH server on this PC…",
                                  self.setup_ssh_server, name="ssh_server",
                                  tip="OpenSSH, for remote use of this PC")
@@ -425,7 +476,8 @@ class MainWindow(QMainWindow):
         m_file.addSeparator()
         for act in (self._act_new_ssh, self._act_new_serial, self._act_save_session):
             m_file.addAction(act)
-        m_file.addAction(self._act_local)
+        for act in self._act_shells:
+            m_file.addAction(act)
         m_file.addSeparator()
         m_file.addAction(glyphs.icon("save", "teal"), "Save terminal output…",
                          self._save_current_output, QKeySequence("Ctrl+S"))
@@ -477,6 +529,13 @@ class MainWindow(QMainWindow):
         self._work_act.setShortcut(QKeySequence("F11"))
         self._work_act.setToolTip("Only the tabs and the page (F11)")
         self._work_act.triggered.connect(lambda checked: self.toggle_work_area(checked))
+        # Split and the log: their box says whether they are open now
+        for act in (named["split"], named["log_dock"]):
+            act.setCheckable(True)
+            act.triggered.connect(lambda _checked=False: self._sync_view_marks())
+        m_view.aboutToShow.connect(self._sync_view_marks)
+        for act in (self._sidebar_act, self._work_act, named["split"], named["log_dock"]):
+            act.setIconVisibleInMenu(False)      # (an icon takes the check box's place)
 
         m_session = mb.addMenu("&Session")
         m_session.addAction(ic("▶"), "Open / Connect", self.open_selected)
@@ -522,13 +581,13 @@ class MainWindow(QMainWindow):
             act.setChecked(act.data() == current)
 
     def _build_new_menu(self):
-        """New ▾, right after the tabs: a row per way to start something, each
+        """New session ▾: a row per way to start something, each
         with a line saying what it is."""
         from PySide6.QtWidgets import QMenu
         menu = QMenu(self)
         menu.setObjectName("newMenu")
         groups = ((self._act_new_ssh, self._act_new_serial, self._act_save_session),
-                  (self._act_local,),
+                  tuple(self._act_shells),
                   (self._act_ssh_server,))
         self._new_rows = []
         for i, group in enumerate(groups):
@@ -990,6 +1049,12 @@ class MainWindow(QMainWindow):
         self.session_list.customContextMenuRequested.connect(self._session_menu)
         panel.open_page.connect(self._on_open_row)
         panel.escape.connect(self._keyboard_to_page)
+        from .localshell import available_shells, is_admin
+        admin = os.name == "nt" and not is_admin()      # (else every shell here is one)
+        panel.shells = [(label, admin) for label in available_shells()]
+        # (later: opening one rebuilds the list, and the click still runs in it)
+        panel.open_shell.connect(lambda label, as_admin: qtutil.single_shot(
+            0, self, lambda: self.open_shell(label, as_admin)))
         # (later: the list is rebuilt, and the click still runs in it)
         panel.pin_clicked.connect(lambda name, on: qtutil.single_shot(
             0, self, lambda: self.set_session_pinned(name, on)))
@@ -1100,9 +1165,13 @@ class MainWindow(QMainWindow):
         if kind == "saved":
             self.session_list.setCurrentItem(item)
             self.open_selected()
+            self._keyboard_to_page()     # (typing goes to the session, not the list)
         elif kind == "open":
             from .sessions_panel import ROLE_PAGE
             self._on_open_row(item.data(ROLE_PAGE))
+        elif kind == "shell":            # Enter (a double-click's first click opened it)
+            from .sessions_panel import ROLE_SHELL
+            self._sessions_panel.shell_asked(item.data(ROLE_SHELL), False)
 
     def _on_open_row(self, page):
         """An open session's row: its tab to the front (or the Split tab, while
@@ -1137,10 +1206,13 @@ class MainWindow(QMainWindow):
         self._tab_row.work_button.clicked.connect(lambda checked: self.toggle_work_area(checked))
         self._new_button = self._tab_row.new_button
         self._new_button.setMenu(self._new_menu)
+        self._tab_row.set_own_look(not self._inherit_style)
         self._ribbon = self._tab_row.tools     # the tab row's tools (WindowOptions.ribbon)
         self.quick = self._tab_row.quick
         self.quick.textChanged.connect(self._filter_sessions)
         self.quick.returnPressed.connect(self._quick_enter)
+        self.tabs.countChanged.connect(lambda _n: self._sync_tab_inset())
+        self.tabs.countChanged.connect(lambda _n: self._sync_view_marks())
         column.addWidget(self._tab_row)
         # the pages: the open tab's (the Split tab is a tab too), or the start
         # page while no session is open
@@ -1149,6 +1221,16 @@ class MainWindow(QMainWindow):
         self._content.addWidget(self.tabs)
         column.addWidget(self._content, 1)
         self.setCentralWidget(central)
+
+    def _sync_tab_inset(self):
+        """The tabs begin where the open session's page does, right of its strip
+        (Pages, Actions). A tab without a strip leaves them where they are."""
+        page = self.tabs.currentWidget()
+        bar = getattr(page, "page_bar", None)
+        if page is None:
+            self._tab_row.set_inset(0)
+        elif bar is not None and not bar.isHidden():
+            self._tab_row.set_inset(bar.width())
 
     def _sync_content(self):
         """Which of the tabs and the start page shows."""
@@ -1199,6 +1281,7 @@ class MainWindow(QMainWindow):
         """A new page's strip: its Split and More, the layout in force."""
         bar = getattr(w, "page_bar", None)
         if bar is not None:
+            bar.resized.connect(lambda _w: self._sync_tab_inset())
             bar.split_clicked.connect(lambda pos, page=w: self._page_split_menu(page, pos))
             bar.more_clicked.connect(lambda pos, page=w: self._page_more_menu(page, pos))
             # a Pin button on it (and its look: _sync_pin_buttons), if it has one
@@ -1299,6 +1382,7 @@ class MainWindow(QMainWindow):
 
     def _on_tab_changed(self, index):
         page = self.tabs.widget(index)
+        self._sync_tab_inset()
         self._follow_split_focus(self._holds_sessions(page))
         # the tab in front gets another index when one before it closes
         same, self._front_tab = page is self._front_tab, page
@@ -1509,6 +1593,7 @@ class MainWindow(QMainWindow):
         dock = QDockWidget("Log", self)
         dock.setObjectName("logDock")
         dock.setWidget(self.log_panel)
+        dock.setTitleBarWidget(_DockTitle("Log", dock))
         self.addDockWidget(Qt.BottomDockWidgetArea, dock)
         dock.hide()
         dock.visibilityChanged.connect(self._on_log_shown)
@@ -1537,7 +1622,18 @@ class MainWindow(QMainWindow):
             self._log_errors += 1
             self._sync_log_chip()
 
+    def _sync_view_marks(self) -> None:
+        """Whether the split view and the log are open, as their menu entries' check
+        boxes (a click alone does not say so: there may be nothing to split)."""
+        dock = getattr(self, "_log_dock", None)
+        for name, on in (("split", self._split_tab() is not None),
+                         ("log_dock", dock is not None and not dock.isHidden())):
+            act = self.named_actions[name]
+            if act.isChecked() != on:
+                act.setChecked(on)
+
     def _on_log_shown(self, visible):
+        self._sync_view_marks()
         if visible:
             self._log_errors = 0
         self._sync_log_chip()
@@ -1618,7 +1714,9 @@ class MainWindow(QMainWindow):
         for w in self._all_sessions():
             s = getattr(w, "session", None) or {}
             if getattr(w, "session_kind", None) == "local":
-                name, where = "Local terminal", "this PC"
+                index = self.tabs.indexOf(w)
+                title = self.tabs.tabText(index).strip() if index >= 0 else ""
+                name, where = title or getattr(w, "shell_name", "") or "Terminal", "this PC"
             else:
                 # the tab's title: a session opened twice reads "name (2)" there
                 index = self.tabs.indexOf(w)
@@ -1801,13 +1899,53 @@ class MainWindow(QMainWindow):
                 self.notify(f"Saved '{s['name']}' — it is in the Sessions panel (Ctrl+B).",
                             "ok", log=False)
 
-    def open_local_terminal(self, *_):
+    def open_local_terminal(self, *_, shell=""):
         """A shell on THIS machine in its own tab (PowerShell / cmd, or $SHELL)."""
         from .local_terminal import LocalTerminalWidget
-        panel = LocalTerminalWidget()
+        panel = LocalTerminalWidget(shell=shell)
         panel.log.connect(self.log_panel.append)
-        self._host_session_widget(panel, "Local", name="Local", tone="blue")
+        name = panel.shell_name
+        self._host_session_widget(panel, self._shell_title(name), name=name,
+                                  tone="blue")
+        panel.shell_changed.connect(lambda label, page=panel: self._shell_changed(page, label))
         return panel
+
+    def _shell_title(self, label, but=-1) -> str:
+        """*label*, or "label (2)", … : no two tabs have one name."""
+        taken = {self.tabs.tabText(i) for i in range(self.tabs.count()) if i != but}
+        title, number = label, 2
+        while title in taken:
+            title, number = f"{label} ({number})", number + 1
+        return title
+
+    def _shell_changed(self, page, label):
+        """Another shell was chosen in its tab: the tab is called so."""
+        index = self.tabs.indexOf(page)
+        if index >= 0:
+            self.tabs.setTabText(index, self._shell_title(label, but=index))
+            self.refresh_sessions()
+
+    _admin_said = Signal(str, str)
+
+    def open_shell(self, label, as_admin=False):
+        """*label* (localshell.available_shells) in a tab, or *as_admin* in a window of
+        its own with administrator rights: Windows asks the user first."""
+        if not as_admin:
+            return self.open_local_terminal(shell=label)
+        from .localshell import start_as_admin
+        self.statusBar().showMessage(f"{label} as administrator: Windows asks first…")
+        gate = self._admin_gate
+
+        def work():
+            gate.emit(label, start_as_admin(label))
+        threading.Thread(target=work, name="start-as-admin", daemon=True).start()
+        return None
+
+    def _on_admin_said(self, label, refused):
+        if refused:
+            self.notify(f"{label} as administrator did not open: {refused}", "warn")
+        else:
+            self.notify(f"{label} opened as administrator in a window of its own", "ok")
 
     def hidden_home_cards(self) -> set:
         """What the start page leaves out right now (hosted: the self-update)."""
@@ -1959,7 +2097,7 @@ class MainWindow(QMainWindow):
         if log:
             tag = {"ok": "[OK]", "warn": "[WARN]", "error": "[ERROR]"}.get(kind, "[i]")
             self.log_panel.append(f"{tag} {text}")
-        self.statusBar().showMessage(text, 15000 if kind in ("warn", "error") else 6000)
+        self.statusBar().showMessage(" · ".join(text.splitlines()), 15000 if kind in ("warn", "error") else 6000)
         self._toasts.show(text, kind)
 
     def _update_summary(self):

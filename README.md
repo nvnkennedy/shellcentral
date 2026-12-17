@@ -191,7 +191,7 @@ if state["kind"] == "refused":
 [Running commands](#running-commands)).
 
 **In the GUI.**
-1. Click **New ▾ → New SSH session…** in the tab row (or type `user@host` in
+1. Click **New session → New SSH session…** in the tab row (or type `user@host` in
    **Quick connect**, top right, and press Enter).
 2. **SSH** is picked as the connection type.
 3. Fill in **Host**, **User**, **Password**. Tick **Connect through a jump
@@ -326,7 +326,8 @@ print(result["matched"], result["matches"])
 ```
 
 **In the GUI.** Each SSH session has a **Logs** tab:
-1. Pick a preset from the dropdown (`slog2info`, `journalctl -f`, …) or type
+1. Pick a preset from the dropdown (`slog2info -w`, `journalctl -f`, …; those marked
+   "prints once" show what is there and end) or type
    your own command.
 2. Add a **regex filter** if you only care about some lines.
 3. Click **Start**. Use **Pause**, **Clear**, and **Save…** as needed.
@@ -398,7 +399,7 @@ a client of your own). Past that, the connection is closed and
 `SSHTimeoutError` is raised: "SFTP did not start within 20 s - the target
 accepted the login but stopped answering". The next call reconnects.
 
-A transfer never leaves a half-written file under the real name. `push`,
+A transfer leaves no half-written file under the real name. `push`,
 `pull`, the GUI's uploads and downloads and the remote editor all write to a
 temporary `.<name>.<n>.tsp` next to the target. They rename it over the target
 once complete, keeping the old file's mode, owner and group, so a dropped VPN
@@ -412,7 +413,18 @@ That covers:
 - a disk with no room for a second copy, when the new file fits where the old
   one is. If it doesn't fit, the transfer fails and the old file is kept.
 
+A folder that cannot rename files, such as QNX's shared memory (`/dev/shmem`, where
+`/tmp` often points), gets the file straight under its name. Its size is compared at the
+end and one that was cut off is removed, an older one it was written over too. Only a
+dropped link can leave part of a file there. Files in shared memory are gone after a
+restart.
+
 A symlink stays a symlink, and the file it points at is the one replaced.
+
+A folder goes on after a file that is refused. At the end `push` and `pull` raise
+`SSHTransferError` with `copied` (how many files arrived) and `refused` (`{file: why}`).
+A downloaded file is written to the drive and its size compared before the call
+returns; `result.eject` names a removable drive to eject before it is unplugged.
 
 **In the GUI.** Every SSH session has a **File transfer** page: a two-pane browser. Double-
 click folders to navigate, use the buttons to upload, download, make a
@@ -697,15 +709,17 @@ shellcentral run --host H --user myuser --domain CORP --use-stored --service my_
 shellcentral-gui
 ```
 
-- **One tab row** under the menu bar: the session tabs
-  (each with its kind's icon and a dot: amber while it connects, green, red when
-  it is down), **New ▾** right after them (New SSH session, New serial session,
-  Save a session without connecting — Ctrl+N —, Local terminal, Set up SSH
-  server), **Quick connect** (`user@host[:port]`, a saved session's name or a COM
-  port; Enter connects) and the **work area** button (F11: only the tabs and the
-  page).
-- **Sessions panel** (Ctrl+B, Ctrl+Shift+B in a terminal): the sessions open now
-  and the saved ones, each with its host or port below its name. It stands
+- **One tab row** under the menu bar: **New session** (a "+" where there is little
+  room), always at the left over the open session's Pages, then the session tabs (each
+  with its kind's icon and a dot: amber while it connects, green, red when it is down).
+  New session offers New SSH session, New serial session, Save a session without
+  connecting (Ctrl+N), PowerShell (Ctrl+Shift+L) and Command Prompt, also as
+  administrator, and Set up SSH server. At the right are **Quick connect**
+  (`user@host[:port]`, a saved session's name or a COM port; Enter connects) and the
+  **work area** button (F11: only the tabs and the page).
+- **Sessions panel** (Ctrl+B, Ctrl+Shift+B in a terminal): PowerShell and Command
+  Prompt first (one click; the shield opens them as administrator), then the sessions
+  open now and the saved ones, each with its host or port below its name. It stands
   beside the page; the slim handle between the two, as tall as the page, hides and
   shows it with one click, and it stays as you left it. A double-click connects, the
   pin at a row's right lists a session first, and while nothing is saved a card there
@@ -720,7 +734,8 @@ shellcentral-gui
   the session (its kind, name, address, OS or USB adapter, jump host). Nothing
   is sent to the target.
 - A **start page** while no session is open (File → Start page brings it back as a
-  tab): New SSH session, New serial session, Local terminal, Set up SSH server, and
+  tab): New SSH session, New serial session, PowerShell, Command Prompt, the two as
+  administrator, Set up SSH server, and
   the shortcuts shown as keys. In a small window or an embedding host's slot the
   shortcuts go first, then the tiles' lines of text.
 - **View → Layout**: Standard (names beside the icons) or Compact (icons
@@ -758,7 +773,9 @@ shellcentral-gui
 - **Local terminal** — PowerShell or Command Prompt (your shell on Linux / macOS)
   in a tab, next to the remote sessions. On Windows 10 1809 and later it is a
   real console: Tab completion, the shell's own line editing and history, and
-  Ctrl+C.
+  Ctrl+C. As administrator it opens in a window of its own, after Windows has asked:
+  a program without those rights may not hold a shell that has them. Started as
+  administrator itself, Shell Central opens such shells in its tabs.
 - **Split view**: pages of several sessions side by side in a Split tab of their
   own — two hosts' terminals, or one's Terminal beside another's File transfer. Right-click
   a tab › Add to split (or Split for every session's terminal); closing the Split

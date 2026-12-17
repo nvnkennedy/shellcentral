@@ -14,9 +14,11 @@ Qt.UserRole, as the old sessions list's rows did.
 
 from __future__ import annotations
 
+import time
+
 from PySide6.QtCore import QEvent, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPen
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                                QPushButton, QSizePolicy,
                                QStyle, QStyledItemDelegate, QToolButton, QVBoxLayout,
                                QWidget)
@@ -29,6 +31,8 @@ ROLE_HOST = Qt.UserRole + 3     # the grey text on the right
 ROLE_GROUP = Qt.UserRole + 4    # a row's group ("open" / "saved"); a header's own
 ROLE_COUNT = Qt.UserRole + 5    # a header's count
 ROLE_PINNED = Qt.UserRole + 6   # a saved session's pin
+ROLE_SHELL = Qt.UserRole + 7    # a shell's row: its label (localshell.available_shells)
+ROLE_ADMIN = Qt.UserRole + 8    # ... and whether it also opens as administrator
 
 STANDARD_WIDTH = 210
 COMPACT_WIDTH = 190
@@ -101,6 +105,12 @@ class _RowDelegate(QStyledItemDelegate):
                 glyphs.icon("pin", "blue" if pinned or over else "dim").paint(painter, spot)
                 painter.setOpacity(1.0)
             room = spot.left() - 6 - left
+        if kind == "shell" and index.data(ROLE_ADMIN):
+            spot = self.pin_rect(rect)
+            over = hovered and self._panel.pin_hovered(spot)
+            glyphs.icon("shield", "amber" if over else "blue").paint(
+                painter, spot.adjusted(-2, -2, 2, 2))
+            room = spot.left() - 8 - left
         if host and not self._panel.compact:
             half = rect.height() // 2
             painter.setPen(QPen(QColor(palette["text"])))
@@ -148,6 +158,12 @@ class _RowDelegate(QStyledItemDelegate):
                     event.position().toPoint())):
             if event.type() == QEvent.MouseButtonRelease:
                 self._panel.pin_clicked.emit(index.data(Qt.UserRole), not index.data(ROLE_PINNED))
+            return True
+        if (index.data(ROLE_KIND) == "shell"
+                and event.type() == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton):
+            admin = bool(index.data(ROLE_ADMIN)) and self.pin_rect(option.rect).adjusted(
+                -7, -8, 8, 8).contains(event.position().toPoint())
+            self._panel.shell_asked(index.data(ROLE_SHELL), admin)
             return True
         return super().editorEvent(event, model, option, index)
 
@@ -229,6 +245,7 @@ class SessionsPanel(QFrame):
 
     open_page = Signal(object)
     pin_clicked = Signal(str, bool)
+    open_shell = Signal(str, bool)       # a shell of this PC: its label, as administrator
     save_first = Signal()
     escape = Signal()
 
@@ -290,6 +307,17 @@ class SessionsPanel(QFrame):
         lst = self.session_list
         lst.clear()
         self._groups = {}
+        if self.shells:
+            self._add_group("shells", "This PC", "", folded.get("shells", False))
+            for label, admin in self.shells:
+                item = QListWidgetItem(glyphs.icon("terminal", "blue"), label)
+                item.setData(ROLE_KIND, "shell")
+                item.setData(ROLE_GROUP, "shells")
+                item.setData(ROLE_SHELL, label)
+                item.setData(ROLE_ADMIN, admin)
+                item.setToolTip(f"Click: {label} in a tab" + (
+                    ". The shield: as administrator, in a window of its own" if admin else ""))
+                lst.addItem(item)
         if open_rows:
             self._add_group("open", "Open now", len(open_rows), folded.get("open", False))
             for page, name, icon, host in open_rows:
@@ -308,9 +336,22 @@ class SessionsPanel(QFrame):
                 self._add_group(key, text, len(rows), folded.get(key, False))
                 self._add_saved(key, rows, keep)
         self._below.setVisible(not saved_rows)
-        lst.setVisible(bool(open_rows or saved_rows))
-        self._column.setStretch(self._rest, 0 if open_rows or saved_rows else 1)
+        rows = bool(self.shells or open_rows or saved_rows)
+        lst.setVisible(rows)
+        self._column.setStretch(self._rest, 0 if rows else 1)
         self.apply_filter(self._filter)
+
+    shells = ()                          # [(label, opens as administrator too)]
+    _shell_last = ("", False, 0.0)
+
+    def shell_asked(self, label: str, admin: bool) -> None:
+        """One click opens it; a double-click is one click here."""
+        now = time.monotonic()
+        last, self._shell_last = self._shell_last, (label, admin, now)
+        twice = (last[0] == label and
+                 now - last[2] < QApplication.doubleClickInterval() / 1000.0)
+        if not twice:
+            self.open_shell.emit(label, admin)
 
     def _add_saved(self, group, rows, keep):
         lst = self.session_list

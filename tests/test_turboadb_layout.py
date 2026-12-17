@@ -18,6 +18,14 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
 
 
+def alpha(browser):
+    """What is in the remote alpha.txt; None while it is being replaced (Windows)."""
+    try:
+        return (browser.root / "alpha.txt").read_text()
+    except PermissionError:
+        return None
+
+
 def wait_until(predicate, timeout=15.0):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -126,6 +134,7 @@ def test_open_now_and_saved(window):
         lst = window.session_list
         rows = [lst.item(i) for i in range(lst.count())]
         groups = [r for r in rows if r.data(ROLE_KIND) == "group"]
+        assert groups.pop(0).text() == "This PC"             # (its shells)
         assert [g.text() for g in groups] == ["Open now", "Saved"]
         assert groups[0].data(ROLE_COUNT) == 1
         assert groups[1].data(ROLE_COUNT) == len(window.store.sessions)
@@ -211,7 +220,7 @@ def test_the_start_page_shows_while_no_tab_is_open(window):
 def test_the_start_page_tiles_do_what_they_say(window, monkeypatch):
     calls = []
     monkeypatch.setattr(window, "new_session", lambda *a, **k: calls.append("new"))
-    monkeypatch.setattr(window, "open_local_terminal", lambda *a: calls.append("local"))
+    monkeypatch.setattr(window, "open_local_terminal", lambda *a, **k: calls.append("local"))
     from shellcentral.gui.start_page import StartPage
     page = StartPage(window)
     try:
@@ -225,8 +234,11 @@ def test_the_start_page_tiles_do_what_they_say(window, monkeypatch):
 def test_the_new_menu_has_a_row_for_each_way_in_and_no_camera(window):
     rows = [a.source for a in window._new_rows]
     texts = [a.text() for a in rows]
+    from shellcentral.gui.localshell import available_shells, is_admin
+    shells = available_shells()
+    admin = [f"{n} as administrator" for n in shells] if os.name == "nt" and not is_admin() else []
     assert texts == ["New SSH session…", "New serial session…",
-                     "Save a session (without connecting)…", "Local terminal",
+                     "Save a session (without connecting)…", *shells, *admin,
                      "Set up SSH server on this PC…"]
     assert rows[2].shortcut().toString() == "Ctrl+N"
     assert rows[3].shortcut().toString() == "Ctrl+Shift+L"
@@ -691,7 +703,7 @@ def test_open_copies_a_remote_file_and_sends_its_saves_back(browser, monkeypatch
         fh.write("alpha, saved on this PC")
     browser._copies.check()                          # changed…
     browser._copies.check()                          # …and settled: saved
-    assert wait_until(lambda: (browser.root / "alpha.txt").read_text()
+    assert wait_until(lambda: alpha(browser)
                       == "alpha, saved on this PC")
     assert wait_until(lambda: not copy.saving)
     assert not answer.asked
@@ -871,8 +883,7 @@ def test_a_save_waiting_on_a_dropped_look_up_is_sent_after_a_reconnect(browser, 
     assert held and copy.saving                  # its look-up never answers
     monkeypatch.setattr(browser.remote, "stamp_of", real)
     browser.remote.rebound.emit()                # the reconnect: asked again
-    assert wait_until(lambda: (browser.root / "alpha.txt").read_text()
-                      == "saved while the link died")
+    assert wait_until(lambda: alpha(browser) == "saved while the link died")
     assert wait_until(lambda: not copy.saving)
 
 
@@ -897,7 +908,7 @@ def test_a_cancelled_save_back_is_reported_and_the_next_one_goes(browser, monkey
     assert wait_until(lambda: not browser.busy)
     monkeypatch.setattr(sb._TransferThread, "_download", original)
     _save(browser, copy, "the next save")
-    assert wait_until(lambda: (browser.root / "alpha.txt").read_text() == "the next save")
+    assert wait_until(lambda: alpha(browser) == "the next save")
 
 
 def test_keeping_the_remote_change_asks_again_at_the_next_save(browser, monkeypatch, answer):

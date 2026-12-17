@@ -47,6 +47,49 @@ def available_shells() -> list:
     return [os.path.basename(os.environ.get("SHELL") or "/bin/sh")]
 
 
+def is_admin() -> bool:
+    """Does this process have administrator rights (Windows)? Its shells have them too."""
+    if not _WINDOWS:
+        return False
+    import ctypes
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except (AttributeError, OSError):
+        return False
+
+
+def admin_command(label: str) -> tuple:
+    """``(program, arguments)`` of a Windows shell for a window of its own. The
+    program by its full path in Windows' own folder: what is started with
+    administrator rights is never looked for along the PATH."""
+    import ctypes
+    folder = ctypes.create_unicode_buffer(260)
+    ctypes.windll.kernel32.GetSystemDirectoryW(folder, 260)
+    if label == "PowerShell":
+        return (os.path.join(folder.value, "WindowsPowerShell", "v1.0", "powershell.exe"),
+                "-NoLogo -NoExit")
+    return os.path.join(folder.value, "cmd.exe"), "/K"
+
+
+def start_as_admin(label: str) -> str:
+    """Open *label* ("PowerShell" / "Command Prompt") with administrator rights: ""
+    when it opened, else what Windows said. Windows asks the user first, in a dialog of
+    its own, and this waits for the answer: not on the GUI thread. The shell gets a
+    window of its own: a program without these rights may not hold one that has them."""
+    import ctypes
+    from ctypes import wintypes
+    run = ctypes.WinDLL("shell32", use_last_error=True).ShellExecuteW
+    run.argtypes = [wintypes.HWND] + [wintypes.LPCWSTR] * 4 + [ctypes.c_int]
+    run.restype = ctypes.c_ssize_t
+    program, arguments = admin_command(label)
+    code = run(None, "runas", program, arguments, os.path.expanduser("~"), 1)
+    if code > 32:
+        return ""
+    if code == 5 or ctypes.get_last_error() == 1223:     # declined, or not allowed
+        return "Windows did not give it administrator rights"
+    return f"Windows could not start it (code {code})"
+
+
 def _descendants(pid: int, clock_back: float = 0.0) -> list:
     """PIDs of every process started (directly or not) by *pid* — Windows. The
     shell's console host is left out: ending it would take the shell with it.

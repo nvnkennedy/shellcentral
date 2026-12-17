@@ -1,7 +1,7 @@
 """The start page: what the window shows while no session is open.
 
 In the middle of it a card: the program's name, four tiles (New SSH session, New
-serial session, Local terminal, Set up SSH server) and the shortcuts as keys, read
+serial session, this PC's shells, Set up SSH server) and the shortcuts as keys, read
 from the window's actions (MainWindow.shortcut_hints). The name, the Shortcuts
 heading and the shortcuts as one block are centred on it. The saved sessions are in
 the Sessions panel beside the page (sessions_panel.py), not here.
@@ -201,6 +201,10 @@ class StartPage(QWidget):
         self.setObjectName("startPage")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self._win = window
+        # the tiles in two columns (0), in two rows (1: a low page), or the first four
+        # only (2: too small for them all; the others are under New and in the panel)
+        self._dense = 0
+        self._placed = ()
         self.layout_name = ""                 # which of LAYOUTS shows (see _fit_page)
         self._fitting = False
         self._widths = []                     # the card's, in this turn (see _card_resized)
@@ -265,12 +269,10 @@ class StartPage(QWidget):
                  lambda: win.new_session(prefer_type="ssh")),
                 ("serial", "plug", "amber", "New serial session", "A COM port, here or over SSH",
                  lambda: win.new_session(prefer_type="serial")),
-                ("local", "monitor", "blue", "Local terminal",
-                 "PowerShell or CMD" if os.name == "nt" else "A shell on this computer",
-                 lambda: win.open_local_terminal()),
+                *self._shell_tiles(win),
                 ("server", "server", "teal", "Set up SSH server", "On this PC or a remote one",
                  lambda: win.setup_ssh_server())):
-            tile = _Tile(glyph, tone, title, text)
+            tile = _Tile(glyph, tone, title, text, self.card)    # (never a window alone)
             tile.clicked.connect(lambda _=False, s=slot: s())
             self.tiles[key] = tile
         self._place_tiles(2)
@@ -312,6 +314,27 @@ class StartPage(QWidget):
         self._use_layout("keys")
         self._ready = True
         self.refresh()
+
+    def _shell_tiles(self, win):
+        """This computer's shells, and (Windows) one for both as administrator."""
+        from .localshell import available_shells, is_admin
+        for i, label in enumerate(available_shells()):
+            yield ("local" if not i else "local_cmd", "terminal", "blue", label,
+                   "A terminal on this PC", lambda n=label: win.open_shell(n))
+        if os.name == "nt" and not is_admin():
+            yield ("admin", "shield", "amber", "As admin",
+                   "A shell as administrator", self._ask_admin)
+
+    def _ask_admin(self):
+        from PySide6.QtWidgets import QMenu
+        from .localshell import available_shells
+        menu = QMenu(self)
+        for label in available_shells():
+            menu.addAction(glyphs.icon("shield", "amber"), f"{label} as administrator",
+                           lambda n=label: self._win.open_shell(n, True))
+        tile = self.tiles["admin"]
+        menu.exec(tile.mapToGlobal(tile.rect().bottomLeft()))
+        menu.deleteLater()
 
     def shown_keys(self) -> list:
         """The shortcuts listed: [(keys, what they do)]."""
@@ -412,7 +435,7 @@ class StartPage(QWidget):
         """_needs for layout *name*, remembered per width: the sizes change only
         with the text or the theme (see _forget_sizes), and measuring another
         layout shows and hides parts of the card."""
-        key = (name, page_width)
+        key = (name, self._dense, page_width)
         if key not in self._sizes:
             if len(self._sizes) > 512:
                 self._sizes.clear()
@@ -431,13 +454,15 @@ class StartPage(QWidget):
         self._fitting = True
         try:
             width, height = self.width(), self.height()
-            chosen = LAYOUTS[-1]
-            for name in LAYOUTS:
+            chosen = (LAYOUTS[-1], 2)
+            for name, dense in [(n, d) for n in LAYOUTS for d in (0, 1)] + [("compact", 2)]:
+                self._dense = dense
                 need = self._need(name, width)
                 if need is not None and need <= height:
-                    chosen = name
+                    chosen = name, dense
                     break
-            self._use_layout(chosen)
+            self._dense = chosen[1]
+            self._use_layout(chosen[0])
             self._fit_tiles(self._card_width(width))
         finally:
             self._fitting = False
@@ -466,17 +491,23 @@ class StartPage(QWidget):
         self._fit_page()
 
     # ---- the tiles ----------------------------------------------------------
+    def _shown_tiles(self) -> tuple:
+        return tuple(tile for key, tile in self.tiles.items()
+                     if self._dense < 2 or key not in ("local_cmd", "admin"))
+
     def _place_tiles(self, columns):
         """The tiles in *columns* columns, in their order."""
-        if columns == self._columns:
+        shown = self._shown_tiles()
+        if (columns, shown) == (self._columns, self._placed):
             return
-        self._columns = columns
+        self._columns, self._placed = columns, shown
         grid = self._grid
         for tile in self.tiles.values():
             grid.removeWidget(tile)
-        for i, tile in enumerate(self.tiles.values()):
+            tile.setHidden(tile not in shown)
+        for i, tile in enumerate(shown):
             grid.addWidget(tile, i // columns, i % columns)
-        for column in range(4):
+        for column in range(len(self.tiles)):
             grid.setColumnStretch(column, 1 if column < columns else 0)
 
     def _card_resized(self, card_width):
@@ -503,18 +534,21 @@ class StartPage(QWidget):
 
     def _fit_tiles(self, card_width):
         """The card with its lines of text: two columns while the titles fit in
-        half the card, word by word, else one. Without them: four across or two
-        by two with the titles on one line, else two by two with the titles
-        wrapped, else one column. Never a title cut."""
+        half the card, word by word, else one; on a low page (*_dense*) as many as
+        make two rows, if they fit. Without the lines: all across or two rows with the
+        titles on one line, else two rows or two columns with the titles wrapped,
+        else one column. Never a title cut."""
         margins = self.card.layout().contentsMargins()
         inner = card_width - margins.left() - margins.right() - 2 * self.card.frameWidth()
-        tiles = self.tiles.values()
+        tiles = self._shown_tiles()
         wrapped = max(tile.wrapped_width() for tile in tiles)
+        half = (len(tiles) + 1) // 2         # (columns that make two rows)
         if self.layout_name not in _PARTS or _PARTS[self.layout_name][2]:
-            options = ((2, max(wrapped, _TILE_MIN_WIDTH)),)
+            each = max(wrapped, _TILE_MIN_WIDTH)
+            options = ((half, each), (2, each)) if self._dense else ((2, each),)
         else:
             line = max(tile.one_line_width() for tile in tiles)
-            options = ((4, line), (2, line), (2, wrapped))
+            options = ((len(tiles), line), (half, line), (half, wrapped), (2, wrapped))
         columns = next((n for n, each in options if inner >= n * each + (n - 1) * _TILE_GAP),
                        1)
         self._place_tiles(columns)

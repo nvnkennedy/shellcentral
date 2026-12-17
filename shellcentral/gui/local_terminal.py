@@ -26,8 +26,10 @@ class LocalTerminalWidget(StripPage):
     session_kind = "local"
     _HINT_MS = 6000                      # how long a hint stays in the status line
     log = Signal(str)
+    shell_changed = Signal(str)          # its label: the tab's name follows
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, shell: str = ""):
+        """*shell*: one of localshell.available_shells ("": the first)."""
         super().__init__(parent)
         from .terminal import ReaderThread          # noqa: F401 - used in _start
         from .vt100 import Vt100Terminal
@@ -59,8 +61,11 @@ class LocalTerminalWidget(StripPage):
         self.which = QComboBox()
         self.which.setObjectName("shellChoice")
         self.which.addItems(available_shells())
+        if shell:
+            self.which.setCurrentIndex(max(0, self.which.findText(shell)))
         self.which.setToolTip("The shell: choosing another starts it in this tab")
         self.which.activated.connect(lambda _i: self.restart())
+        self.which.currentTextChanged.connect(self.shell_changed)
         restart = row_button("Restart", "refresh", "green",
                              "Close this shell and start a fresh one")
         restart.clicked.connect(self.restart)
@@ -87,6 +92,10 @@ class LocalTerminalWidget(StripPage):
         self.term.resized.connect(self._on_resize)
         body.addWidget(self.term, 1)
         self._start()
+
+    @property
+    def shell_name(self) -> str:
+        return self.which.currentText()
 
     def set_compact(self, compact: bool) -> None:
         """View › Layout: Compact (icons only, slimmer rows) or Standard."""
