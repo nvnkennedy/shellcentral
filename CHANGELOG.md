@@ -2,7 +2,15 @@
 
 All notable changes to Shell Central, from 1.3.0 on. Dates are ISO-8601.
 
-## 1.5.0 — 2026-12-21
+## 1.5.1 — 2026-12-19
+
+### Fixed
+- **Inside a host's window, Shell Central's dialogs stay in front.** A click on the host
+  put an open dialog of Shell Central's behind the host's window. When the host's window
+  comes to the front, or covers one of Shell Central's dialogs while the host or Shell
+  Central is in front, the dialog goes above it again, without taking the keyboard.
+
+## 1.5.0 — 2026-12-19
 
 ### Added
 - **A COM port in use names the program that has it.** "COM13 is in use by another
