@@ -2,6 +2,27 @@
 
 All notable changes to Shell Central, from 1.3.0 on. Dates are ISO-8601.
 
+## 1.5.3 — 2026-12-20
+
+### Added
+- **A host can tell two sessions of one name apart.** A second session opened under
+  the same name (`twin`) came back from `sessions`, `session_opened` and
+  `confirm_close` with the same name and address as the first. Each now also has
+  `title`, its tab's own name ("board (2)"). Feature `session_title`.
+- **A running command counts as busy.** `busy` named running copies only. It now
+  also names a program a local terminal's shell started that still runs (Windows
+  and Linux, looked at once a second) and a host's `run` that has not ended. A
+  command typed into an SSH or serial terminal is not named: whether one still runs
+  there cannot be known. Shell Central's own close question names them too ("1
+  command still running: …"). Feature `busy_commands`.
+- **`session_busy` tells a host when that changes:** a copy or a command started or
+  ended (a copy's progress alone sends none). Feature `busy_event`.
+
+### Changed
+- EMBEDDING.md names every flag that must be JSON `true` / `false` and the error a
+  flag given as text gets, describes `title`, `busy` and `session_busy`, and lists
+  all features.
+
 ## 1.5.2 — 2026-12-19
 
 ### Fixed

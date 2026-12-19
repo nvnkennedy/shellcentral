@@ -638,10 +638,12 @@ def test_arguments_are_checked_by_type(bridge, cmd, args, words):
 
 
 def test_deeply_nested_json_is_answered(bridge):
+    """Too deep for json before Python 3.14 ("not a JSON object"); 3.14 reads it,
+    and then it is a list ("a request is a JSON object"). Answered either way."""
     bridge._on_line(b"[" * 100_000 + b"]" * 100_000)
     bridge._outbox.join()
     assert bridge.out.lines[-1]["ok"] is False
-    assert "not a JSON object" in bridge.out.lines[-1]["error"]
+    assert "JSON object" in bridge.out.lines[-1]["error"]
 
 
 def test_an_unknown_theme_is_refused_on_the_command_line():
