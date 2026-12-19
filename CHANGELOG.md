@@ -2,7 +2,7 @@
 
 All notable changes to Shell Central, from 1.3.0 on. Dates are ISO-8601.
 
-## 1.5.3 — 2026-12-20
+## 1.5.3 — 2026-12-19
 
 ### Added
 - **A host can tell two sessions of one name apart.** A second session opened under
