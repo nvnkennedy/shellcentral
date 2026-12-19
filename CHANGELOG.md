@@ -2,6 +2,25 @@
 
 All notable changes to Shell Central, from 1.3.0 on. Dates are ISO-8601.
 
+## 1.5.2 — 2026-12-19
+
+### Fixed
+- **Explaining a refused upload writes nothing on the target.** To say why the target
+  refused an upload, Shell Central made and removed an empty file in the destination
+  folder and opened an existing destination file to append nothing, all before any
+  click. It now only asks: the mount that holds the folder (`df`, through links) and
+  whether `mount` lists it read-only; whether the user may write there (`[ -w ]`;
+  root on BusyBox is told by the mount table); and the room left. A file in use is no
+  longer named as the reason, because that cannot be told without opening the file
+  to write.
+- **An upload no longer replaces a file that came to its name meanwhile.** A new file
+  is written under a temporary name and moved into place. When its name was last seen
+  free a second or more before (a long upload, or a folder upload listed earlier),
+  Shell Central looks again before the move; a file another program put there is left
+  as it is ("… was not written: a file came there during the upload"), and the
+  temporary copy is removed. This costs a folder upload one request more per new file
+  once its listing is a second old.
+
 ## 1.5.1 — 2026-12-19
 
 ### Fixed
