@@ -77,7 +77,13 @@ jobs:
       - name: PySide6 must import
         run: python -c "import PySide6.QtWidgets, pyte; print('PySide6 ok')"
       - name: Tests (GUI included)
-        run: python -m pytest -q -rs
+        # (the process's own exit code, and a stack if it dies at the end: PowerShell
+        # says 1 for any code)
+        run: |
+          python -X faulthandler -m pytest -q -rs
+          $code = $LASTEXITCODE
+          Write-Host "pytest exit code: $code"
+          exit $code
 
   py38:
     # requires-python says 3.8. The wheel is built on 3.9+, so 3.8 is checked by

@@ -276,6 +276,7 @@ class StartPage(QWidget):
             tile.clicked.connect(lambda _=False, s=slot: s())
             self.tiles[key] = tile
         self._place_tiles(2)
+        self._follow_actions(win)
         card.addLayout(grid)
 
         # the shortcuts, as keys
@@ -314,6 +315,25 @@ class StartPage(QWidget):
         self._use_layout("keys")
         self._ready = True
         self.refresh()
+
+    def _follow_actions(self, win):
+        """Each tile is enabled as its action is: a host locks them by the action."""
+        named = getattr(win, "named_actions", {}) or {}
+        wanted = {"ssh": [getattr(win, "_act_new_ssh", None)],
+                  "serial": [getattr(win, "_act_new_serial", None)],
+                  "server": [getattr(win, "_act_ssh_server", None)],
+                  "local": [named.get("local")], "local_cmd": [named.get("local_cmd")],
+                  "admin": [named.get("local_admin"), named.get("local_cmd_admin")]}
+        self._tile_actions = {key: [a for a in acts if a is not None]
+                              for key, acts in wanted.items() if key in self.tiles}
+        for action in {a for acts in self._tile_actions.values() for a in acts}:
+            action.changed.connect(self._sync_tiles)
+        self._sync_tiles()
+
+    def _sync_tiles(self):
+        for key, actions in self._tile_actions.items():
+            if actions:
+                self.tiles[key].setEnabled(any(a.isEnabled() for a in actions))
 
     def _shell_tiles(self, win):
         """This computer's shells, and (Windows) one for both as administrator."""

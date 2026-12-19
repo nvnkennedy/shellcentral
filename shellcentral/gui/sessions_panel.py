@@ -314,7 +314,9 @@ class SessionsPanel(QFrame):
                 item.setData(ROLE_KIND, "shell")
                 item.setData(ROLE_GROUP, "shells")
                 item.setData(ROLE_SHELL, label)
-                item.setData(ROLE_ADMIN, admin)
+                item.setData(ROLE_ADMIN, admin and self.shell_enabled(label, True))
+                if not self.shell_enabled(label, False):
+                    item.setFlags(item.flags() & ~Qt.ItemIsEnabled)
                 item.setToolTip(f"Click: {label} in a tab" + (
                     ". The shield: as administrator, in a window of its own" if admin else ""))
                 lst.addItem(item)
@@ -344,8 +346,15 @@ class SessionsPanel(QFrame):
     shells = ()                          # [(label, opens as administrator too)]
     _shell_last = ("", False, 0.0)
 
+    @staticmethod
+    def shell_enabled(label: str, admin: bool = False) -> bool:
+        """Whether a shell may be opened (the window sets its own: by its actions)."""
+        return True
+
     def shell_asked(self, label: str, admin: bool) -> None:
         """One click opens it; a double-click is one click here."""
+        if not self.shell_enabled(label, admin):
+            return                       # (its action is off: a host holds it)
         now = time.monotonic()
         last, self._shell_last = self._shell_last, (label, admin, now)
         twice = (last[0] == label and

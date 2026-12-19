@@ -138,3 +138,36 @@ def qapp():
     if qtutil is not None:
         qtutil.wait_for_teardowns(20)
         qtutil.wait_parked(20)
+    _name_the_threads_still_running()
+
+
+def _name_the_threads_still_running(wait=30.0):
+    """A QThread still running now ends the process with 0xC0000409 when Python
+    destroys it (CI: every test passed, the job failed). Each is named on
+    stderr, with what it was doing, and given *wait* seconds more."""
+    import gc
+    import time as _time
+    try:
+        from PySide6.QtCore import QThread
+    except ImportError:
+        return
+    running = [o for o in gc.get_objects() if isinstance(o, QThread) and _alive(o)]
+    if not running:
+        return
+    for thread in running:
+        what = {k: type(v).__name__ for k, v in vars(thread).items()}
+        sys.__stderr__.write(f"\nSTILL RUNNING at the end: {type(thread).__module__}."
+                         f"{type(thread).__qualname__} {what}\n")
+    end = _time.monotonic() + wait
+    while _time.monotonic() < end and any(_alive(t) for t in running):
+        _time.sleep(0.1)
+    left = [type(t).__qualname__ for t in running if _alive(t)]
+    sys.__stderr__.write(f"STILL RUNNING after {wait:g} s more: {left}\n" if left else
+                     "(they ended in the extra wait)\n")
+
+
+def _alive(thread):
+    try:
+        return thread.isRunning()
+    except RuntimeError:                 # (its C++ object is gone)
+        return False

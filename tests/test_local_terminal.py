@@ -10,6 +10,7 @@ import time
 import pytest
 
 from shellcentral.gui.localshell import LineEditor, LocalShell, available_shells
+from qtwait import pump as qt_pump  # noqa: E402 - (an event loop: QTest.qWait starves threads)
 
 
 # ------------------------------------------------------------------ line editor
@@ -143,8 +144,11 @@ def test_local_shell_runs_commands_and_stops_the_running_one(label, console, tmp
             # and the prompt is back
             assert out.wait_for(b"KeyboardInterrupt"), out.data[mark:][-300:]
             out.wait_quiet(0.7)
-        shell.write(b"echo after-interrupt" + newline)
-        assert out.wait_for(b"after-interrupt", 20), out.data[-300:]
+        for _ in range(4):                   # (typed again if it was thrown away after all)
+            shell.write(b"echo after-interrupt" + newline)
+            if out.wait_for(b"after-interrupt", 8):
+                break
+        assert out.wait_for(b"after-interrupt", 1), out.data[-300:]
         assert shell.alive
     finally:
         shell.close()
@@ -173,7 +177,6 @@ def test_descendants_excludes_the_console_host():
 # ------------------------------------------------------------------ the widget
 def test_local_terminal_tab_types_runs_and_closes(qapp):
     pytest.importorskip("pyte")
-    from PySide6.QtTest import QTest
     from shellcentral.gui import qtutil
     from shellcentral.gui.local_terminal import LocalTerminalWidget
 
@@ -182,7 +185,7 @@ def test_local_terminal_tab_types_runs_and_closes(qapp):
         while time.monotonic() < deadline:
             if predicate():
                 return True
-            QTest.qWait(30)
+            qt_pump(30)
         return predicate()
 
     def screen():
@@ -203,4 +206,4 @@ def test_local_terminal_tab_types_runs_and_closes(qapp):
     assert qtutil.wait_for_teardowns(15)
     assert not shell.alive
     widget.deleteLater()
-    QTest.qWait(50)
+    qt_pump(50)

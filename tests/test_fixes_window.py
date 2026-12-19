@@ -12,23 +12,22 @@ import threading
 import time
 
 import pytest
+from qtwait import pump as qt_pump  # noqa: E402 - (an event loop: QTest.qWait starves threads)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def wait_until(predicate, timeout=20.0):
-    from PySide6.QtTest import QTest
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if predicate():
             return True
-        QTest.qWait(25)
+        qt_pump(25)
     return predicate()
 
 
 def pause(ms):
-    from PySide6.QtTest import QTest
-    QTest.qWait(ms)
+    qt_pump(ms)
 
 
 def flush_deletes():
@@ -453,7 +452,7 @@ def test_closing_the_hosted_window_ends_the_process(hosted, monkeypatch, embedde
     quits = []
     monkeypatch.setattr(QApplication, "quit", lambda *a: quits.append(True))
     widget, b = hosted(["--control", "stdio"])
-    widget.in_native_parent = embedded               # embedded: no question first
+    widget.in_native_parent = embedded               # (no session: no question)
     widget.close()
     assert wait_until(lambda: quits)
     assert widget.is_shut_down and b.ended
@@ -466,6 +465,29 @@ def test_closing_the_hosted_window_ends_the_process(hosted, monkeypatch, embedde
     assert "shut down" in b.out.reply(rid)["error"]
     pause(50)
     assert quits == [True]
+
+
+def test_a_close_message_inside_a_host_asks_while_a_session_is_open(hosted, monkeypatch):
+    """A close message to the embedded window ended Shell Central without a word
+    while a session was open. It asks first, as the desktop app does: No keeps
+    everything; Yes ends it."""
+    from PySide6.QtWidgets import QApplication
+    from shellcentral.gui import main_window as mw
+    quits, asked = [], []
+    monkeypatch.setattr(QApplication, "quit", lambda *a: quits.append(True))
+    answer = [False]
+    monkeypatch.setattr(mw, "_ask", lambda box, close: asked.append(box.text()) or answer[0])
+    widget, b = hosted(["--control", "stdio"])
+    widget.in_native_parent = True
+    b.request("open_local_terminal")
+    assert wait_until(lambda: b.out.events("session_opened"))
+    widget.close()
+    assert asked and not widget.is_shut_down and not b.ended
+    assert not b.out.events("closing")
+    answer[0] = True
+    widget.close()
+    assert wait_until(lambda: quits)
+    assert widget.is_shut_down and b.ended
 
 
 # ------------------------------------------------------------------ 5: ids of concurrent opens
@@ -908,12 +930,16 @@ def test_confirm_close_for_hosts_includes_unsaved_editors(qapp, monkeypatch):
     import types
     from PySide6.QtWidgets import QMessageBox
     from shellcentral.gui import ShellCentralWidget
+    from shellcentral.gui import main_window as mw
     monkeypatch.setitem(_sys.modules, "shellcentral.gui.remote_edit",
                         types.SimpleNamespace(unsaved_editors=lambda: ["editor"]))
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.No)
+    asked = []
+    monkeypatch.setattr(mw, "_ask", lambda box, close: asked.append(box.text()) or False)
+    assert QMessageBox
     turbo = ShellCentralWidget()
     try:
         assert turbo.confirm_close() is False          # no session, but an edit
+        assert asked and "1 file not saved" in asked[0]
     finally:
         turbo.shutdown()
         turbo.deleteLater()

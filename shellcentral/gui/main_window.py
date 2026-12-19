@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 from dataclasses import dataclass
 from typing import Optional
 
@@ -63,6 +64,80 @@ def confirm_unsaved_editors(parent) -> bool:
         f"\n\nSave them first (or use \"Save a copy…\" if their session has "
         f"closed). Quit anyway?",
         QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
+
+
+_KIND_WORDS = {"ssh": "SSH", "serial": "Serial", "serial-ssh": "Serial over SSH"}
+_STATE_TONE = {"connected": "ok", "open": "ok", "connecting": "busy", "reconnecting": "busy",
+               "disconnected": "down"}
+
+
+def unsaved_editor_paths() -> list:
+    """The remote files whose editors have unsaved changes."""
+    import sys
+    remote_edit = sys.modules.get(__package__ + ".remote_edit")
+    if remote_edit is None:
+        return []
+    return [getattr(editor, "_path", "") or "?" for editor in remote_edit.unsaved_editors()]
+
+
+def _close_box(parent, title, rows, unsaved):
+    """The question before closing: *rows* (MainWindow.session_rows) as a table,
+    then what ends with them (running copies, *unsaved* remote files). (box,
+    the button that closes, Cancel); Cancel is the default."""
+    from html import escape
+    count = len(rows)
+    doing = "Quitting" if title.startswith("Quit") else "Closing"
+    head = (f"These {count} sessions are open. {doing} disconnects and closes them."
+            if count != 1 else f"This session is open. {doing} disconnects and closes it.")
+    cells = "".join(
+        f"<tr><td>{escape(r['name'])}</td><td>{escape(r['kind'])}</td>"
+        f"<td>{escape(r['address'])}</td><td style='color:"
+        f"{glyphs.STATE_COLORS.get(_STATE_TONE.get(r['now'], ''), '')}'>{escape(r['now'])}</td></tr>"
+        for r in rows)
+    table = ("<table cellspacing='0' cellpadding='4'><tr><th align='left'>Session</th>"
+             "<th align='left'>Kind</th><th align='left'>Address</th><th align='left'>Now</th>"
+             f"</tr>{cells}</table>") if rows else ""
+    copies = [line for r in rows for line in r["busy"]]
+    ending = []
+    if copies:
+        word = "copy" if len(copies) == 1 else "copies"
+        ending.append(f"{len(copies)} {word} still running: " + "; ".join(copies))
+    if unsaved:
+        word = "file" if len(unsaved) == 1 else "files"
+        ending.append(f"{len(unsaved)} {word} not saved: " + "; ".join(unsaved))
+    after = ("<p>Ended with them:<br>" + "<br>".join(escape(e) for e in ending) + "</p>"
+             if ending else "")
+    box = QMessageBox(parent)
+    box.setWindowTitle(title)
+    box.setIcon(QMessageBox.Question)
+    box.setTextFormat(Qt.RichText)
+    box.setText(f"<p>{escape(head)}</p>{table}{after}")
+    # (Cancel first, the closing button last: as in the agreed picture; the
+    # roles only place them)
+    cancel = box.addButton("Cancel", QMessageBox.AcceptRole)
+    close = box.addButton("Quit and close them" if doing == "Quitting" else "Close them",
+                          QMessageBox.DestructiveRole)
+    close.setProperty("role", "danger")
+    box.setDefaultButton(cancel)
+    box.setEscapeButton(cancel)
+    return box, close, cancel
+
+
+def ask_before_closing(parent, title, rows) -> bool:
+    """True when nothing is open or the user agreed to close what is."""
+    unsaved = unsaved_editor_paths()
+    if not rows and not unsaved:
+        return True
+    box, close, _cancel = _close_box(parent, title, rows, unsaved)
+    agreed = _ask(box, close)
+    box.deleteLater()
+    return agreed
+
+
+def _ask(box, close) -> bool:
+    """Show *box* and wait: True when *close* was the answer."""
+    box.exec()
+    return box.clickedButton() is close
 
 
 @dataclass(frozen=True)
@@ -433,11 +508,13 @@ class MainWindow(QMainWindow):
                                    tip="Saved in the Sessions panel; connect when you like")
         from .localshell import available_shells, is_admin
         self._act_shells = []
+        self._shell_actions = {}         # label -> [its action, its administrator one]
         for i, label in enumerate(available_shells()):
             self._act_shells.append(a(
                 "terminal", "blue", label, lambda n=label: self.open_shell(n),
                 key="" if i else "Ctrl+Shift+L", name="local" if not i else "local_cmd",
                 tip="A terminal on this PC, in a tab"))
+            self._shell_actions[label] = [self._act_shells[-1], None]
         self._act_local = self._act_shells[0]
         if os.name == "nt" and not is_admin():
             for i, label in enumerate(available_shells()):
@@ -446,6 +523,9 @@ class MainWindow(QMainWindow):
                     lambda n=label: self.open_shell(n, True),
                     name="local_cmd_admin" if i else "local_admin",
                     tip="In a window of its own; Windows asks first"))
+                self._shell_actions[label][1] = self._act_shells[-1]
+        for action in self._act_shells:          # (the Sessions panel's rows follow them)
+            action.changed.connect(self._shell_actions_changed)
         self._act_ssh_server = a("server", "teal", "Set up SSH server on this PC…",
                                  self.setup_ssh_server, name="ssh_server",
                                  tip="OpenSSH, for remote use of this PC")
@@ -1052,6 +1132,7 @@ class MainWindow(QMainWindow):
         from .localshell import available_shells, is_admin
         admin = os.name == "nt" and not is_admin()      # (else every shell here is one)
         panel.shells = [(label, admin) for label in available_shells()]
+        panel.shell_enabled = self.shell_enabled
         # (later: opening one rebuilds the list, and the click still runs in it)
         panel.open_shell.connect(lambda label, as_admin: qtutil.single_shot(
             0, self, lambda: self.open_shell(label, as_admin)))
@@ -1901,6 +1982,8 @@ class MainWindow(QMainWindow):
 
     def open_local_terminal(self, *_, shell=""):
         """A shell on THIS machine in its own tab (PowerShell / cmd, or $SHELL)."""
+        if getattr(self, "_is_shut", False):
+            return None
         from .local_terminal import LocalTerminalWidget
         panel = LocalTerminalWidget(shell=shell)
         panel.log.connect(self.log_panel.append)
@@ -1930,6 +2013,8 @@ class MainWindow(QMainWindow):
     def open_shell(self, label, as_admin=False):
         """*label* (localshell.available_shells) in a tab, or *as_admin* in a window of
         its own with administrator rights: Windows asks the user first."""
+        if getattr(self, "_is_shut", False):
+            return None
         if not as_admin:
             return self.open_local_terminal(shell=label)
         from .localshell import start_as_admin
@@ -2006,6 +2091,8 @@ class MainWindow(QMainWindow):
     def open_session_config(self, s, pw="", jpw=""):
         """Open a session from its description, saved or not. Returns its page, or
         None when the user chose not to take over a serial port already open."""
+        if getattr(self, "_is_shut", False):
+            return None
         name = s.get("name")
         # lazy import (loads paramiko on first connect, not at window startup)
         from .session_widgets import SshSessionWidget, SerialSessionWidget
@@ -2043,6 +2130,7 @@ class MainWindow(QMainWindow):
             # e.g. the file browser's "download finished" (it logs it itself)
             w.notify.connect(lambda text, kind: self.notify(text, kind, log=False))
         tone = glyphs.KINDS[glyphs.kind_of(s)][1]
+        w.opened_at = time.strftime("%H:%M")       # (its tab's hover)
         self._host_session_widget(w, self._numbered_title(name, w), name=name,
                                   icon=self._page_icon(w), tone=tone)
         self.log_panel.append(f"Opening '{name}'…")
@@ -2359,18 +2447,37 @@ class MainWindow(QMainWindow):
             bar.clearMessage()
         self._sync_pin_buttons()
 
+    def shell_enabled(self, label: str, admin: bool = False) -> bool:
+        """Whether *label* may be opened (as administrator): its action is enabled
+        (a host locks the shells by their actions)."""
+        actions = getattr(self, "_shell_actions", {}).get(label)
+        if not actions:
+            return True
+        action = actions[1] if admin else actions[0]
+        return action is not None and action.isEnabled()
+
+    def _shell_actions_changed(self) -> None:
+        if getattr(self, "_sessions_panel", None) is not None:
+            self.refresh_sessions()
+
     def _sync_pin_buttons(self) -> None:
         """Each session's Pin button, where its page bar has one, and the
-        tooltip of a pinned session's tab while it is a tab."""
+        tooltip of its tab: the unit, where it goes and when it opened (see
+        labels.py), and for a pinned session while it is a tab, that."""
+        from . import labels
         for session in self._all_sessions():
             pinned = self.is_pinned(session)
             setter = getattr(getattr(session, "page_bar", None), "set_pin_state", None)
             if callable(setter):
                 # available with four pinned too: a click then says why not
                 setter(self._can_be_pinned(session), pinned)
+            described = getattr(session, "session", None)
+            tip = [labels.hover(described, getattr(session, "opened_at", ""))
+                   if isinstance(described, dict) else "",
+                   "Pinned: side by side with the others when there is room"
+                   if pinned and not self._in_grid(session) else ""]
             self.tabs.setTabToolTip(self.tabs.indexOf(session),
-                                    "Pinned: side by side with the others when there is room"
-                                    if pinned and not self._in_grid(session) else "")
+                                    "\n".join(part for part in tip if part))
 
     def _add_pin_action(self, menu, session) -> None:
         if not self._can_be_pinned(session):
@@ -2586,7 +2693,9 @@ class MainWindow(QMainWindow):
 
     def shut_down(self):
         """Close every session and stop all background work: no questions, no
-        waiting, and the application keeps running. Safe to call twice."""
+        waiting, and the application keeps running. Safe to call twice. What was
+        asked before and comes after (a click queued for later) opens nothing."""
+        self._is_shut = True
         for w in self._all_sessions():
             self._close_session_widget(w)
         for split in self._split_tabs():     # (one that held no session's page)
@@ -2594,22 +2703,52 @@ class MainWindow(QMainWindow):
         self._follow_split_focus(False)
         self.stop_background_work()
 
+    def session_rows(self) -> list:
+        """Each open session as the close question names it: its tab's name,
+        kind, address, state now and what still runs in it (copies)."""
+        rows = []
+        for page in self._all_sessions():
+            described = getattr(page, "session", None) or {}
+            index = self.tabs.indexOf(page)
+            name = self.tabs.tabText(index) if index >= 0 else described.get("name", "")
+            kind = self._page_kind(page)
+            if kind in ("ssh", "serial-ssh") or (kind == "serial" and described):
+                state = {"ok": "connected", "busy": "connecting",
+                         "down": "disconnected"}.get(self._states.get(page), "connecting")
+                if getattr(page, "_reconnecting", False):
+                    state = "reconnecting"
+                elif kind == "serial" and state == "connected":
+                    state = "open"
+            else:
+                state = "open"
+            if kind == "ssh":
+                port = described.get("port") or 22
+                where = described.get("host", "")
+                if described.get("user"):
+                    where = f"{described['user']}@{where}"
+                address = where if int(port) == 22 else f"{where}:{port}"
+            elif kind in ("serial", "serial-ssh"):
+                address = f"{described.get('device', '')} · {described.get('baud', '')} baud"
+                if kind == "serial-ssh":
+                    address += f" on {described.get('host', '')}"
+            else:
+                address = "this PC"
+            busy = []
+            for browser in [getattr(page, "sftp_page", None)] + list(getattr(page, "_more_files", [])):
+                lines = getattr(browser, "transfers_now", None)
+                if callable(lines):
+                    busy += [f"{name}, Files: {line}" for line in lines()]
+            rows.append({"name": name, "kind": _KIND_WORDS.get(kind, "Local shell"),
+                         "address": address, "now": state, "busy": busy, "page": page})
+        return rows
+
     def closeEvent(self, event):
         if self.embedded:               # the host owns the process and the decision
             self.shut_down()
             event.accept()
             return
         sessions = self._all_sessions()
-        if sessions:
-            resp = QMessageBox.question(
-                self, "Quit Shell Central",
-                f"{len(sessions)} open session(s) will be disconnected and "
-                f"closed.\n\nQuit?",
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-            if resp != QMessageBox.Yes:
-                event.ignore()
-                return
-        if not confirm_unsaved_editors(self):
+        if not ask_before_closing(self, "Quit Shell Central", self.session_rows()):
             event.ignore()
             return
         # close EVERY session (serial / ssh / local each release their own port,

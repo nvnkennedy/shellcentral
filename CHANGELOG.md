@@ -2,6 +2,56 @@
 
 All notable changes to Shell Central, from 1.3.0 on. Dates are ISO-8601.
 
+## 1.5.0 — 2026-12-21
+
+### Added
+- **A COM port in use names the program that has it.** "COM13 is in use by another
+  application" said nothing more. The program is found (the port's device, then the
+  open handles of the user's programs) and named with its file, process number and
+  start time; "Close <program> and connect" asks only that process to close, as its
+  own close button does, then opens the port. Cancel is the default. A program Windows
+  does not show (run as administrator, another user) is said to be unknown, with Try
+  again.
+- **The close question names what it ends**: each open session with its kind, address
+  and state, then the copies still running and the remote files not saved. Cancel is
+  first and the default. The same inside a host's window, and a host's session rows
+  (`sessions`, `confirm_close` with `detail`) carry `address` and `busy`.
+- **A reconnect is one line per state, with the time**: "connection lost hh:mm:ss ·
+  reconnecting for 30 s", "reconnected hh:mm:ss · was away m:ss", "SSH closed
+  hh:mm:ss · Shift+R reconnects", each across the terminal and written once (no
+  progress dots).
+- An open request may give the parts of a session's name: `console`, `link`, `project`
+  and `hu`. The tab's hover shows the unit, where the session goes and when it opened;
+  Save all output and the Logs page offer `project_console_link_YYYY-MM-DD_HHMM`.
+- Open requests take `focus` (default true: the new session gets the keyboard) and
+  `twin` (a second session at once). In `features` as `open_focus`, `open_twin`,
+  `session_labels`.
+- The log names where a sign-in's time goes (TCP, the server's SSH hello, the keys,
+  the password or key), and a channel that does not open says how many the connection
+  has open.
+- The start page's tiles and the Sessions panel's shell rows are enabled as their
+  action is: a host locks them by the action.
+- With the Black theme the title bars of Shell Central's own windows are dark.
+
+### Fixed
+- **Enter after a host's button opened a session opened another one**, each time: the
+  new session did not get the keyboard. An open request gives it the keyboard while the
+  host's window is in front and Shell Central's is shown. The same request again within
+  two seconds, while its session still connects, is answered with that session.
+- **Typing went nowhere after a unit lost power and came back.** Its connection stayed
+  open on this side, and keys went into it until TCP gave up. Typed with no answer for
+  3 s, the session checks the connection; a dead one is closed and the session
+  reconnects. What is typed while there is no connection is not sent, then or later,
+  and the terminal says so once.
+- A reconnect asked while the old connection still ran could take the new one down:
+  typing went nowhere right after "reconnected".
+- Inside a host, a close message to Shell Central's window asks first while a session
+  is open; it ended every session without a word.
+- A job's result that arrived for a page that had just closed could fail with "Internal
+  C++ object already deleted".
+- A click queued just before a window shut down (a host closing it) opened a shell after
+  it, which nothing closed.
+
 ## 1.4.0 — 2026-12-17
 
 ### Added

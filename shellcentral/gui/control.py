@@ -28,6 +28,7 @@ queue, so a hang on either side leaves the other working.
 from __future__ import annotations
 
 import base64
+import hashlib
 import inspect
 import json
 import math
@@ -36,6 +37,7 @@ import queue
 import re
 import sys
 import threading
+import time
 import traceback
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
@@ -45,6 +47,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 from .. import __version__
 from ..embed_client import keyboard_inside, move_keyboard
 from . import embed as embed_mod
+from . import labels as labels_mod
 from . import qtutil
 from . import theme as theme_mod
 from .embed import INHERIT_THEME, EmbeddedSession, ShellCentralWidget
@@ -60,12 +63,14 @@ _QUIT_WAIT = 6.0                # s for remote ports to be released at the end
 _MAX_WAIT = 60.0                # the most a host may ask for that
 _MAX_RUN = 86400.0              # the longest timeout a `run` may have
 _MAX_PIXELS = 1_000_000         # beyond any screen: set_geometry's bound
+_TWIN_SECONDS = 2.0             # the same open request again within this: the same session
+_clock = time.monotonic
 _MINIMUM_MS = 50                # a changed minimum size is told once the layout rests
 # what this version has on top of protocol 1's first one (in `ready` and `ping`)
 FEATURES = ("hosting", "frameless", "start_hints", "save_session", "saved_sessions",
             "rename_session", "ui", "min_size", "menus", "waiting_for_user",
             "confirm_close_detail", "closing", "crash_log", "focus_keep", "release_port",
-            "toasts")
+            "toasts", "open_focus", "open_twin", "session_labels")
 _END_LIMIT = 15.0               # s the way out may take on top of the host's wait
 _EXIT_STUCK = 70                # the exit code when it took longer
 # what a host may still ask once Shell Central has shut down; the rest is refused (it
@@ -148,7 +153,8 @@ def _wait(value) -> float:
 _OPEN_FLAGS = ("legacy_algorithms", "ignore_host_key")
 _OPEN_PORTS = ("port", "jump_port")
 _OPEN_TEXT = ("host", "device", "username", "password", "domain", "key_file", "name",
-              "jump_host", "jump_username", "jump_password", "jump_domain")
+              "jump_host", "jump_username", "jump_password", "jump_domain",
+              "console", "link", "project", "hu")
 # optional arguments for which null means "the default", as it did in 2.0
 _OPEN_DEFAULTED = _OPEN_FLAGS + _OPEN_PORTS + ("baudrate", "quick_commands")
 
@@ -197,6 +203,9 @@ class _NoNative:
 
     def take_keyboard(self, own, host):
         pass
+
+    def in_front(self, own, host):
+        return False                     # (cannot tell: the keyboard stays where it is)
 
     def quiet_parent(self, own):
         pass
@@ -282,6 +291,14 @@ class _Win32:
         joins the two for a cross-process parent and child, but not reliably (a
         click left the keys with the host), so that is asked for too."""
         move_keyboard(own, host)
+
+    def in_front(self, own, host):
+        """Whether the program in front is the host (or this one) and *own* is
+        shown: a hidden window given the keyboard swallows what the user types."""
+        front = self._u.GetForegroundWindow()
+        if not front or not self.shown(own):
+            return False
+        return front in (self.root(own), own) or bool(host) and front == self.root(host)
 
     def become_child(self, own):
         """The style of a child window before it gets its parent, as Windows asks
@@ -545,6 +562,9 @@ class NativeParent(QObject):
     def take_keyboard(self):
         self._native.take_keyboard(self.own, self.handle)
 
+    def may_take_keyboard(self):
+        return self._native.in_front(self.own, self.handle)
+
     def eventFilter(self, obj, event):
         # A click in a child window does not move the keyboard to it by itself.
         if event.type() == QEvent.MouseButtonPress and \
@@ -712,6 +732,10 @@ class OwnedWindow(QObject):
         self._native.bring_forward(self._own)
         self.widget.activateWindow()
 
+    def may_take_keyboard(self):
+        return (self._wanted and self._native.shown(self.handle)
+                and self._native.in_front(self._own, self.handle))
+
     def stop(self):
         """Follow the host no more, also for an event that is on its way already."""
         self._gone = True
@@ -791,6 +815,9 @@ class FramelessWindow(QObject):
 
     def take_keyboard(self):
         self.widget.activateWindow()
+
+    def may_take_keyboard(self):
+        return self._native.in_front(self._own, self._owner)
 
 
 # --------------------------------------------------------------------------- #
@@ -872,6 +899,23 @@ def _plain(text: str) -> str:
     return text.replace("&&", "\0").replace("&", "").replace("\0", "&").rstrip("….").strip()
 
 
+def _how(focus, twin) -> tuple:
+    """An open request's own flags: the keyboard to the new session (default), and
+    a second session even while the same request's first still connects."""
+    return _flag("focus", focus), _flag("twin", twin)
+
+
+def _request_key(opener, args, kwargs) -> tuple:
+    """What makes two open requests the same one: the opener and its arguments
+    (a password only as its hash: another password is another request)."""
+    def frozen(name, value):
+        if "password" in name and isinstance(value, str):
+            return hashlib.sha256(value.encode("utf-8")).hexdigest()
+        return tuple(value) if isinstance(value, list) else value
+    return (getattr(opener, "__name__", repr(opener)), tuple(frozen("", a) for a in args),
+            tuple(sorted((k, frozen(k, v)) for k, v in kwargs.items())))
+
+
 class _Opening:
     """The id announced for the next session that opens while this is the
     innermost request running: an open request's own id, or None (a fresh id)."""
@@ -933,6 +977,7 @@ class ControlBridge(QObject):
         # session came out under another id, or its id never heard a word.
         self._frames: list = []
         self._queued: list = []      # _Queued: work of answered requests not run yet
+        self._recent: dict = {}      # an open request's key -> (its id, when)
         self._running: dict = {}     # token -> (id, command) not answered yet
         self._jobs: set = set()
         self._line.connect(self._on_line)
@@ -1118,10 +1163,13 @@ class ControlBridge(QObject):
             raise ProtocolError(f"no open session {sid!r}")
         return session
 
-    @staticmethod
-    def _describe(sid, session):
-        return {"session": sid, "name": session.name, "kind": session.kind,
-                "state": session.state}
+    def _describe(self, sid, session):
+        described = getattr(session.widget, "session", None) or {}
+        row = next((r for r in self.widget.main_window.session_rows()
+                    if r["page"] is session.widget), None)
+        more = {"address": row["address"], "busy": row["busy"]} if row else {}
+        return dict({"session": sid, "name": session.name, "kind": session.kind,
+                     "state": session.state}, **labels_mod.of(described), **more)
 
     def _on_session_opened(self, session: EmbeddedSession) -> None:
         # The innermost running request decides: an open request's own page is
@@ -1143,14 +1191,24 @@ class ControlBridge(QObject):
         self.send_event("session_opened", **self._describe(sid, session))
 
     def _on_session_closed(self, sid, session) -> None:
+        self._forget(sid)
         self._ids.pop(session, None)
         self._by_id.pop(sid, None)
         self.send_event("session_closed", session=sid)
 
-    def _open(self, opener, *args, **kwargs) -> dict:
-        """Answer with the new session's id now; open it right after."""
+    def _open(self, opener, *args, how=(True, False), **kwargs) -> dict:
+        """Answer with the new session's id now; open it right after. The same
+        request again while its session still connects is that session, unless
+        *how* (focus, twin) asks for a twin."""
         inspect.signature(opener).bind(*args, **kwargs)   # bad arguments: now
+        focus, twin_wanted = how
+        key = _request_key(opener, args, kwargs)
+        twin = None if twin_wanted else self._twin(key)
+        if twin is not None:
+            self._recent[key] = (twin, _clock())          # (a key held down: it slides)
+            return {"session": twin}
         sid = self._new_id()
+        self._recent[key] = (sid, _clock())
 
         def run():
             frame = _Opening(sid)        # what this opens is announced as sid
@@ -1164,30 +1222,64 @@ class ControlBridge(QObject):
                 self._drop(frame)
             if frame.sid is not None:    # nothing was opened under it
                 self._unopened(sid, reason)
+            elif focus and sid in self._by_id:
+                self._keyboard_to(self._by_id[sid])
         self._later(run, on_skip=lambda: self._unopened(sid, "Shell Central has shut down"))
         return {"session": sid}
+
+    def _twin(self, key):
+        """The id of the same open request made less than two seconds ago whose
+        session is still connecting or not opened yet (a key held down, a button
+        pressed twice), or None."""
+        now = _clock()
+        for old in [k for k, (_sid, when) in self._recent.items()
+                    if now - when >= _TWIN_SECONDS]:
+            del self._recent[old]
+        entry = self._recent.get(key)
+        if entry is None:
+            return None
+        session = self._by_id.get(entry[0])
+        return entry[0] if session is None or session.state == "connecting" else None
+
+    def _forget(self, sid) -> None:
+        for key in [k for k, (known, _when) in self._recent.items() if known == sid]:
+            del self._recent[key]
+
+    def _keyboard_to(self, session) -> None:
+        """A session a request opened gets the keyboard, as with activate: a host's
+        button kept it, and Enter pressed it again. Only while the host's window
+        is the one in front and ours is shown."""
+        native = self.native
+        if native is not None:
+            if not native.may_take_keyboard():
+                return
+            native.take_keyboard()
+        session.activate()
 
     def _unopened(self, sid, reason) -> None:
         """An id that was answered but ended up with no session: the host hears
         the end of it, as for any other session."""
+        self._forget(sid)
         self.send_event("session_failed", session=sid, message=reason)
         self.send_event("session_closed", session=sid)
 
     # ---- commands: opening ----
-    def cmd_connect_ssh(self, rid, host, **options):
+    def cmd_connect_ssh(self, rid, host, focus=True, twin=False, **options):
         options = _open_args(dict(options, host=host))
-        return self._open(self.widget.connect_ssh, options.pop("host"), **options)
+        return self._open(self.widget.connect_ssh, options.pop("host"),
+                          how=_how(focus, twin), **options)
 
-    def cmd_open_serial(self, rid, device, **options):
+    def cmd_open_serial(self, rid, device, focus=True, twin=False, **options):
         options = _open_args(dict(options, device=device))
-        return self._open(self.widget.open_serial, options.pop("device"), **options)
+        return self._open(self.widget.open_serial, options.pop("device"),
+                          how=_how(focus, twin), **options)
 
-    def cmd_open_serial_over_ssh(self, rid, device, host, **options):
+    def cmd_open_serial_over_ssh(self, rid, device, host, focus=True, twin=False, **options):
         options = _open_args(dict(options, device=device, host=host))
         return self._open(self.widget.open_serial_over_ssh, options.pop("device"),
-                          options.pop("host"), **options)
+                          options.pop("host"), how=_how(focus, twin), **options)
 
-    def cmd_open_saved(self, rid, name):
+    def cmd_open_saved(self, rid, name, focus=True, twin=False):
         if name not in self.widget.saved_session_names():
             raise ProtocolError(f"no saved session named {name!r}")
         # Settings › "A saved session that is open": go to it. The answer is
@@ -1196,15 +1288,15 @@ class ControlBridge(QObject):
         if sid is not None:
             self._later(self.widget.open_saved, name)
             return {"session": sid}
-        return self._open(self.widget.open_saved, name)
+        return self._open(self.widget.open_saved, name, how=_how(focus, twin))
 
     def _open_session_to_go_to(self, name):
         page = self.widget.main_window.open_page_to_go_to(name)
         session = self.widget._sessions.get(page) if page is not None else None
         return self._ids.get(session) if session is not None else None
 
-    def cmd_open_local_terminal(self, rid):
-        return self._open(self.widget.open_local_terminal)
+    def cmd_open_local_terminal(self, rid, focus=True, twin=False):
+        return self._open(self.widget.open_local_terminal, how=_how(focus, twin))
 
     def cmd_open_home(self, rid):
         self._later(self.widget.open_home)
@@ -1636,8 +1728,9 @@ _MINIMUM_EVENTS = tuple(getattr(QEvent, name) for name in (
 class _HostedWidget(ShellCentralWidget):
     """Shell Central's whole window when it is a process of its own for a host.
 
-    As a window of its own (``--control`` without ``--embed``), closing it asks
-    about open sessions first, like the desktop app. Either way, closing it ends
+    Closing it asks about open sessions first, like the desktop app: as a window
+    of its own (``--control`` without ``--embed``), and embedded, where a close
+    message to it ended every session without a word. Agreed to, closing it ends
     the process (``on_close``): embedded, a WM_CLOSE sent to it used to shut the
     sessions down and leave the process running, empty, answering requests it
     then dropped."""
@@ -1651,8 +1744,7 @@ class _HostedWidget(ShellCentralWidget):
                 and event.spontaneous() and self.native.close_the_host():
             event.ignore()
             return
-        if not self.in_native_parent and not self.is_shut_down \
-                and not self.confirm_close():
+        if not self.is_shut_down and not self.confirm_close():
             event.ignore()
             return
         if self.on_closing is not None:
@@ -1696,6 +1788,8 @@ def run_hosted(args) -> int:
     from . import gc_guard, theme
     gc_guard.install()                   # (no Qt object destroyed on a worker)
     theme.apply_app_style(app)           # this process is Shell Central's own
+    from . import title_bars
+    title_bars.follow(app)               # (dark with the Black theme)
     from .app import record_native_crashes
     args.crash_log = record_native_crashes()
     widget, bridge = build_hosted(args, app, proto_out)
@@ -1750,7 +1844,7 @@ def build_hosted(args, app, out=None):
         widget.native = native
     elif args.frameless:
         native = widget.native = FramelessWindow(widget)
-        widget.in_native_parent = True   # (closing it asks nothing: the host does)
+        widget.in_native_parent = True   # (a window the host places and shows)
     else:
         widget.setWindowTitle("Shell Central")
         widget.resize(1200, 780)

@@ -504,24 +504,33 @@ class ShellCentralProcess:
             time.sleep(0.01)
 
     # ---- opening ----
+    # An opened session gets the keyboard (``focus``, default true): with
+    # hosting="owned" that needs Shell Central's window in front, which only a
+    # program in front may allow, so each open allows it first, as activate does.
+    def _opening(self, options: dict) -> dict:
+        if options.get("focus", True):
+            self.allow_foreground()
+        return options
+
     def connect_ssh(self, host: str, **options) -> str:
         """Open an SSH tab; returns its session id at once. Watch for its
         ``session_connected`` / ``session_failed`` event. Options as
-        ShellCentralWidget.connect_ssh (username, password, port, key_file, …)."""
-        return self.call("connect_ssh", host=host, **options)["session"]
+        ShellCentralWidget.connect_ssh (username, password, port, key_file, …),
+        and ``focus`` / ``twin`` (see EMBEDDING.md)."""
+        return self.call("connect_ssh", host=host, **self._opening(options))["session"]
 
     def open_serial(self, device: str, **options) -> str:
-        return self.call("open_serial", device=device, **options)["session"]
+        return self.call("open_serial", device=device, **self._opening(options))["session"]
 
     def open_serial_over_ssh(self, device: str, host: str, **options) -> str:
         return self.call("open_serial_over_ssh", device=device, host=host,
-                         **options)["session"]
+                         **self._opening(options))["session"]
 
-    def open_saved(self, name: str) -> str:
-        return self.call("open_saved", name=name)["session"]
+    def open_saved(self, name: str, **options) -> str:
+        return self.call("open_saved", name=name, **self._opening(options))["session"]
 
-    def open_local_terminal(self) -> str:
-        return self.call("open_local_terminal")["session"]
+    def open_local_terminal(self, **options) -> str:
+        return self.call("open_local_terminal", **self._opening(options))["session"]
 
     # ---- sessions ----
     def sessions(self) -> List[dict]:
