@@ -2,6 +2,30 @@
 
 All notable changes to Shell Central, from 1.3.0 on. Dates are ISO-8601.
 
+## 1.5.4 — 2026-12-20
+
+### Changed
+- **A local terminal's programs are looked up when asked.** What `busy`,
+  `session_busy` and the close question name of a program a local terminal's shell
+  started is now looked up on the GUI thread when asked, at most every 2 s. 1.5.3
+  looked once a second, on a thread of its own for each local terminal, whether
+  anyone asked or not.
+
+### Fixed
+- **A host bridge's busy check ends with Shell Central.** The half-second check
+  behind `session_busy` kept running after Shell Central had shut down or the host
+  had ended it. It now stops then.
+- **The window no longer keeps a host bridge alive.** It held the bridge through its
+  list of what runs where; it now holds it weakly.
+
+### Tests
+- **The test run collects garbage on the GUI thread, as Shell Central does.** Some
+  test runs crashed in Qt's event loop (an access violation): Python's garbage
+  collector, set off on a thread of the test SSH server, destroyed a host bridge a
+  test had left behind, its busy check's timer still running. Shell Central's own
+  processes (the desktop app, `--embed`, `--control`) already collect on the GUI
+  thread only; the tests now do the same.
+
 ## 1.5.3 — 2026-12-19
 
 ### Added
