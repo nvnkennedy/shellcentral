@@ -23,8 +23,9 @@ All notable changes to Shell Central, from 1.3.0 on. Dates are ISO-8601.
 ### Tests
 - A local shell counts as quiet only after 1.5 s with no program of its own: one
   look before its start-up ran `groups` was taken for quiet (seen once on Linux).
-- The terminal's painting speed is measured in its own thread's time, not the
-  clock's: other programs on a busy PC took the clock past the limit.
+- The terminal's painting speed, and the time the terminals share in one tick, are
+  measured in the thread's own time, not the clock's: other programs on a busy PC
+  took the clock past the limit.
 - The remote editor's save test waits for the save to end before reading the file.
   Read while the test server was putting the new file in its place, the file could
   not be opened on Windows.
