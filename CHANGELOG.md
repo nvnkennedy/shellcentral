@@ -2,6 +2,25 @@
 
 All notable changes to Shell Central, from 1.3.0 on. Dates are ISO-8601.
 
+## 1.7.0 — 2026-12-21
+
+### Fixed
+- **A serial port that is not there is no longer called "in use".** A port that
+  does not exist (the adapter unplugged, the board switched off, or Windows gave it
+  another number) brought up "in use by another program - Shell Central cannot see
+  which". The serial tab now goes by what the engine says the error is, not by the
+  words "could not open", which both errors share. A missing port says so: plug in
+  the adapter (or switch on the board), or it has another number now, with the
+  serial ports there are now; then open the session again. A port in use still
+  asks about the program that holds it. Any other error opening a port (a Linux
+  port without the right group, for one) is shown as it is, not as a port in use.
+- **What a failed serial open is, by Windows' own error number.** A port held as
+  some USB-serial drivers report it (Windows errors 33, 170 and 2404, as the
+  serial-over-SSH check already knew) counts as in use. A hung adapter ("a device
+  attached to the system is not functioning"), a device that is not ready, or a
+  timeout no longer counts as in use: Windows' number decides, not the wording
+  around it.
+
 ## 1.6.0 — 2026-12-21
 
 ### Added
