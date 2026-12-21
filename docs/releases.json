@@ -1,0 +1,227 @@
+[
+ {
+  "tag_name": "v1.7.0",
+  "published_at": "2026-12-21T21:37:51Z",
+  "html_url": "https://github.com/nvnkennedy/shellcentral/releases/tag/v1.7.0",
+  "body": "\n### Fixed\n- **A serial port that is not there is no longer called \"in use\".** A port that\n  does not exist (the adapter unplugged, the board switched off, or Windows gave it\n  another number) brought up \"in use by another program - Shell Central cannot see\n  which\". The serial tab now goes by what the engine says the error is, not by the\n  words \"could not open\", which both errors share. A missing port says so: plug in\n  the adapter (or switch on the board), or it has another number now, with the\n  serial ports there are now; then open the session again. A port in use still\n  asks about the program that holds it. Any other error opening a port (a Linux\n  port without the right group, for one) is shown as it is, not as a port in use.\n- **What a failed serial open is, by Windows' own error number.** A port held as\n  some USB-serial drivers report it (Windows errors 33, 170 and 2404, as the\n  serial-over-SSH check already knew) counts as in use. A hung adapter (\"a device\n  attached to the system is not functioning\"), a device that is not ready, or a\n  timeout no longer counts as in use: Windows' number decides, not the wording\n  around it.\n",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "shellcentral-1.7.0-py3-none-any.whl",
+    "size": 84717293,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.7.0/shellcentral-1.7.0-py3-none-any.whl"
+   },
+   {
+    "name": "ShellCentral-1.7.0-win64.zip",
+    "size": 68326855,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.7.0/ShellCentral-1.7.0-win64.zip"
+   },
+   {
+    "name": "shellcentral-1.7.0.tar.gz",
+    "size": 85105821,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.7.0/shellcentral-1.7.0.tar.gz"
+   }
+  ]
+ },
+ {
+  "tag_name": "v1.6.0",
+  "published_at": "2026-12-21T19:42:31Z",
+  "html_url": "https://github.com/nvnkennedy/shellcentral/releases/tag/v1.6.0",
+  "body": "\n### Added\n- **\"↓ Latest\" in every log and terminal.** The app's Log, a session's Logs, and\n  the SSH, serial and local terminals follow the newest line while they are at the\n  bottom. Scrolled up, they stay where you are while lines keep coming. The\n  **↓ Latest** button in the row shows which: greyed while following; enabled\n  while scrolled up, with how many lines came meanwhile (**↓ Latest (+12)**).\n  A click, scrolling back to the bottom, or Ctrl+End (in the logs) goes back to\n  the newest line and follows again. Pause in the Logs tab stays as it was.\n\n### Changed\n- The app's Log follows only while it is right at the bottom (before: within four\n  lines of it), so a view scrolled up a little stays where it is too. What you\n  select in it stays selected while new lines come in (it was dropped at each line).\n- A log at its line limit (it drops its oldest lines) keeps the lines you are\n  reading in view, and keeps following while it is at the bottom.\n\n### Tests\n- A local shell counts as quiet only after 1.5 s with no program of its own: one\n  look before its start-up ran `groups` was taken for quiet (seen once on Linux).\n- The terminal's painting speed, and the time the terminals share in one tick, are\n  measured in the thread's own time, not the clock's: other programs on a busy PC\n  took the clock past the limit.\n- The remote editor's save test waits for the save to end before reading the file.\n  Read while the test server was putting the new file in its place, the file could\n  not be opened on Windows.\n",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "shellcentral-1.6.0-py3-none-any.whl",
+    "size": 84719278,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.6.0/shellcentral-1.6.0-py3-none-any.whl"
+   },
+   {
+    "name": "ShellCentral-1.6.0-win64.zip",
+    "size": 68329184,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.6.0/ShellCentral-1.6.0-win64.zip"
+   },
+   {
+    "name": "shellcentral-1.6.0.tar.gz",
+    "size": 85105494,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.6.0/shellcentral-1.6.0.tar.gz"
+   }
+  ]
+ },
+ {
+  "tag_name": "v1.5.5",
+  "published_at": "2026-12-21T14:47:29Z",
+  "html_url": "https://github.com/nvnkennedy/shellcentral/releases/tag/v1.5.5",
+  "body": "\n### Fixed\n- **\"Close it and connect\" no longer goes round in a loop.** When a serial port was\n  in use, Shell Central asked the program holding it to close, waited 10 s and tried\n  the port again, whether the program had closed or not. A program that did not\n  close brought the same question back, again and again, and nothing said why. Now\n  the port is tried again only once the program is gone. Otherwise Shell Central\n  says why:\n  - the program has no window that Shell Central can close. If it runs inside\n    another program's window (as a tab), that program is named and brought to the\n    front: close the port there.\n  - it did not close in 10 s. It may be asking something in its own window, which\n    is brought to the front.\n  Only then is ending it offered: **End <program> (PID n)**. That one program is\n  ended, by its number and its start time, never by its name; what it has open is\n  lost. If it cannot be ended, the reason is shown, and the port is not tried\n  again by itself. On Try again, while the same program (the same number and\n  start) still holds the port, the reason and End come back instead of asking it\n  to close again.\n",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "shellcentral-1.5.5-py3-none-any.whl",
+    "size": 84707802,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.5/shellcentral-1.5.5-py3-none-any.whl"
+   },
+   {
+    "name": "ShellCentral-1.5.5-win64.zip",
+    "size": 68321509,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.5/ShellCentral-1.5.5-win64.zip"
+   },
+   {
+    "name": "shellcentral-1.5.5.tar.gz",
+    "size": 85091851,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.5/shellcentral-1.5.5.tar.gz"
+   }
+  ]
+ },
+ {
+  "tag_name": "v1.5.4",
+  "published_at": "2026-12-20T10:10:42Z",
+  "html_url": "https://github.com/nvnkennedy/shellcentral/releases/tag/v1.5.4",
+  "body": "### Changed\n- **A local terminal's programs are looked up when asked.** What `busy`,\n  `session_busy` and the close question name of a program a local terminal's shell\n  started is now looked up on the GUI thread when asked, at most every 2 s. 1.5.3\n  looked once a second, on a thread of its own for each local terminal, whether\n  anyone asked or not.\n\n### Fixed\n- **A host bridge's busy check ends with Shell Central.** The half-second check\n  behind `session_busy` kept running after Shell Central had shut down or the host\n  had ended it. It now stops then.\n- **The window no longer keeps a host bridge alive.** It held the bridge through its\n  list of what runs where; it now holds it weakly.\n\n### Tests\n- **The test run collects garbage on the GUI thread, as Shell Central does.** Some\n  test runs crashed in Qt's event loop (an access violation): Python's garbage\n  collector, set off on a thread of the test SSH server, destroyed a host bridge a\n  test had left behind, its busy check's timer still running. Shell Central's own\n  processes (the desktop app, `--embed`, `--control`) already collect on the GUI\n  thread only; the tests now do the same.\n",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "shellcentral-1.5.4-py3-none-any.whl",
+    "size": 84697588,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.4/shellcentral-1.5.4-py3-none-any.whl"
+   },
+   {
+    "name": "ShellCentral-1.5.4-win64.zip",
+    "size": 68314602,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.4/ShellCentral-1.5.4-win64.zip"
+   },
+   {
+    "name": "shellcentral-1.5.4.tar.gz",
+    "size": 85076937,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.4/shellcentral-1.5.4.tar.gz"
+   }
+  ]
+ },
+ {
+  "tag_name": "v1.5.2",
+  "published_at": "2026-12-19T18:22:36Z",
+  "html_url": "https://github.com/nvnkennedy/shellcentral/releases/tag/v1.5.2",
+  "body": "### Fixed\n- **Explaining a refused upload writes nothing on the target.** To say why the target\n  refused an upload, Shell Central made and removed an empty file in the destination\n  folder and opened an existing destination file to append nothing, all before any\n  click. It now only asks: the mount that holds the folder (`df`, through links) and\n  whether `mount` lists it read-only; whether the user may write there (`[ -w ]`;\n  root on BusyBox is told by the mount table); and the room left. A file in use is no\n  longer named as the reason, because that cannot be told without opening the file\n  to write.\n- **An upload no longer replaces a file that came to its name meanwhile.** A new file\n  is written under a temporary name and moved into place. When its name was last seen\n  free a second or more before (a long upload, or a folder upload listed earlier),\n  Shell Central looks again before the move; a file another program put there is left\n  as it is (\"… was not written: a file came there during the upload\"), and the\n  temporary copy is removed. This costs a folder upload one request more per new file\n  once its listing is a second old.\n\n",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "shellcentral-1.5.2-py3-none-any.whl",
+    "size": 84690052,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.2/shellcentral-1.5.2-py3-none-any.whl"
+   },
+   {
+    "name": "ShellCentral-1.5.2-win64.zip",
+    "size": 68309463,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.2/ShellCentral-1.5.2-win64.zip"
+   },
+   {
+    "name": "shellcentral-1.5.2.tar.gz",
+    "size": 85066102,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.2/shellcentral-1.5.2.tar.gz"
+   }
+  ]
+ },
+ {
+  "tag_name": "v1.5.1",
+  "published_at": "2026-12-19T13:05:31Z",
+  "html_url": "https://github.com/nvnkennedy/shellcentral/releases/tag/v1.5.1",
+  "body": "### Fixed\r\n- **Inside a host's window, Shell Central's dialogs stay in front.** A click on the host\r\n  put an open dialog of Shell Central's behind the host's window. When the host's window\r\n  comes to the front, or covers one of Shell Central's dialogs while the host or Shell\r\n  Central is in front, the dialog goes above it again, without taking the keyboard.\r\n",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "shellcentral-1.5.1-py3-none-any.whl",
+    "size": 84685642,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.1/shellcentral-1.5.1-py3-none-any.whl"
+   },
+   {
+    "name": "ShellCentral-1.5.1-win64.zip",
+    "size": 68306197,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.1/ShellCentral-1.5.1-win64.zip"
+   },
+   {
+    "name": "shellcentral-1.5.1.tar.gz",
+    "size": 85057203,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.1/shellcentral-1.5.1.tar.gz"
+   }
+  ]
+ },
+ {
+  "tag_name": "v1.5.0",
+  "published_at": "2026-12-19T11:26:06Z",
+  "html_url": "https://github.com/nvnkennedy/shellcentral/releases/tag/v1.5.0",
+  "body": "### Added\r\n- **A COM port in use names the program that has it.** \"COM13 is in use by another\r\n  application\" said nothing more. The program is found (the port's device, then the\r\n  open handles of the user's programs) and named with its file, process number and\r\n  start time; \"Close <program> and connect\" asks only that process to close, as its\r\n  own close button does, then opens the port. Cancel is the default. A program Windows\r\n  does not show (run as administrator, another user) is said to be unknown, with Try\r\n  again.\r\n- **The close question names what it ends**: each open session with its kind, address\r\n  and state, then the copies still running and the remote files not saved. Cancel is\r\n  first and the default. The same inside a host's window, and a host's session rows\r\n  (`sessions`, `confirm_close` with `detail`) carry `address` and `busy`.\r\n- **A reconnect is one line per state, with the time**: \"connection lost hh:mm:ss ·\r\n  reconnecting for 30 s\", \"reconnected hh:mm:ss · was away m:ss\", \"SSH closed\r\n  hh:mm:ss · Shift+R reconnects\", each across the terminal and written once (no\r\n  progress dots).\r\n- An open request may give the parts of a session's name: `console`, `link`, `project`\r\n  and `hu`. The tab's hover shows the unit, where the session goes and when it opened;\r\n  Save all output and the Logs page offer `project_console_link_YYYY-MM-DD_HHMM`.\r\n- Open requests take `focus` (default true: the new session gets the keyboard) and\r\n  `twin` (a second session at once). In `features` as `open_focus`, `open_twin`,\r\n  `session_labels`.\r\n- The log names where a sign-in's time goes (TCP, the server's SSH hello, the keys,\r\n  the password or key), and a channel that does not open says how many the connection\r\n  has open.\r\n- The start page's tiles and the Sessions panel's shell rows are enabled as their\r\n  action is: a host locks them by the action.\r\n- With the Black theme the title bars of Shell Central's own windows are dark.\r\n\r\n### Fixed\r\n- **Enter after a host's button opened a session opened another one**, each time: the\r\n  new session did not get the keyboard. An open request gives it the keyboard while the\r\n  host's window is in front and Shell Central's is shown. The same request again within\r\n  two seconds, while its session still connects, is answered with that session.\r\n- **Typing went nowhere after a unit lost power and came back.** Its connection stayed\r\n  open on this side, and keys went into it until TCP gave up. Typed with no answer for\r\n  3 s, the session checks the connection; a dead one is closed and the session\r\n  reconnects. What is typed while there is no connection is not sent, then or later,\r\n  and the terminal says so once.\r\n- A reconnect asked while the old connection still ran could take the new one down:\r\n  typing went nowhere right after \"reconnected\".\r\n- Inside a host, a close message to Shell Central's window asks first while a session\r\n  is open; it ended every session without a word.\r\n- A job's result that arrived for a page that had just closed could fail with \"Internal\r\n  C++ object already deleted\".\r\n- A click queued just before a window shut down (a host closing it) opened a shell after\r\n  it, which nothing closed.\r\n",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "shellcentral-1.5.0-py3-none-any.whl",
+    "size": 84682321,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.0/shellcentral-1.5.0-py3-none-any.whl"
+   },
+   {
+    "name": "ShellCentral-1.5.0-win64.zip",
+    "size": 68303802,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.0/ShellCentral-1.5.0-win64.zip"
+   },
+   {
+    "name": "shellcentral-1.5.0.tar.gz",
+    "size": 85051509,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.5.0/shellcentral-1.5.0.tar.gz"
+   }
+  ]
+ },
+ {
+  "tag_name": "v1.4.0",
+  "published_at": "2026-12-17T06:10:23Z",
+  "html_url": "https://github.com/nvnkennedy/shellcentral/releases/tag/v1.4.0",
+  "body": "### Added\n- **An upload the target refuses says why.** SFTP knows no word for a read-only file\n  system, a full disk or a file in use: all came as \"Failure\". The target's shell is\n  asked, and the message names the reason. Where the folder's mount is read-only, the\n  Files page offers to make that mount writable and to upload again; it runs the\n  command only on the click, and the mount stays writable until the target's next\n  restart.\n- A target that signs in but opens no shell yet, as an embedded one does right after a\n  restart, is tried again for a minute. It ended with \"the interactive shell could not\n  open\" and needed a click.\n- PowerShell and Command Prompt are one click away: first in the Sessions panel, on the\n  start page and under New, also as administrator (in a window of their own, after\n  Windows has asked). Their tabs are named after the shell.\n- The events `toast` and `progress` tell a host what the cards in the corner say;\n  `toasts=False` (`--hide toasts`, `set_chrome`) leaves the cards out, and\n  `cancel_progress` cancels a transfer. See EMBEDDING.md, Toasts.\n\n### Fixed\n- Uploads into a folder that cannot rename files, such as QNX's shared memory\n  (`/dev/shmem`, where `/tmp` often points), arrive; they failed with \"Failure\". The\n  file is written straight to its name, its size is compared, and one that was cut off\n  is removed. Shell Central says once that files in shared memory are gone after a\n  restart.\n- **One refused file cost the rest of its folder.** An upload, a download or a copy on\n  the target now goes on, and names only the files that were refused, each with the\n  reason. In Python the error has `copied` and `refused`. Where a target refuses every\n  file alike, the rest is not tried.\n- **A downloaded file is written to the drive before the copy counts as done**, and its\n  size is compared: a USB stick unplugged soon after a download could show files with 0\n  bytes. For a drive that can be unplugged the finished copy says to eject it first.\n- A download could stand still at its end, small files most, until the SFTP time limit\n  ended it with an error, although everything had arrived. The same happened with a file\n  that was shorter than the target had told, such as a log cut during the copy.\n- `scp_pull` and FTP uploads write beside an existing file and replace it once the new\n  one is whole, as `push`, `pull` and the Files page always did: one that was cut off\n  left half a file in its place.\n- Paths longer than 260 characters work also where Windows does not allow them to every\n  program. `pull` saves \"Readme\" and \"README\" of one folder as two files, as the\n  Files page does, and takes a folder or a drive's root as the place for a file.\n- The progress does not stand at 0 %: a small file ends at 100 %, a folder upload counts\n  all its bytes, and a folder download shows its files and bytes. A file whose size the\n  target tells as 0 (`/proc`, shared memory) is searched for its end; it is as fast\n  as any other, and where no end is found the page says \"size not known\".\n- A session opened from the Sessions panel takes the typing at once. A box of the Files\n  page came up for a moment as a window of its own and took the keyboard with it.\n- The Logs page followed nothing by default: on a QNX target it ran `slog2info`, which\n  prints once and ends. Its list begins with the commands that follow (`journalctl -f`,\n  `slog2info -w`); those that print what is there and end are marked \"prints once\",\n  and \"finished: printed once\" is said when they have.\n- The line that sets up the prompt is not shown on a slow target either, where its echo\n  comes letter by letter and late.\n- New session is a button at one spot, left of the tabs and over the open session's Pages,\n  with no session open too; where there is little room it is a \"+\".\n- The tabs begin over the open session's page, right of its Pages and Actions, and Quick\n  connect gets narrower before the tabs are scrolled.\n- Check marks in the menus are larger and show in both themes. \"Sessions\", \"Work area\",\n  \"Split / unsplit\" and \"Show / hide the log\" have a box that says whether they are open.\n  The log's close button is a button you can see.\n- `ShellCentralHost`: a host that deleted the widget while Shell Central was still\n  starting in it could end with it (a crash). What the start has to say no longer goes\n  through the widget.\n- A command's last line without a line end stays readable. Some shells (QNX's) write\n  their prompt over its first characters, so that \"BUILD_…\" read \"# ILD_…\".\n- Save on the Logs page shows the saved card with Open and Show in folder, as the\n  terminal's Save output does.\n- A target that starts no programs in a plain exec session, or whose user has no home\n  folder, is normal: the log has no warnings about it.\n",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "shellcentral-1.4.0-py3-none-any.whl",
+    "size": 84632610,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.4.0/shellcentral-1.4.0-py3-none-any.whl"
+   },
+   {
+    "name": "ShellCentral-1.4.0-win64.zip",
+    "size": 68268577,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.4.0/ShellCentral-1.4.0-win64.zip"
+   },
+   {
+    "name": "shellcentral-1.4.0.tar.gz",
+    "size": 84989444,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.4.0/shellcentral-1.4.0.tar.gz"
+   }
+  ]
+ },
+ {
+  "tag_name": "v1.3.0",
+  "published_at": "2026-12-13T19:19:43Z",
+  "html_url": "https://github.com/nvnkennedy/shellcentral/releases/tag/v1.3.0",
+  "body": "### Changed\n- **The Sessions panel stands beside the page with a handle.** The handle is as\n  tall as the page; a click anywhere on it hides or shows the panel at once, and\n  the panel stays as it was left, also after a restart and inside a host program.\n  It takes the place of the panel's pin, its « button, the Sessions icon in the tab\n  row and the panel that floated over the page. Ctrl+B and Ctrl+Shift+B do the same.\n- A session in the panel has its address or port below its name (in the Compact\n  layout beside it): it was cut off beside longer names.\n- The start page shows no sessions of its own: they are in the panel, the pinned\n  ones in a group at the top with the pin on the row, and while nothing is saved the\n  card that saves the first one.\n- `sessions_shown` is a setting a host can change; `sessions_pinned` is gone.\n\n### Added\n- `release_port` and `reopen_port` (the widget's session and the process interface):\n  a serial session lends its port to another program, a flash tool for example, and\n  keeps its tab and its text.\n- The event `sidebar` tells a host that the Sessions panel was opened or closed.\n- Maximise, Unpin and More of a pinned session by keyboard.\n\n### Fixed\n- **The start page could end the program** with a full stack when the theme or the\n  font changed at some window widths: the card and its shortcuts went on deciding\n  each other's width.\n- The status bar's text ends with \"…\" where the chips leave too little room, and\n  the whole text is its tooltip. It was cut off without a sign of it.\n- In a narrow host area Quick connect takes the room there is, or leaves. It kept its\n  width and made Shell Central wider than the area. With the panel open it fits from\n  about 530 pixels.\n- The reason of a connection that fails at once is whole in the terminal.\n",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "shellcentral-1.3.0-py3-none-any.whl",
+    "size": 84550975,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.3.0/shellcentral-1.3.0-py3-none-any.whl"
+   },
+   {
+    "name": "ShellCentral-1.3.0-win64.zip",
+    "size": 68211593,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.3.0/ShellCentral-1.3.0-win64.zip"
+   },
+   {
+    "name": "shellcentral-1.3.0.tar.gz",
+    "size": 84878631,
+    "browser_download_url": "https://github.com/nvnkennedy/shellcentral/releases/download/v1.3.0/shellcentral-1.3.0.tar.gz"
+   }
+  ]
+ }
+]

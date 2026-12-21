@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="white">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shell Central: usage guide</title>
+<meta name="description" content="Detailed usage for every Shell Central feature, three ways: in the GUI, on the command line, and from Python.">
+<link rel="icon" href="favicon.ico">
+<script>
+  (function () {
+    var d = document.documentElement, t = null;
+    try { t = localStorage.getItem("shc-theme"); } catch (e) {}
+    if (t !== "black" && t !== "white") {
+      t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "black" : "white";
+    }
+    d.setAttribute("data-theme", t);
+    d.className = "js";
+  })();
+</script>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html">
+      <img src="logo.png" alt="" width="32" height="32"><span>Shell Central</span>
+    </a>
+    <nav class="nav-links" aria-label="Site">
+      <a href="features.html">Features</a>
+      <a href="install.html">Install</a>
+      <a href="guide.html">Guide</a>
+      <a href="cli.html">CLI</a>
+      <a href="releases.html">Releases</a>
+      <a href="https://github.com/nvnkennedy/shellcentral">GitHub</a>
+    </nav>
+    <button class="theme-btn" type="button" id="theme-toggle" aria-label="Switch theme">
+      <svg class="ic-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+      <svg class="ic-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <section class="guide-hero">
+    <div class="wrap">
+      <h1>Usage guide</h1>
+      <p>Every feature, three ways: in the <b>GUI</b>, on the <b>CLI</b>, and in a
+      <b>Python</b> script. The library is one object, <code>SSHHandler</code>. The CLI wraps
+      the same calls behind <code>shellcentral &lt;command&gt; --host … --user …</code>, and the
+      GUI wraps them behind tabs and buttons.</p>
+      <div class="guide-toc">
+        <a href="#connect">Connecting</a><a href="#commands">Running commands</a>
+        <a href="#logs">Live logs</a><a href="#files">Files</a>
+        <a href="#serial">Serial ports</a><a href="#serial-rdp">Serial over RDP</a>
+        <a href="#scan">Scanning remote ports</a><a href="#forward">Port forwarding</a>
+        <a href="#ssh-server">SSH server</a><a href="#credentials">Credentials</a>
+        <a href="#gui">The GUI tour</a><a href="#embed">Embedding</a>
+        <a href="#results">Results and errors</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:30px">
+    <div class="wrap">
+
+      <!-- CONNECT -->
+      <article class="feature" id="connect">
+        <h3>Connecting</h3>
+        <p class="desc">The starting point for everything. Direct, through a jump host, or to old
+        gear that needs deprecated crypto.</p>
+        <div id="how-connected"></div>
+        <div class="mode"><span class="tag gui">GUI</span>
+          <ol class="steps">
+            <li>Click <b>New session</b> › <b>New SSH session…</b> in the tab row (or type
+            <code>user@host</code> in <b>Quick connect</b>, top right, and press Enter).</li>
+            <li><b>SSH</b> is picked as the connection type.</li>
+            <li>Fill in <b>Host</b>, <b>User</b>, <b>Password</b>. Tick <b>Connect through a jump
+            host</b> if you need one (its fields pre-fill from Settings).</li>
+            <li>Tick <b>Enable legacy algorithms</b> for old ECUs, or leave <b>Ignore host key</b>
+            on for lab boxes.</li>
+            <li>Click <b>OK</b>. It is saved, connects and opens a terminal tab.</li>
+          </ol>
+          <p class="muted">The jump host you use most often goes in <b>Settings › Jump host</b>
+          once, and every session reuses it.</p></div>
+        <div class="mode"><span class="tag cli">CLI</span>
+          <div class="code"><pre><code>shellcentral run --host 10.0.0.5 --user root --password uname -a
+#   --domain CORP     for CORP\user logins
+#   --key id_rsa      key-based auth
+#   --use-stored      pull the password from the OS vault (see Credentials)</code></pre></div></div>
+        <div class="mode"><span class="tag py">Python</span>
+          <div class="code"><pre><code>from shellcentral import SSHHandler, SSHConfig
+
+# direct
+cfg = SSHConfig(host="10.0.0.5", username="root", password="…")
+
+# through a jump host: laptop -> RDP box -> target
+cfg = SSHConfig(
+    host="target-ecu", username="root",
+    jump_host=SSHConfig(host="10.0.0.20", username="CORP\\myuser", password="…"),
+)
+
+# an old ECU that only speaks legacy ciphers/kex
+cfg = SSHConfig(host="10.0.0.9", username="root", enable_legacy_algorithms=True)
+
+# lab gear that gets re-imaged constantly: skip host-key checking
+cfg = SSHConfig(host="10.0.0.9", username="root", host_key_policy="ignore")
+
+with SSHHandler(cfg) as ssh:
+    ...</code></pre></div></div>
+        <h4 class="sub">Head units that log in without a password</h4>
+        <p class="desc">A QNX or RichOS head unit often takes SSH's <code>none</code> login: no
+        password and no key. Give no password (or <code>password=""</code>) and no key file, and
+        Shell Central tries <code>none</code> first, then a blank password and your keys and agent,
+        all on one connection. Afterwards <code>ssh.auth_method</code> says what worked:
+        <code>"none"</code>, <code>"password"</code>, <code>"empty-password"</code>,
+        <code>"key"</code> or <code>"agent"</code>. Pass <code>allow_none_auth=False</code> to skip
+        the <code>none</code> attempt.</p>
+        <div class="code"><pre><code>ssh = SSHHandler(SSHConfig(host="10.0.0.9", username="root"))
+ssh.connect()
+ssh.auth_method                  # "none"</code></pre></div>
+        <h4 class="sub">Fast links and quick checks</h4>
+        <ul class="points">
+          <li><code>window_size</code> and <code>max_packet_size</code> set the SSH window and the
+          largest packet of every channel. <code>window_size=2**26</code> (64 MiB) lets a 5 MB
+          screenshot or a live audio stream through without waiting for window updates.</li>
+          <li><code>tcp_nodelay=True</code> sends small writes at once (touch events, request and reply).</li>
+          <li><code>keepalive_interval=5</code> shows a target that powered off as a dead
+          connection within seconds.</li>
+          <li><code>max_retries=1</code> is exactly one attempt, with no retry and no wait: right
+          for a check that runs every second.</li>
+        </ul>
+        <h4 class="sub">Is the target up?</h4>
+        <p class="desc"><code>ssh.check(timeout=5)</code> makes one full login on a connection of
+        its own, closes it, and says what happened. The handler's own connection is left alone.
+        It returns a dict with <code>ok</code>, <code>kind</code>, <code>seconds</code>,
+        <code>banner</code> and <code>error</code>.</p>
+        <div class="table-wrap"><table class="cmds">
+          <tr><th>kind</th><th>Meaning</th></tr>
+          <tr><td><code>"ok"</code></td><td>logged in</td></tr>
+          <tr><td><code>"refused"</code></td><td>the network is up, the SSH server is not (yet)</td></tr>
+          <tr><td><code>"reset"</code></td><td>the connection was closed during the handshake</td></tr>
+          <tr><td><code>"banner-timeout"</code></td><td>connected, but no SSH greeting in time</td></tr>
+          <tr><td><code>"auth-failed"</code></td><td>the login was refused</td></tr>
+          <tr><td><code>"timeout"</code></td><td>no TCP answer</td></tr>
+          <tr><td><code>"unreachable"</code></td><td>no route to the host, or it is down</td></tr>
+          <tr><td><code>"cancelled"</code>, <code>"error"</code></td><td>stopped by the caller, or anything else</td></tr>
+        </table></div>
+        <div class="code"><pre><code>state = ssh.check(timeout=3)
+if state["kind"] == "refused":
+    print("network up, SSH server still starting")</code></pre></div>
+      </article>
+
+      <!-- COMMANDS -->
+      <article class="feature" id="commands">
+        <h3>Running commands</h3>
+        <p class="desc">Get an exit code and output back as a structured object, with no parsing
+        of exit codes out of stdout.</p>
+        <div class="mode"><span class="tag gui">GUI</span>
+          <p class="step">Open the session's <b>Terminal</b> tab and just type. It is a real
+          terminal, so arrow keys, Tab-completion and Ctrl-C all work. The <b>Quick</b> buttons
+          (top of the tab) fire common commands in one click, <b>Ctrl-C</b> sends an interrupt,
+          and <b>Clear</b> wipes the screen.</p></div>
+        <div class="mode"><span class="tag cli">CLI</span>
+          <div class="code"><pre><code>shellcentral run --host H --user U uname -a
+shellcentral run --host H --user U --json systemctl status sshd   # machine-readable</code></pre></div>
+          <p class="muted">The CLI exits with the remote command's exit code, so it drops into
+          shell scripts cleanly.</p></div>
+        <div class="mode"><span class="tag py">Python</span>
+          <div class="code"><pre><code>res = ssh.run("systemctl is-active sshd")
+res.ok            # True if exit code == 0
+res.text          # stdout, stripped
+res.stderr        # stderr
+res.exit_code     # the actual number
+res.duration      # seconds it took
+
+ssh.run("reboot", check=True)        # raise SSHCommandError on a non-zero exit
+ssh.sudo("mount -o remount,rw /")    # sudo; the password is sent only if sudo asks
+ssh.run_many(["sync", "reboot"])     # several commands over one channel</code></pre></div></div>
+        <h4 class="sub">Stopping a command</h4>
+        <p class="desc">Every blocking call takes <code>cancel</code>: a
+        <code>threading.Event</code>, or a callable that returns True to stop. It is checked at
+        least every 0.25 s. When it fires, the command's channel is closed (the remote command
+        gets SIGHUP) and the call comes back at once. The connection stays usable.</p>
+        <div class="code"><pre><code>import threading
+stop = threading.Event()          # set it from a Stop button or another thread
+res = ssh.run("long_test.sh", cancel=stop)
+if res.cancelled:
+    print(f"stopped after {res.duration:.1f} s")</code></pre></div>
+        <h4 class="sub">Targets whose exec sessions cannot start programs</h4>
+        <p class="desc">On some QNX head units a plain exec session fails
+        (<code>sh: mount: cannot execute</code>) while an interactive login works.
+        <code>ssh.run_login(command)</code> runs the command in a login shell with a pty. To make
+        <code>run()</code> itself work this way, set <code>command_mode</code>:
+        <code>"login"</code> runs every command in a login shell, and <code>"auto"</code> tries
+        <code>uname</code> once per handler, by exec, then by exec with a pty, then in the login
+        shell, and keeps the way that works.</p>
+        <div class="code"><pre><code>cfg = SSHConfig(host="10.0.0.9", username="root", command_mode="auto")
+with SSHHandler(cfg) as ssh:
+    ssh.run("mount").text         # works where exec alone cannot
+    ssh.run_login("echo $PATH")   # one command in a login shell</code></pre></div>
+        <h4 class="sub">Binary streams</h4>
+        <p class="desc"><code>ssh.open_channel(command)</code> starts a command on a channel of its
+        own and returns the paramiko <code>Channel</code>. <code>ssh.exec_bytes(command,
+        on_bytes)</code> hands the bytes to your callback chunk by chunk and returns the exit code
+        and stderr.</p>
+        <div class="code"><pre><code>with open("shot.png", "wb") as fh:
+    ssh.exec_bytes("cat /tmp/shot.png", fh.write)</code></pre></div>
+      </article>
+
+      <!-- LOGS -->
+      <article class="feature" id="logs">
+        <h3>Live logs</h3>
+        <p class="desc">Follow a command that never ends, such as <code>slog2info -w</code>,
+        <code>journalctl -f</code>, <code>dmesg -w</code> or <code>tail -f</code>, and react to it.</p>
+        <div class="mode"><span class="tag gui">GUI</span>
+          <ol class="steps">
+            <li>Each SSH session has a <b>Logs</b> tab. Pick a preset from the dropdown
+            (<code>slog2info -w</code>, <code>journalctl -f</code>, …; those marked "prints once"
+            show what is there and end) or type your own command.</li>
+            <li>Add a <b>regex filter</b> if you only care about some lines.</li>
+            <li>Click <b>Start</b>. Use <b>Pause</b>, <b>Clear</b>, and <b>Save…</b> as needed. The
+            view follows the newest line; scroll up and it stays there while lines keep coming,
+            and <b>↓ Latest</b> (with how many came meanwhile) goes back to the newest.</li>
+          </ol>
+          <p class="muted">The first time the page shows (or Start is pressed) it asks the target
+          once which logs it has. The ones it lacks are grey in the list, with the reason. If
+          <code>journalctl</code> is missing, Start shows what there is instead:
+          <code>logread</code>, <code>dmesg</code> or <code>/var/log/messages</code> on Linux, and
+          <code>sloginfo</code> for <code>slog2info</code> on QNX. <b>Stop</b>, and closing the
+          session, end the command on the target too. To follow a log of your own, put its
+          command in <b>Log command</b> in the New / Edit connection dialog.</p></div>
+        <div class="mode"><span class="tag cli">CLI</span>
+          <div class="code"><pre><code>shellcentral stream --host H --user U slog2info -w
+shellcentral stream --host H --user U --match "panic" --save boot.log journalctl -f</code></pre></div>
+          <p class="muted">Ctrl-C stops it.</p></div>
+        <div class="mode"><span class="tag py">Python</span>
+          <div class="code"><pre><code># print every line, stop the instant one matches
+ssh.stream("slog2info -w", on_line=print, match=r"E/.*panic", stop_on_match=True)
+
+# follow a log into a local file while watching for a string
+result = ssh.stream("journalctl -f", save_to="boot.log", match="Started Target")
+print(result["matched"], result["matches"])</code></pre></div>
+          <p class="muted"><code>iter_lines()</code> yields output as it arrives;
+          <code>stream()</code> adds regex matching and a tee-to-file.</p></div>
+      </article>
+
+      <!-- FILES -->
+      <article class="feature" id="files">
+        <h3>Files (SFTP / SCP)</h3>
+        <p class="desc">A full remote filesystem, not just put and get.</p>
+        <div class="mode"><span class="tag gui">GUI</span>
+          <p class="step">Every SSH session has a <b>File transfer</b> page: a two-pane browser.
+          Double-click folders to navigate, use the buttons to upload, download, make a
+          directory, rename, or delete. Transfers run on their own channel, so a big copy never
+          freezes the terminal.</p></div>
+        <div class="mode"><span class="tag cli">CLI</span>
+          <div class="code"><pre><code>shellcentral push --host H --user U ./build /opt/app --recursive
+shellcentral pull --host H --user U /var/log ./logs --recursive</code></pre></div></div>
+        <div class="mode"><span class="tag py">Python</span>
+          <div class="code"><pre><code>ssh.push("dist/", "/opt/app", recursive=True)     # upload
+ssh.pull("/var/log/messages", "logs/")            # download
+ssh.listdir("/etc")
+ssh.exists("/tmp/lock")
+ssh.read_text("/proc/version")
+ssh.write_text("/tmp/flag", "1")
+ssh.makedirs("/opt/app/cache")
+ssh.remove("/tmp/old")
+for root, dirs, files in ssh.walk("/etc/network"):
+    ...</code></pre></div>
+          <p class="muted">SCP is there too, <code>ssh.scp_push(...)</code> and
+          <code>ssh.scp_pull(...)</code>, for servers where it is faster or SFTP is disabled.</p></div>
+        <ul class="points">
+          <li><b>A transfer leaves no half-written file under the real name.</b> <code>push</code>,
+          <code>pull</code>, the GUI's uploads and downloads and the remote editor all write to a
+          temporary <code>.&lt;name&gt;.&lt;n&gt;.tsp</code> next to the target. They rename it over
+          the target once complete, keeping the old file's mode, owner and group, so a dropped VPN
+          link leaves the old file as it was.</li>
+          <li><b>Starting SFTP cannot hang.</b> SFTP has to start within
+          <code>sftp_start_timeout</code> seconds (20 by default). Past that, the connection is
+          closed and <code>SSHTimeoutError</code> is raised. The next call reconnects.</li>
+          <li>A folder goes on after a file that is refused. At the end <code>push</code> and
+          <code>pull</code> raise <code>SSHTransferError</code> with <code>copied</code> (how many
+          files arrived) and <code>refused</code> (<code>{file: why}</code>).</li>
+          <li>A symlink stays a symlink, and the file it points at is the one replaced.</li>
+          <li><code>push</code> and <code>pull</code> take <code>cancel</code> too. A cancelled
+          transfer leaves the target file as it was, as a failed one does.</li>
+        </ul>
+      </article>
+
+      <!-- SERIAL -->
+      <article class="feature" id="serial">
+        <h3>Serial ports</h3>
+        <p class="desc">A serial port on the machine you are sitting at.</p>
+        <div class="mode"><span class="tag gui">GUI</span>
+          <p class="step">New session › <b>Serial</b> › pick the <b>Device</b> and <b>Baud</b> ›
+          <b>OK</b>. The console is a native terminal: type straight into it.</p></div>
+        <div class="mode"><span class="tag cli">CLI</span>
+          <div class="code"><pre><code>shellcentral list-serial                              # list local ports
+shellcentral serial-monitor --port COM5 --baud 115200 --match "login:"</code></pre></div></div>
+        <div class="mode"><span class="tag py">Python</span>
+          <div class="code"><pre><code>from shellcentral import SerialHandler, list_serial_ports
+
+print(list_serial_ports())                        # what's plugged in
+
+with SerialHandler("COM5", baudrate=115200) as ser:
+    ser.write("version\n")
+    ser.stream(on_line=print, match="login:")     # follow it</code></pre></div></div>
+        <h4 class="sub">Ports that come and go</h4>
+        <p class="desc">Pass <code>auto_reopen=True</code> to keep a session alive when the port
+        goes away while it is open: a USB console that is unplugged, or an ECU power cycle that
+        drops its USB-serial adapter.</p>
+        <ul class="points">
+          <li>The handler closes the dead handle and tries to open the same port again, with the
+          same settings, about once a second, until it is back or you call <code>close()</code>.</li>
+          <li>Meanwhile reads do not raise. <code>read_available()</code> returns <code>b""</code>
+          after its usual timeout, and <code>iter_lines()</code> and <code>stream()</code> keep going.</li>
+          <li>A write while the port is gone raises <code>SerialMissingError</code>, so your code
+          decides whether to wait and send it again.</li>
+          <li>When the port is back, an INFO line says how long it was gone, and
+          <code>on_gap(started, ended)</code> is called with the two <code>time.time()</code> values.</li>
+        </ul>
+        <div class="code"><pre><code>from shellcentral import SerialHandler, SerialBusyError, SerialMissingError
+
+def gap(started, ended):
+    print(f"console was gone for {ended - started:.1f} s")
+
+try:
+    with SerialHandler("COM5", baudrate=115200, auto_reopen=True, on_gap=gap) as ser:
+        for line in ser.iter_lines(timeout=600):   # survives ECU power cycles
+            print(line)
+except SerialBusyError:
+    print("COM5 is open in another program")
+except SerialMissingError:
+    print("COM5 is not there")</code></pre></div>
+        <p class="desc">Errors are typed. <code>open()</code> raises <code>SerialBusyError</code>
+        when another program has the port open, <code>SerialMissingError</code> when there is no
+        such port, and <code>SerialError</code> otherwise. Every <code>SerialError</code> has a
+        <code>kind</code> of <code>"busy"</code>, <code>"missing"</code> or <code>"error"</code>.</p>
+      </article>
+
+      <!-- SERIAL OVER RDP -->
+      <article class="feature" id="serial-rdp">
+        <h3>Serial over RDP</h3>
+        <p class="desc">The debug board is plugged into the Windows RDP box, not your laptop.
+        Shell Central runs the serial bridge on that box and pipes it back over SSH, as a native
+        terminal.</p>
+        <div class="mode"><span class="tag gui">GUI</span>
+          <ol class="steps">
+            <li>New session › <b>Serial</b>.</li>
+            <li>Tick <b>Port is on the RDP machine (connect to it remotely)</b>. The section
+            above relabels to the <b>RDP machine</b>: fill in its IP, your Windows login, and
+            password.</li>
+            <li>Click <b>Scan remote</b> to list that machine's COM ports, and pick yours.</li>
+            <li>Set the <b>Baud</b> and click <b>OK</b>.</li>
+            <li>You get a native terminal: type into it directly, with Tab-completion and
+            Ctrl-C. If the port is already in use it asks before taking it, and it releases the
+            port cleanly when you close the tab or the app.</li>
+          </ol></div>
+        <div class="mode"><span class="tag cli">CLI</span>
+          <div class="code"><pre><code>shellcentral serial-ssh --host 10.0.0.20 --user "CORP\\myuser" \
+    --device COM4 --baud 115200 --save console.log
+#   --send "reboot"      write a line first
+#   --match "login:"     flag matching lines
+#   --force              first stop a stale Shell Central reader holding the port</code></pre></div>
+          <p class="muted">A port that another program, or a Shell Central session in the GUI,
+          holds is never taken from it. The command says it cannot open the port.</p></div>
+        <div class="mode"><span class="tag py">Python</span>
+          <div class="code"><pre><code># stream a COM port on the RDP machine, save the console to a file
+ssh.serial_stream("COM4", baudrate=115200, on_line=print, save_to="console.log")
+
+# send a line to it
+ssh.serial_write("COM4", "reboot\n", baudrate=115200)</code></pre></div>
+          <p class="muted">For a fully interactive, character-by-character session there is
+          <code>serial_bridge()</code> (it returns a raw channel you read and write), with
+          <code>serial_in_use()</code> and <code>serial_release()</code> around it. That is what
+          the GUI drives.</p></div>
+      </article>
+
+      <!-- SCAN -->
+      <article class="feature" id="scan">
+        <h3>Scanning remote ports</h3>
+        <p class="desc">Ask the box you are about to connect to which COM ports it actually has.</p>
+        <div class="mode"><span class="tag gui">GUI</span>
+          <p class="step">It is the <b>Scan remote</b> button in the serial session dialog. It
+          fills the device dropdown for you.</p></div>
+        <div class="mode"><span class="tag cli">CLI</span>
+          <div class="code"><pre><code>shellcentral scan-ports --host H --user U</code></pre></div></div>
+        <div class="mode"><span class="tag py">Python</span>
+          <div class="code"><pre><code>for p in ssh.remote_serial_ports():
+    print(p["device"], "-", p["description"])
+    # COM4 - Silicon Labs CP210x USB to UART Bridge (COM4)</code></pre></div></div>
+      </article>
+
+      <!-- FORWARD -->
+      <article class="feature" id="forward">
+        <h3>Port forwarding</h3>
+        <p class="desc"><code>ssh -L</code> and <code>ssh -R</code> tunnels through the same
+        connection or jump host. The GUI does not expose forwarding yet: use the library or the CLI.</p>
+        <div class="mode"><span class="tag cli">CLI</span>
+          <div class="code"><pre><code>shellcentral forward --host H --user U --local-port 8080 --to-host 10.0.0.9 --to-port 80</code></pre></div>
+          <p class="muted">Runs until you Ctrl-C.</p></div>
+        <div class="mode"><span class="tag py">Python</span>
+          <div class="code"><pre><code>fwd = ssh.forward_local("10.0.0.9", 80, local_port=8080)   # -L
+print(fwd.local_port)                                       # browse localhost:8080
+# ... use it ...
+fwd.close()
+
+ssh.forward_remote(9000, "127.0.0.1", 3000)                 # -R</code></pre></div></div>
+      </article>
+
+      <!-- SSH SERVER -->
+      <article class="feature" id="ssh-server">
+        <h3>Installing an SSH server</h3>
+        <p class="desc">The catch with the RDP-jump-box workflow is that the box often does not
+        have SSH yet, and corporate networks block the Windows Update path that would install
+        it. So Shell Central bundles the OpenSSH binaries (ARM64 / x64 / x86) and installs them
+        with zero downloads. It is a one-time install: <code>sshd</code> is registered as an
+        automatic service, so it is back on every reboot and listening at the login screen.</p>
+        <div class="mode"><span class="tag gui">GUI</span>
+          <p class="step">The <b>SSH server</b> button › <b>This PC</b>, or
+          <b>A remote machine (WinRM)</b>. A window shows progress, and the GUI tells you when
+          <code>sshd</code> is listening, or which step failed and what Windows said. Running it
+          again repairs a broken or disabled install.</p></div>
+        <div class="mode"><span class="tag cli">CLI</span>
+          <div class="code"><pre><code># on the machine itself
+shellcentral-setup                         # self-elevates, installs + starts sshd,
+                                           # opens the firewall, fixes host keys
+shellcentral setup-server --install-pip --port 22   # also pip-install shellcentral; custom port
+
+# on a remote machine, from your laptop
+shellcentral install-ssh-remote --host 10.0.0.20 --user "CORP\\myuser"</code></pre></div></div>
+        <div class="mode"><span class="tag py">Python</span>
+          <div class="code"><pre><code>from shellcentral import enable_openssh_via_winrm_offline
+enable_openssh_via_winrm_offline(
+    "10.0.0.20", "CORP\\myuser", "password",
+    openssh_dir="…/shellcentral/openssh", log=print)</code></pre></div></div>
+        <ul class="points">
+          <li>The remote way needs WinRM reachable on the target and a local-admin account on it.
+          It pushes the bundled OpenSSH over WinRM and installs it there.</li>
+          <li>When a connection fails because the PC has no SSH server (it refuses the SSH port
+          and Remote Desktop answers), the session shows a bar with <b>Set up SSH on &lt;PC&gt;…</b>.
+          Behind a jump host it names the PC that refused.</li>
+          <li>The remote setup sends its scripts as plain text and the OpenSSH package as it is,
+          through WinRM's standard input, and compares the package's SHA-256. If that PC's
+          antivirus stops something, you see its message and the setup ends.</li>
+          <li>Where a company policy stops PowerShell scripts, the setup says so and changes
+          nothing: ask that PC's administrator.</li>
+        </ul>
+      </article>
+
+      <!-- CREDENTIALS -->
+      <article class="feature" id="credentials">
+        <h3>Credentials</h3>
+        <p class="desc">Passwords belong in the OS vault, not in a script.</p>
+        <div class="mode"><span class="tag gui">GUI</span>
+          <p class="step">Saved-session passwords go straight into the OS keyring, never
+          plaintext on disk. Show or hide them with the eye icon in the dialog.</p></div>
+        <div class="mode"><span class="tag cli">CLI</span>
+          <div class="code"><pre><code>shellcentral store-credential --user myuser --domain CORP --host H --service my_lab
+shellcentral run --host H --user myuser --domain CORP --use-stored --service my_lab uname -a</code></pre></div></div>
+        <div class="mode"><span class="tag py">Python</span>
+          <div class="code"><pre><code>from shellcentral import CredentialStore, SSHHandler, SSHConfig
+
+CredentialStore("my_lab").set("CORP\\myuser", "the-password")   # store once
+pw = CredentialStore("my_lab").get("CORP\\myuser")              # later
+ssh = SSHHandler(SSHConfig(host="…", username="myuser", password=pw))</code></pre></div>
+          <p class="muted">Passwords are wrapped in a <code>Secret</code> that masks itself in logs
+          and reprs, so they do not bleed into your test output.</p></div>
+        <p class="desc"><b>Terminal captures.</b> So that Save all output can cover a whole session,
+        the GUI tees each terminal to a temporary file under <code>~/.shellcentral/captures/</code>.
+        These are deleted when the session closes cleanly and any strays older than a day are
+        swept on startup, but a hard crash can leave a session's output on disk until the next
+        launch. Do not type secrets into a terminal on a shared machine, or clear that folder
+        yourself if you need to.</p>
+      </article>
+
+      <!-- GUI TOUR -->
+      <article class="feature" id="gui">
+        <h3>The GUI tour</h3>
+        <div class="code"><pre><code>shellcentral-gui</code></pre></div>
+        <ul class="points">
+          <li><b>One tab row</b> under the menu bar: <b>New session</b>, always at the left over
+          the open session's Pages, then the session tabs, each with its kind's icon and a dot:
+          amber while it connects, green, red when it is down. New session offers New SSH
+          session, New serial session, Save a session without connecting (Ctrl+N), PowerShell
+          (Ctrl+Shift+L) and Command Prompt, also as administrator, and Set up SSH server. At
+          the right are <b>Quick connect</b> (<code>user@host[:port]</code>, a saved session's
+          name or a COM port; Enter connects) and the <b>work area</b> button (F11: only the tabs
+          and the page).</li>
+          <li><b>Sessions panel</b> (Ctrl+B, Ctrl+Shift+B in a terminal): PowerShell and Command
+          Prompt first, then the sessions open now and the saved ones, each with its host or
+          port below its name. A double-click connects, and the pin at a row's right lists a
+          session first. Right-click for open / edit / duplicate / delete. Sessions log in with
+          a password, a key file, or your SSH agent.</li>
+          <li><b>Tabbed sessions</b>: each tab has a strip down its left edge. Under Pages are
+          <b>Terminal</b>, <b>Files</b> (file transfer) and <b>Logs</b> for SSH, and
+          <b>Terminal</b> for a serial or local terminal. Under Actions are <b>Split</b>,
+          <b>Reconnect</b> for SSH, and <b>More</b>. A new terminal starts with a three-line
+          intro: Shell Central's name, then the session (its kind, name, address, OS or USB
+          adapter, jump host). Nothing is sent to the target.</li>
+          <li>A <b>start page</b> while no session is open (File › Start page brings it back as a
+          tab): New SSH session, New serial session, PowerShell, Command Prompt, the two as
+          administrator, Set up SSH server, and the shortcuts shown as keys.</li>
+          <li><b>Real terminal</b>: htop, vim, less render correctly and give the screen back
+          when they exit. Select with the mouse, Ctrl+C copies a selection. The text is 11 pt;
+          Ctrl+wheel, Ctrl+Plus and Ctrl+Minus change it in every open terminal (Ctrl+0: back
+          to 11). The window's own shortcuts are Ctrl+Shift+T for a new session and Ctrl+Shift+W
+          to close the tab.</li>
+          <li><b>↓ Latest</b>: a terminal follows the newest line; scrolled up, it stays where
+          you are while output keeps coming, and <b>↓ Latest</b> in its row (with how many lines
+          came meanwhile) goes back to the newest. The app's Log works the same way.</li>
+          <li><b>10,000 lines of scrollback</b> (configurable in Settings), and <b>Save all
+          output</b>, which writes the whole session to disk, not just what is on screen.</li>
+          <li><b>Dual-pane file browser</b>: this PC on the left (with its drive box), the remote
+          host on the right, both listing Name, Size, Date Modified and Permissions. Each pane
+          has its buttons as icons: <b>New folder</b>, <b>New file</b>, <b>Open</b>, <b>Edit</b>,
+          <b>Copy</b>, <b>Paste</b>, <b>Rename</b> and <b>Delete</b>. Move files and folders with
+          <b>Push →</b> and <b>← Pull</b>, by dragging between the panes or in from Explorer.
+          The <b>Transfers</b> panel underneath appears with the first transfer and keeps the
+          history with progress, speed, time left, cancel and retry.</li>
+          <li><b>Logs</b> tab: follow <code>journalctl -f</code> / <code>slog2info -w</code> (the
+          list shows which logs the target has), filter by regex, lines coloured by level,
+          Ctrl+F to find.</li>
+          <li><b>Local terminal</b>: PowerShell or Command Prompt (your shell on Linux / macOS)
+          in a tab, next to the remote sessions. On Windows 10 1809 and later it is a real
+          console: Tab completion, the shell's own line editing and history, and Ctrl+C.</li>
+          <li><b>Split view</b>: pages of several sessions side by side in a Split tab of their
+          own. Right-click a tab › Add to split; closing the Split tab gives each page back to
+          its tab.</li>
+          <li><b>Pinned sessions</b>: pin up to four (right-click a tab › Pin, or More › Pin) and
+          they stay side by side in one tab: two next to each other, three and four in two
+          rows. Settings › Appearance › Sessions: <b>Auto</b> shows them side by side on a screen
+          with 1600 × 900 or more of room and as ordinary tabs on a smaller one;
+          <b>Compact</b> always shows tabs, <b>Pinned</b> always the grid.</li>
+          <li><b>Toasts</b> in the corner for news that needs no click: connected, connection
+          lost, a transfer's progress (with Cancel) and how it ended; a saved file with Open,
+          Show in folder and Copy path; an error in red with Show log and Copy.</li>
+          <li><b>Menu bar</b> (File / Edit / View / Session / Themes / Help); the status bar's
+          chips show the log (red, with a count, when an error came while it was hidden), the
+          sessions open and the version.</li>
+          <li><b>View › Layout</b>: Standard (names beside the icons) or Compact (icons only,
+          slimmer rows), remembered.</li>
+          <li><b>Check updates</b> compares with PyPI and, for a pip-installed copy, updates in
+          place and reopens.</li>
+          <li>Two themes, Black and White (one look with ADB Central), in the Themes menu, which
+          also switches between them in one click; a desktop and Start-menu shortcut on first run.</li>
+        </ul>
+      </article>
+
+      <!-- EMBED -->
+      <article class="feature" id="embed">
+        <h3>Embedding the GUI in your own application</h3>
+        <p class="desc">The whole GUI can live inside another application and be driven from it,
+        whatever that application is written in. It looks and works exactly like the desktop
+        app, because it is the desktop app, running as a guest.</p>
+        <div class="mode"><span class="tag cli">Any toolkit, any language</span>
+          <div class="code"><pre><code>shellcentral-gui.exe --embed &lt;window handle&gt; --control stdio</code></pre></div>
+          <p class="muted">It fills that window and follows its size; you send
+          <code>{"id": 1, "cmd": "connect_ssh", "args": {…}}</code> and receive events such as
+          <code>session_connected</code>.</p></div>
+        <div class="mode"><span class="tag py">Python, no Qt needed</span>
+          <div class="code"><pre><code>from shellcentral.embed_client import ShellCentralProcess
+
+gui = ShellCentralProcess.launch(parent=frame.winfo_id())     # a Tk frame, a wx panel …
+session = gui.connect_ssh("10.0.0.5", username="root", password="…")
+gui.wait_for("session_connected", session)
+gui.send_line(session, "uname -a")</code></pre></div></div>
+        <div class="mode"><span class="tag py">PySide6 applications</span>
+          <div class="code"><pre><code>from shellcentral.gui import ShellCentralWidget
+
+central = ShellCentralWidget(parent=self, log_dock=False)
+tabs.addTab(central, "SSH")
+
+session = central.connect_ssh("10.0.0.5", username="root", password="…")
+session.connected.connect(lambda: session.send_line("uname -a"))</code></pre></div></div>
+        <p class="desc">It behaves like a native part of the host: its theme stays inside the
+        widget (or it takes the host's look with <code>theme="inherit"</code>), its shortcuts
+        only work while the focus is in it, it never quits the application, and it closes its
+        connections by itself when the application quits or the widget is deleted.
+        <a href="https://github.com/nvnkennedy/shellcentral/blob/main/EMBEDDING.md">EMBEDDING.md</a>
+        is the full reference, and
+        <a href="https://github.com/nvnkennedy/shellcentral/blob/main/examples/embed_demo.py">examples/embed_demo.py</a>
+        a complete host application.</p>
+      </article>
+
+      <!-- RESULTS -->
+      <article class="feature" id="results">
+        <h3>Results and errors</h3>
+        <div class="table-wrap"><table class="cmds">
+          <tr><th>Result</th><th>What it has</th></tr>
+          <tr><td><code>CommandResult</code></td><td><code>.exit_code</code>, <code>.stdout</code>, <code>.stderr</code>, <code>.text</code>, <code>.duration</code>, <code>.ok</code>, <code>.cancelled</code></td></tr>
+          <tr><td><code>TransferResult</code></td><td><code>.size_bytes</code>, <code>.duration</code>, <code>.human_speed</code>, <code>.files</code></td></tr>
+          <tr><td><code>OperationResult</code></td><td>the safe-mode wrapper: <code>bool(res)</code>, <code>.value</code>, <code>.error</code>, <code>.unwrap()</code></td></tr>
+        </table></div>
+        <p class="desc">Raise mode (the default) gives you typed exceptions to catch precisely:
+        <code>SSHConnectionError</code>, <code>SSHAuthenticationError</code>,
+        <code>SSHTimeoutError</code>, <code>SSHCommandError</code>, <code>SSHCancelledError</code>,
+        <code>SSHTransferError</code>, <code>SerialError</code> (with <code>SerialBusyError</code>
+        and <code>SerialMissingError</code>), <code>WinRMError</code>, <code>CredentialError</code>,
+        all under <code>SSHError</code>. Safe mode (<code>SSHHandler(cfg, safe=True)</code>) turns
+        every call into an <code>OperationResult</code> instead.</p>
+        <h4 class="sub">A real-world example</h4>
+        <p class="desc">A hardware-in-the-loop check that reboots a target through the RDP box's
+        serial port and waits for it to come back:</p>
+        <div class="code"><pre><code>from shellcentral import SSHHandler, SSHConfig
+
+def test_target_boots_clean(rdp_box, target):
+    jump = SSHConfig(host=rdp_box.ip, username=rdp_box.user, password=rdp_box.pw)
+    cfg  = SSHConfig(host=target.ip, username="root", jump_host=jump)
+    with SSHHandler(cfg, safe=True) as ssh:
+        ssh.serial_write("COM4", "reboot\n")
+        res = ssh.serial_stream("COM4", match=r"login:", stop_on_match=True,
+                                timeout=120, save_to="boot.log")
+        assert res["matched"], "target never reached the login prompt"
+        assert ssh.run("slog2info | grep -c FATAL").text.strip() == "0"</code></pre></div>
+      </article>
+
+    </div>
+  </section>
+
+  <section class="band closing">
+    <div class="wrap center">
+      <h2>Ready to try it?</h2>
+      <div class="cta">
+        <a class="btn btn-primary" data-rel="zip" href="https://github.com/nvnkennedy/shellcentral/releases/latest">Download for Windows</a>
+        <a class="btn btn-ghost" href="install.html">All install steps</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <span>Shell Central is written by Naveen Daniel Kennedy and released under GPL v3.</span>
+    <nav aria-label="Project">
+      <a href="https://github.com/nvnkennedy/shellcentral">GitHub</a>
+      <a href="https://pypi.org/project/shellcentral/">PyPI</a>
+      <a href="https://github.com/nvnkennedy/shellcentral/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/nvnkennedy/shellcentral/issues">Report a bug</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+<script src="rich.js"></script>
+</body>
+</html>

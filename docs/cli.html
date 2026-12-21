@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="white">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shell Central: CLI reference</title>
+<meta name="description" content="Every shellcentral command with its options and examples: remote commands, live logs, files over SFTP, serial ports, port forwarding, the OpenSSH setup, keys, credentials and saved sessions.">
+<link rel="icon" href="favicon.ico">
+<script>
+  (function () {
+    var d = document.documentElement, t = null;
+    try { t = localStorage.getItem("shc-theme"); } catch (e) {}
+    if (t !== "black" && t !== "white") {
+      t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "black" : "white";
+    }
+    d.setAttribute("data-theme", t);
+    d.className = "js";
+  })();
+</script>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html">
+      <img src="logo.png" alt="" width="32" height="32"><span>Shell Central</span>
+    </a>
+    <nav class="nav-links" aria-label="Site">
+      <a href="features.html">Features</a>
+      <a href="install.html">Install</a>
+      <a href="guide.html">Guide</a>
+      <a href="cli.html">CLI</a>
+      <a href="releases.html">Releases</a>
+      <a href="https://github.com/nvnkennedy/shellcentral">GitHub</a>
+    </nav>
+    <button class="theme-btn" type="button" id="theme-toggle" aria-label="Switch theme">
+      <svg class="ic-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+      <svg class="ic-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <section class="guide-hero">
+    <div class="wrap">
+      <h1>Command line</h1>
+      <p>Everything the <code>shellcentral</code> command can do. Every command that connects
+      to a host takes the <a href="#connection">connection options</a>, and
+      <code>--session NAME</code> (<code>-s</code>) uses a session saved in the GUI instead.
+      This page follows <a href="https://github.com/nvnkennedy/shellcentral/blob/main/CLI.md">CLI.md</a>,
+      which a test compares with the real parser.</p>
+      <input id="cli-search" class="cli-search" type="search"
+        placeholder="Find a command, for example serial, push or --json" aria-label="Find a command">
+      <p class="cli-count" id="cli-count"></p>
+      <div class="guide-toc">
+        <a href="#start">Getting started</a><a href="#conventions">Conventions</a>
+        <a href="#connection">Connection options</a><a href="#remote">Remote commands</a>
+        <a href="#serial">Serial</a><a href="#setup">Setup</a>
+        <a href="#keys">Keys and credentials</a><a href="#app">The app</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:30px">
+    <div class="wrap">
+
+      <article class="feature" id="start">
+        <h3>Getting started</h3>
+        <div class="code"><pre><code>shellcentral &lt;command&gt; [options]        # or: python -m shellcentral &lt;command&gt; [options]
+shellcentral --help                     # the command list
+shellcentral &lt;command&gt; --help           # one command's options
+shellcentral --version                  # or -V</code></pre></div>
+        <p class="desc">Installed entry points: <code>shellcentral</code> (this CLI), <code>shellcentral-gui</code>,
+        <code>shellcentral-setup</code>, <code>shellcentral-docs</code>, <code>shellcentral-shortcut</code>.</p>
+        <p class="desc">One command's options, as the command prints them:
+        <span data-run="help" data-run-label="Run shellcentral list-serial --help"></span></p>
+      </article>
+
+      <article class="feature" id="conventions">
+        <h3>Conventions</h3>
+        <h4 class="sub" id="credentials">Credentials</h4>
+        <p class="desc">A password is never taken from the command line (it would show up in the process list and the shell history). It comes from, in this order:</p>
+        <ol class="plain">
+          <li><code>--use-stored</code>: the OS credential vault (see <a href="#cmd-store-credential">store-credential</a>);</li>
+          <li><code>--password</code>: a hidden prompt;</li>
+          <li><code>--password-stdin</code>: one line read from standard input, for scripts;</li>
+          <li>the <code>SHELLCENTRAL_PASSWORD</code> environment variable;</li>
+          <li>the password stored with a saved session, when <code>--session</code> is used.</li>
+        </ol>
+        <p class="desc">With none of these, Shell Central logs in with your SSH key (<code>--key</code>, the SSH agent, or the default keys in <code>~/.ssh</code>) and, failing that, tries a blank password, which is what many lab targets use. <code>--passwordless</code> restricts it to keys.</p>
+        <p class="desc">A jump host's password comes from <code>SHELLCENTRAL_JUMP_PASSWORD</code> or, with <code>--session</code>, the session's own jump password, else the shared one from the GUI's Settings (also when <code>--jump-host</code> adds a jump host to a session saved without one).</p>
+        <div class="code"><pre><code>echo "$PW" | shellcentral run --host 10.0.0.5 --user root --password-stdin uname -a
+SHELLCENTRAL_PASSWORD=secret shellcentral run --host 10.0.0.5 --user root uname -a</code></pre></div>
+        <h4 class="sub" id="saved-sessions">Saved sessions</h4>
+        <p class="desc"><code>--session NAME</code> (or <code>-s NAME</code>) uses a session saved in the GUI: its host, port, user, key file, jump host, host-key setting and stored passwords. Any connection flag given as well overrides that one value. <a href="#cmd-sessions"><code>shellcentral sessions</code></a> lists the names.</p>
+        <div class="code"><pre><code>shellcentral run -s lab-qnx slog2info
+shellcentral pull -s lab-qnx /var/log/messages ./messages.txt</code></pre></div>
+        <h4 class="sub" id="json-output">JSON output</h4>
+        <p class="desc">Commands that print data take <code>--json</code> and then print one JSON document on standard output; progress and messages always go to standard error, so the output can be piped.</p>
+        <h4 class="sub" id="exit-codes">Exit codes</h4>
+        <div class="table-wrap"><table class="cmds">
+          <tr><th>Code</th><th>Meaning</th></tr>
+          <tr><td>0</td><td>success</td></tr>
+          <tr><td>1</td><td>the operation failed (cannot connect, wrong password, transfer error, …)</td></tr>
+          <tr><td>2</td><td>bad usage or a missing prerequisite (no target, unknown session)
+            <span data-run="no-target" data-run-label="Run without a target"></span>
+            <span data-run="no-session" data-run-label="Run with an unknown session"></span></td></tr>
+          <tr><td>130</td><td>interrupted with Ctrl+C</td></tr>
+          <tr><td>other</td><td><code>run</code> and <code>sudo</code> return the remote command's own exit code</td></tr>
+        </table></div>
+        <p class="desc">Expected failures print <code>ERROR: …</code> on standard error; they do not end in a traceback.</p>
+        <h4 class="sub" id="output-encoding">Output encoding</h4>
+        <p class="desc">Output that is redirected to a file or piped is written in the system's code page (cp1252 on most Windows PCs), so a program reading it decodes it as usual. A character that code page cannot hold, such as the <code>●</code> of <code>systemctl status</code> or the <code>�</code> a serial port shows for a garbled byte, is written as <code>?</code>; it never stops the command. Set <code>PYTHONUTF8=1</code> (or <code>PYTHONIOENCODING=utf-8</code>) to get UTF-8 with every character instead.</p>
+        <h4 class="sub" id="state-folder">State folder</h4>
+        <p class="desc">Saved sessions and settings live in <code>~/.shellcentral</code>. Set <code>SHELLCENTRAL_HOME</code> to use another folder.</p>
+      </article>
+
+      <article class="feature" id="connection">
+        <h3>Connection options</h3>
+        <p class="desc">Every command that connects to a host accepts these:</p>
+        <div class="table-wrap"><table class="cmds">
+          <tr><th>Option</th><th>Meaning</th></tr>
+          <tr><td><code>-s NAME</code>, <code>--session NAME</code></td><td>use a session saved in the GUI</td></tr>
+          <tr><td><code>--host HOST</code></td><td>host name or address (required unless <code>--session</code> is given)</td></tr>
+          <tr><td><code>--port PORT</code></td><td>SSH port, default 22</td></tr>
+          <tr><td><code>--user USER</code></td><td>login user</td></tr>
+          <tr><td><code>--domain DOMAIN</code></td><td>Windows domain, for <code>DOMAIN\user</code> logins</td></tr>
+          <tr><td><code>--key FILE</code></td><td>private key file</td></tr>
+          <tr><td><code>--password</code></td><td>prompt for the password</td></tr>
+          <tr><td><code>--password-stdin</code></td><td>read the password from standard input</td></tr>
+          <tr><td><code>--use-stored</code></td><td>read the password from the OS credential vault</td></tr>
+          <tr><td><code>--service NAME</code></td><td>credential-vault namespace, default <code>shellcentral</code></td></tr>
+          <tr><td><code>--passwordless</code></td><td>keys / agent only; never send a password</td></tr>
+          <tr><td><code>--jump-host HOST</code></td><td>connect through this jump host (bastion)</td></tr>
+          <tr><td><code>--jump-user USER</code></td><td>user on the jump host</td></tr>
+          <tr><td><code>--jump-port PORT</code></td><td>SSH port of the jump host, default 22</td></tr>
+          <tr><td><code>--host-key-policy POLICY</code></td><td><code>auto</code> (default: accept new keys, reject changed ones), <code>reject</code> (known hosts only), <code>warn</code>, or <code>ignore</code> (lab devices that get re-imaged)</td></tr>
+          <tr><td><code>--legacy</code></td><td>also offer old key-exchange and cipher algorithms (old ECUs)</td></tr>
+          <tr><td><code>--timeout SECONDS</code></td><td>how long a remote command may run</td></tr>
+          <tr><td><code>--no-fast-auth</code></td><td>probe keys and the agent even when a password is given</td></tr>
+          <tr><td><code>--json</code></td><td>machine-readable output</td></tr>
+        </table></div>
+      </article>
+
+      <article class="feature cli-group" id="remote">
+        <h3>Remote commands</h3>
+        <div class="cmd-block" data-cmd="run" id="cmd-run">
+          <h4><code>shellcentral run</code></h4>
+          <p class="desc">Run a command on the remote host. Its output is printed as it was produced (stdout to stdout, stderr to stderr) and its exit code becomes the exit code.</p>
+          <div class="code"><pre><code>shellcentral run --host 10.0.0.5 --user root uname -a
+shellcentral run --host 10.0.0.5 --user root "ls -l /tmp | head"
+shellcentral run -s lab-qnx --timeout 20 --json pidin info</code></pre></div>
+          <p class="desc">Arguments are joined with spaces, as <code>ssh</code> does. To keep a command's own quoting or to use pipes and <code>&amp;&amp;</code>, pass it as one quoted argument. A <code>--</code> before the command ends Shell Central's options and is not sent (<code>shellcentral run --host h -- ls -la</code>; the same goes for <code>sudo</code> and <code>stream</code>). With <code>--json</code> the result is <code>{command, exit_code, stdout, stderr, duration, host, started_at}</code>. A command still running after <code>--timeout</code> seconds is stopped and reported as an error.</p>
+          <p class="desc">Options: the <a href="#connection">connection options</a>.</p>
+        </div>
+        <div class="cmd-block" data-cmd="sudo" id="cmd-sudo">
+          <h4><code>shellcentral sudo</code></h4>
+          <p class="desc">Run a command through <code>sudo</code>. The connection's password is sent to sudo only if sudo asks for one, so it never appears in the output. The exit code is the command's.</p>
+          <div class="code"><pre><code>shellcentral sudo --host 10.0.0.5 --user admin --password mount -o remount,rw /</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--pty</code></td><td>allocate a terminal, for hosts whose sudoers has <code>requiretty</code></td></tr>
+          </table></div>
+          <p class="desc">Plus the <a href="#connection">connection options</a>.</p>
+        </div>
+        <div class="cmd-block" data-cmd="stream" id="cmd-stream">
+          <h4><code>shellcentral stream</code></h4>
+          <p class="desc">Run a command that keeps printing (<code>tail -f</code>, <code>journalctl -f</code>, <code>slog2info -w</code>) and show its lines live until it ends or you press Ctrl+C.</p>
+          <div class="code"><pre><code>shellcentral stream --host 10.0.0.5 --user root --match "error|fail" --save run.log slog2info -w
+shellcentral stream -s lab-qnx --match "login:" --stop-on-match "cat /dev/ser1"</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--match REGEX</code></td><td>count the lines that match (reported at the end)</td></tr>
+            <tr><td><code>--save FILE</code></td><td>also append every line to this local file</td></tr>
+            <tr><td><code>--stop-on-match</code></td><td>stop as soon as a line matches</td></tr>
+          </table></div>
+          <p class="desc">Plus the <a href="#connection">connection options</a>.</p>
+        </div>
+        <div class="cmd-block" data-cmd="info" id="cmd-info">
+          <h4><code>shellcentral info</code></h4>
+          <p class="desc">Connect and report what kind of system the host is (<code>linux</code> or <code>windows</code>).</p>
+          <div class="code"><pre><code>shellcentral info --host 10.0.0.5 --user root --json</code></pre></div>
+          <p class="desc">Options: the <a href="#connection">connection options</a>.</p>
+        </div>
+        <div class="cmd-block" data-cmd="ls" id="cmd-ls">
+          <h4><code>shellcentral ls</code></h4>
+          <p class="desc">List a remote folder over SFTP: permissions, size, modification time, name, folders first. The path defaults to the login folder.</p>
+          <div class="code"><pre><code>shellcentral ls --host 10.0.0.5 --user root /var/log
+shellcentral ls -s lab-qnx --json /tmp</code></pre></div>
+          <p class="desc">Options: the <a href="#connection">connection options</a>.</p>
+        </div>
+        <div class="cmd-block" data-cmd="push" id="cmd-push">
+          <h4><code>shellcentral push</code></h4>
+          <p class="desc">Upload a file, or a folder with <code>--recursive</code>, over SFTP. Missing remote folders are created.</p>
+          <div class="code"><pre><code>shellcentral push --host 10.0.0.5 --user root app.bin /opt/app/app.bin
+shellcentral push -s lab-qnx --recursive ./build /tmp/build</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--recursive</code></td><td>upload a folder and everything in it</td></tr>
+          </table></div>
+          <p class="desc">Plus the <a href="#connection">connection options</a>.</p>
+        </div>
+        <div class="cmd-block" data-cmd="pull" id="cmd-pull">
+          <h4><code>shellcentral pull</code></h4>
+          <p class="desc">Download a file, or a folder with <code>--recursive</code>, over SFTP. A download that fails part-way does not leave a partial file behind.</p>
+          <div class="code"><pre><code>shellcentral pull --host 10.0.0.5 --user root /var/log/messages ./messages.txt
+shellcentral pull -s lab-qnx --recursive /var/log ./logs</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--recursive</code></td><td>download a folder and everything in it</td></tr>
+          </table></div>
+          <p class="desc">Plus the <a href="#connection">connection options</a>.</p>
+        </div>
+        <div class="cmd-block" data-cmd="forward" id="cmd-forward">
+          <h4><code>shellcentral forward</code></h4>
+          <p class="desc">Open a local port that leads, through the SSH connection, to a host and port reachable from the remote side (<code>ssh -L</code>). It runs until Ctrl+C or until the connection drops.</p>
+          <div class="code"><pre><code>shellcentral forward --host gateway --user me --local-port 8080 --to-host 192.168.7.2 --to-port 80</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--local-port PORT</code></td><td>the port to open on this machine</td></tr>
+            <tr><td><code>--to-host HOST</code></td><td>the destination, as seen from the SSH server</td></tr>
+            <tr><td><code>--to-port PORT</code></td><td>the destination port</td></tr>
+          </table></div>
+          <p class="desc">Plus the <a href="#connection">connection options</a>.</p>
+        </div>
+        <div class="cmd-block" data-cmd="copy-id" id="cmd-copy-id">
+          <h4><code>shellcentral copy-id</code></h4>
+          <p class="desc">Add a public key to the remote account's <code>~/.ssh/authorized_keys</code>, so later logins need no password (<code>ssh-copy-id</code>). For Linux / QNX hosts.</p>
+          <div class="code"><pre><code>shellcentral copy-id --host 10.0.0.5 --user root --password
+shellcentral copy-id -s lab-qnx --public-key ~/.ssh/lab.pub</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--public-key FILE</code></td><td>the <code>.pub</code> file; default <code>~/.ssh/id_ed25519.pub</code>, then <code>~/.ssh/id_rsa.pub</code></td></tr>
+          </table></div>
+          <p class="desc">Plus the <a href="#connection">connection options</a>.</p>
+        </div>
+      </article>
+
+      <article class="feature cli-group" id="serial">
+        <h3>Serial</h3>
+        <div class="cmd-block" data-cmd="list-serial" id="cmd-list-serial">
+          <h4><code>shellcentral list-serial</code></h4>
+          <p class="desc">List the serial / COM ports on this machine.</p>
+          <div class="code"><pre><code>shellcentral list-serial
+shellcentral list-serial --json</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--json</code></td><td>machine-readable output</td></tr>
+          </table></div>
+        </div>
+        <div class="cmd-block" data-cmd="serial-monitor" id="cmd-serial-monitor">
+          <h4><code>shellcentral serial-monitor</code></h4>
+          <p class="desc">Show what arrives on a local serial port, live, until Ctrl+C.</p>
+          <div class="code"><pre><code>shellcentral serial-monitor --port COM5 --baud 115200 --match "login:" --save console.log</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--port PORT</code></td><td>the port, e.g. <code>COM5</code> or <code>/dev/ttyUSB0</code></td></tr>
+            <tr><td><code>--baud RATE</code></td><td>baud rate, default 115200</td></tr>
+            <tr><td><code>--match REGEX</code></td><td>count the lines that match</td></tr>
+            <tr><td><code>--save FILE</code></td><td>also append every line to this local file</td></tr>
+            <tr><td><code>--stop-on-match</code></td><td>stop as soon as a line matches</td></tr>
+            <tr><td><code>--timeout SECONDS</code></td><td>stop after this long</td></tr>
+          </table></div>
+        </div>
+        <div class="cmd-block" data-cmd="serial-ssh" id="cmd-serial-ssh">
+          <h4><code>shellcentral serial-ssh</code></h4>
+          <p class="desc">Monitor a serial port that is plugged into the <i>remote</i> machine, over SSH. The command's own reader on that machine is stopped when it ends. A port that another program, or a Shell Central session in the GUI, holds is not taken: the command says it cannot open it. <code>--force</code> first stops a stale Shell Central reader of the port (one an earlier run left behind on Windows), never another program.</p>
+          <div class="code"><pre><code>shellcentral serial-ssh --host rdp-box --user me --password --device COM4 --baud 115200
+shellcentral serial-ssh -s rdp-box --device COM4 --send "reset" --match "U-Boot" --stop-on-match</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--device PORT</code></td><td>the remote port, e.g. <code>COM4</code> or <code>/dev/ser1</code></td></tr>
+            <tr><td><code>--baud RATE</code></td><td>baud rate, default 115200</td></tr>
+            <tr><td><code>--match REGEX</code></td><td>count the lines that match</td></tr>
+            <tr><td><code>--save FILE</code></td><td>also append every line to this local file</td></tr>
+            <tr><td><code>--stop-on-match</code></td><td>stop as soon as a line matches</td></tr>
+            <tr><td><code>--send TEXT</code></td><td>write this line to the port before monitoring</td></tr>
+            <tr><td><code>--force</code></td><td>first stop a stale Shell Central reader holding the port (Windows)</td></tr>
+          </table></div>
+          <p class="desc">Plus the <a href="#connection">connection options</a>.</p>
+        </div>
+        <div class="cmd-block" data-cmd="scan-ports" id="cmd-scan-ports">
+          <h4><code>shellcentral scan-ports</code></h4>
+          <p class="desc">List the serial ports on the remote machine (COM ports with their friendly names on Windows, device nodes on Linux / QNX).</p>
+          <div class="code"><pre><code>shellcentral scan-ports --host rdp-box --user me --password
+shellcentral scan-ports -s rdp-box --json</code></pre></div>
+          <p class="desc">Options: the <a href="#connection">connection options</a>.</p>
+        </div>
+      </article>
+
+      <article class="feature cli-group" id="setup">
+        <h3>Setup</h3>
+        <div class="cmd-block" data-cmd="setup-server" id="cmd-setup-server">
+          <h4><code>shellcentral setup-server</code></h4>
+          <p class="desc">Install and start OpenSSH Server on <i>this</i> Windows machine from the copy bundled with Shell Central (no internet needed), and open the firewall. Windows asks for Administrator rights.</p>
+          <div class="code"><pre><code>shellcentral setup-server
+shellcentral setup-server --port 2222</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--port PORT</code></td><td>the port sshd should listen on, default 22</td></tr>
+            <tr><td><code>--install-pip</code></td><td>also install Shell Central with pip on this machine</td></tr>
+          </table></div>
+        </div>
+        <div class="cmd-block" data-cmd="install-ssh-remote" id="cmd-install-ssh-remote">
+          <h4><code>shellcentral install-ssh-remote</code></h4>
+          <p class="desc">Install OpenSSH Server on <i>another</i> Windows machine over WinRM, uploading the bundled copy. The account must be a local administrator there, and WinRM must be reachable. The password comes from <code>--use-stored</code>, <code>--password</code> or <code>--password-stdin</code> (see <a href="#credentials">Credentials</a>); without one of them it is asked for with a hidden prompt. <code>SHELLCENTRAL_PASSWORD</code> is used only when there is no terminal to ask on (a script, CI): it is usually set for the SSH targets, and a wrong password sent to a domain account counts toward locking it. With no password and no terminal the command stops with exit code 2. Where the password came from is printed on standard error.</p>
+          <p class="desc">The install step is stopped after <code>--timeout</code> seconds (default 600), each smaller step (a probe, the upload) after two minutes, and reported as an error. A failure names its step and the remote PC's own words. If nothing answers on the WinRM port, the command says so within seconds.</p>
+          <div class="code"><pre><code>shellcentral install-ssh-remote --host 10.0.0.9 --user admin --domain CORP
+echo "$PW" | shellcentral install-ssh-remote --host 10.0.0.9 --user admin --password-stdin</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--host HOST</code></td><td>the machine to install on</td></tr>
+            <tr><td><code>--user USER</code></td><td>a local-administrator account on it</td></tr>
+            <tr><td><code>--domain DOMAIN</code></td><td>Windows domain of that account</td></tr>
+            <tr><td><code>--ssh-port PORT</code></td><td>the port sshd should listen on, default 22</td></tr>
+            <tr><td><code>--winrm-port PORT</code></td><td>WinRM port, default 5985</td></tr>
+            <tr><td><code>--password</code></td><td>prompt for the password</td></tr>
+            <tr><td><code>--password-stdin</code></td><td>read the password from standard input</td></tr>
+            <tr><td><code>--use-stored</code></td><td>read the password from the OS credential vault</td></tr>
+            <tr><td><code>--service NAME</code></td><td>credential-vault namespace, default <code>shellcentral</code></td></tr>
+            <tr><td><code>--timeout SECONDS</code></td><td>how long the remote install step may run, default 600</td></tr>
+          </table></div>
+        </div>
+        <div class="cmd-block" data-cmd="diagnose" id="cmd-diagnose">
+          <h4><code>shellcentral diagnose</code></h4>
+          <p class="desc">Check whether a host's SSH port can be reached, without logging in. Exit code 0 if it can, 1 if not; the message says whether the host looks up but has no SSH server.</p>
+          <div class="code"><pre><code>shellcentral diagnose --host 10.0.0.5
+shellcentral diagnose --host 10.0.0.5 --port 2222 --json</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--host HOST</code></td><td>the host to probe</td></tr>
+            <tr><td><code>--port PORT</code></td><td>its SSH port, default 22</td></tr>
+            <tr><td><code>--json</code></td><td>machine-readable output</td></tr>
+          </table></div>
+        </div>
+      </article>
+
+      <article class="feature cli-group" id="keys">
+        <h3>Keys and credentials</h3>
+        <div class="cmd-block" data-cmd="store-credential" id="cmd-store-credential">
+          <h4><code>shellcentral store-credential</code></h4>
+          <p class="desc">Save a password in the OS credential vault (Windows Credential Manager, macOS Keychain, Secret Service) for <code>--use-stored</code>. The password is asked for with a hidden prompt.</p>
+          <div class="code"><pre><code>shellcentral store-credential --user root --host 10.0.0.5
+shellcentral run --host 10.0.0.5 --user root --use-stored uname -a</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--user USER</code></td><td>the account</td></tr>
+            <tr><td><code>--domain DOMAIN</code></td><td>Windows domain of the account</td></tr>
+            <tr><td><code>--host HOST</code></td><td>store it for this host only (recommended); without it, one entry is shared by every host for that user</td></tr>
+            <tr><td><code>--service NAME</code></td><td>vault namespace, default <code>shellcentral</code></td></tr>
+          </table></div>
+        </div>
+        <div class="cmd-block" data-cmd="keygen" id="cmd-keygen">
+          <h4><code>shellcentral keygen</code></h4>
+          <p class="desc">Generate an RSA key pair: the private key at the given path and the public key next to it as <code>&lt;path&gt;.pub</code>. The public key line is printed.</p>
+          <div class="code"><pre><code>shellcentral keygen ~/.ssh/lab
+shellcentral copy-id --host 10.0.0.5 --user root --password --public-key ~/.ssh/lab.pub
+shellcentral run --host 10.0.0.5 --user root --key ~/.ssh/lab uname -a</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--bits N</code></td><td>key size, default 3072</td></tr>
+            <tr><td><code>--comment TEXT</code></td><td>the comment at the end of the public key, default <code>shellcentral</code></td></tr>
+            <tr><td><code>--passphrase-stdin</code></td><td>read a passphrase for the key from standard input</td></tr>
+            <tr><td><code>--force</code></td><td>overwrite an existing key file</td></tr>
+          </table></div>
+        </div>
+        <div class="cmd-block" data-cmd="sessions" id="cmd-sessions">
+          <h4><code>shellcentral sessions</code></h4>
+          <p class="desc">List the sessions saved in the GUI. Their names work with <code>--session</code>.</p>
+          <div class="code"><pre><code>shellcentral sessions
+shellcentral sessions --json</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--json</code></td><td>machine-readable output</td></tr>
+          </table></div>
+        </div>
+        <div class="cmd-block" data-cmd="settings" id="cmd-settings">
+          <h4><code>shellcentral settings</code></h4>
+          <p class="desc">List, read or change the GUI's settings. The GUI need not run, and no PySide6 is needed; one that runs takes a change in when it next reads its settings.</p>
+          <div class="code"><pre><code>shellcentral settings                              # all of them, as `settings list`
+shellcentral settings get term_font_size
+shellcentral settings set term_font_size 12
+shellcentral settings set highlight_keywords off
+shellcentral settings set machines '[{"name": "Lab", "host": "10.0.0.20"}]'
+shellcentral settings set jump_password            # asks for it</code></pre></div>
+          <p class="desc">Recorded runs:
+            <span data-run="settings-get" data-run-label="settings get term_font_size"></span>
+            <span data-run="settings-bad" data-run-label="a wrong value"></span>
+            <span data-run="settings-secret" data-run-label="a password as an argument"></span></p>
+          <p class="desc">A value is checked as in the Settings dialog; a wrong one changes nothing and ends with exit code 2. A password is never printed (<code>(set)</code> or <code>(not set)</code>) and not taken as an argument, where other programs could read it.</p>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--json</code></td><td>machine-readable output</td></tr>
+            <tr><td><code>--password-stdin</code></td><td><code>set</code>: read the password from standard input</td></tr>
+          </table></div>
+        </div>
+      </article>
+
+      <article class="feature cli-group" id="app">
+        <h3>The app</h3>
+        <div class="cmd-block" data-cmd="gui" id="cmd-gui">
+          <h4><code>shellcentral gui</code></h4>
+          <p class="desc">Open the graphical app. Same as the <code>shellcentral-gui</code> entry point (and the bundled <code>shellcentral-gui.exe</code>, which takes the same options).</p>
+          <p class="desc">The options make it run inside another application, whatever its UI toolkit (<a href="https://github.com/nvnkennedy/shellcentral/blob/main/EMBEDDING.md">EMBEDDING.md</a> has the protocol and examples):</p>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--embed WINDOW</code></td><td>native handle of the window to live in (an HWND on Windows, decimal or <code>0x…</code>); Shell Central fills it and follows its size</td></tr>
+            <tr><td><code>--control stdio</code></td><td>take commands and send events as JSON lines on stdin / stdout</td></tr>
+            <tr><td><code>--hide PARTS</code></td><td>comma-separated parts not to show: <code>menu_bar</code>, <code>ribbon</code>, <code>sidebar</code>, <code>log_dock</code>, <code>status_bar</code>, <code>home</code></td></tr>
+            <tr><td><code>--theme NAME</code></td><td>a theme name, or <code>inherit</code> for no Shell Central styling</td></tr>
+            <tr><td><code>--hosting child|owned</code></td><td>with <code>--embed</code>: a child window of that one (the default), or a window of its own kept exactly over it (Windows)</td></tr>
+            <tr><td><code>--frameless</code></td><td>without <code>--embed</code>: a frameless window, hidden until the host places and shows it</td></tr>
+            <tr><td><code>--layout standard|compact</code></td><td>View › Layout, for this run</td></tr>
+            <tr><td><code>--font-family NAME</code>, <code>--font-size POINTS</code></td><td>the font of Shell Central's own text (8 to 12 points), for this run; the terminals keep theirs</td></tr>
+          </table></div>
+          <p class="desc"><code>--hide</code> and <code>--theme</code> need <code>--embed</code> or <code>--control</code>.</p>
+          <div class="code"><pre><code>shellcentral-gui --embed 0x1A2B3C --control stdio --hide log_dock</code></pre></div>
+        </div>
+        <div class="cmd-block" data-cmd="docs" id="cmd-docs">
+          <h4><code>shellcentral docs</code></h4>
+          <p class="desc">Open the documentation in a browser. Same as <code>shellcentral-docs</code>.</p>
+        </div>
+        <div class="cmd-block" data-cmd="shortcut" id="cmd-shortcut">
+          <h4><code>shellcentral shortcut</code></h4>
+          <p class="desc">Create the Desktop and Start-Menu shortcuts (Windows). Same as <code>shellcentral-shortcut</code>.</p>
+        </div>
+        <div class="cmd-block" data-cmd="check-update" id="cmd-check-update">
+          <h4><code>shellcentral check-update</code></h4>
+          <p class="desc">Compare the installed version with the latest release on PyPI. Exit code 1 if PyPI could not be reached.</p>
+          <div class="code"><pre><code>shellcentral check-update
+shellcentral check-update --json</code></pre></div>
+          <div class="table-wrap"><table class="cmds">
+            <tr><th>Option</th><th>Meaning</th></tr>
+            <tr><td><code>--json</code></td><td>machine-readable output: <code>{installed, latest, update_available}</code></td></tr>
+          </table></div>
+        </div>
+        <div class="cmd-block" data-cmd="version" id="cmd-version">
+          <h4><code>shellcentral version</code></h4>
+          <p class="desc">Print the version. Same as <code>shellcentral --version</code>.</p>
+        </div>
+      </article>
+
+      <p class="no-match" id="no-match">No command matches. Try a shorter word.</p>
+
+    </div>
+  </section>
+
+  <section class="band closing">
+    <div class="wrap center">
+      <h2>Prefer clicking?</h2>
+      <div class="cta">
+        <a class="btn btn-primary" data-rel="zip" href="https://github.com/nvnkennedy/shellcentral/releases/latest">Download for Windows</a>
+        <a class="btn btn-ghost" href="guide.html">Usage guide</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <span>Shell Central is written by Naveen Daniel Kennedy and released under GPL v3.</span>
+    <nav aria-label="Project">
+      <a href="https://github.com/nvnkennedy/shellcentral">GitHub</a>
+      <a href="https://pypi.org/project/shellcentral/">PyPI</a>
+      <a href="https://github.com/nvnkennedy/shellcentral/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/nvnkennedy/shellcentral/issues">Report a bug</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+<script src="rich.js"></script>
+<script>
+  // live command search: hide the commands (and whole groups) that do not match
+  const input = document.getElementById("cli-search");
+  const rows = Array.from(document.querySelectorAll(".cmd-block[data-cmd]"));
+  const groups = Array.from(document.querySelectorAll(".cli-group"));
+  const count = document.getElementById("cli-count");
+  const noMatch = document.getElementById("no-match");
+  function filter() {
+    const q = input.value.trim().toLowerCase();
+    let shown = 0;
+    rows.forEach(function (row) {
+      const hit = !q || row.textContent.toLowerCase().indexOf(q) >= 0;
+      row.hidden = !hit;
+      if (hit) shown++;
+    });
+    groups.forEach(function (group) {
+      group.hidden = !!q && !group.querySelector(".cmd-block[data-cmd]:not([hidden])");
+    });
+    count.textContent = q ? shown + " of " + rows.length + " commands" : rows.length + " commands";
+    noMatch.style.display = q && !shown ? "block" : "none";
+  }
+  input.addEventListener("input", filter);
+  filter();
+</script>
+</body>
+</html>

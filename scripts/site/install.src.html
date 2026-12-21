@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="white">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shell Central: install</title>
+<meta name="description" content="Install Shell Central as a Windows app or with pip, on Windows, Linux and macOS: what the first run does, the first connection, an SSH server on a Windows PC, updating, building from source and moving over from TurboSSH.">
+<link rel="icon" href="favicon.ico">
+@@HEAD@@
+</head>
+<body>
+
+@@NAV@@
+
+<main>
+  <section class="guide-hero">
+    <div class="wrap">
+      <h1>Install</h1>
+      <p>Two ways, and both give you the full GUI: the Windows app, which needs no Python,
+      or the pip package, which also gives you the CLI and the Python library. The current
+      version is <b data-rel="ver">1.7.0</b><span data-rel="date"> from 21 December 2026</span>.</p>
+      <div class="guide-toc">
+        <a href="#windows">Windows app</a><a href="#pip">With pip</a><a href="#first-session">A first session</a>
+        <a href="#first-connection">First connection</a><a href="#ssh-server">An SSH server on Windows</a>
+        <a href="#check">Check the setup</a><a href="#update">Update</a>
+        <a href="#turbossh">Coming from TurboSSH</a>
+        <a href="#source">From source</a><a href="#get">Where the files are</a>
+      </div>
+      <div class="ospick" id="ospick">
+        <span>Your system</span>
+        <div class="seg" role="group" aria-label="Your system">
+          <button type="button" data-os-set="windows">Windows</button>
+          <button type="button" data-os-set="linux">Linux</button>
+          <button type="button" data-os-set="macos">macOS</button>
+        </div>
+        <small id="os-note"></small>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+
+      <article class="feature" id="windows">
+        <h3>Windows app, no Python needed</h3>
+        <p class="desc" data-os="linux macos">The app download is for Windows. On Linux and
+        macOS, install <a href="#pip">with pip</a>. This is what Windows users get:</p>
+        <ol class="stepline">
+          <li><b>Download</b><span><code data-rel="zipname">ShellCentral-1.7.0-win64.zip</code></span></li>
+          <li><b>Unzip</b><span>into a folder of its own</span></li>
+          <li><b>Double-click</b><span><code>shellcentral-gui.exe</code></span></li>
+        </ol>
+        <div class="firstrun" id="firstrun">
+          <div class="fr-bar"><span>shellcentral-gui.exe, first run</span><button type="button" id="fr-play">Double-click it</button></div>
+          <div class="fr-body">
+            <ul class="fr-steps">
+              <li>Desktop shortcut<span>added</span></li>
+              <li>Start-menu shortcut<span>added</span></li>
+              <li>Documentation<span>opened in the browser, this once</span></li>
+            </ul>
+            <div class="fr-start">
+              <h4><img src="logo.png" alt="" width="26" height="26">Shell Central</h4>
+              <a href="#first-connection">New SSH session<small>Host, user, password or key</small></a>
+              <a href="#first-connection">New serial session<small>A COM port, here or over SSH</small></a>
+              <a href="#first-connection">PowerShell<small>A terminal on this PC</small></a>
+              <a href="#first-connection">Command Prompt<small>A terminal on this PC</small></a>
+              <a href="#first-connection">As admin<small>A shell as administrator</small></a>
+              <a href="#ssh-server">Set up SSH server<small>On this PC or a remote one</small></a>
+            </div>
+          </div>
+        </div>
+        <p class="try-note">A sketch of the first run. The tiles are those of the app's start page.</p>
+        <p class="desc after">The first run adds a Desktop and a Start-menu shortcut and opens
+        the documentation once. Both can be turned off beforehand:
+        <code>make_shortcut_first_run</code> and <code>open_docs_first_run</code> are settings.</p>
+        <p><a class="btn btn-solid" data-rel="zip" href="https://github.com/nvnkennedy/shellcentral/releases/latest">
+          Download for Windows <small data-rel="size">68 MB</small></a></p>
+      </article>
+
+      <article class="feature" id="pip">
+        <h3>With pip: library, CLI and GUI</h3>
+        <p class="desc">Shell Central is on PyPI. It needs Python 3.8 or newer. Paramiko, scp,
+        pyserial, keyring, pywinrm and pyte come along automatically.</p>
+        <div class="code"><button class="copy" type="button" data-copy="pip install shellcentral">Copy</button>
+<pre><code>pip install shellcentral</code></pre></div>
+        <p class="desc">Then use any of these:</p>
+        <div class="table-wrap">
+          <table class="cmds">
+            <tr><th>You type</th><th>You get</th></tr>
+            <tr><td><code>shellcentral-gui</code></td><td>The app.</td></tr>
+            <tr><td><code>shellcentral &lt;command&gt;</code></td><td>The CLI. <a href="cli.html">All commands</a>.</td></tr>
+            <tr><td><code>import shellcentral</code></td><td>The Python library. <a href="guide.html">Examples for every feature</a>.</td></tr>
+          </table>
+        </div>
+        <p class="desc" data-os="windows"><b>On Windows</b> pip installs PySide6 (its Essentials wheel)
+        with it, and the GUI runs from source. The Desktop and Start-menu shortcuts start the
+        GUI's own Windows build, which ships in the package: it is unpacked once per version,
+        the first time, to <code>%LOCALAPPDATA%\Shell Central\</code>.</p>
+        <ul class="points" data-os="windows">
+          <li>Where PySide6 has no wheel for your Python (ARM64 Windows with Python 3.8),
+          <code>shellcentral-gui</code> runs that build too.</li>
+          <li>On 32-bit Python and on a free-threaded Python (3.13t, 3.14t), which have no PySide6
+          wheels either, a plain <code>pip install shellcentral</code> quietly picks 1.0.0, the last
+          version without PySide6. Install with <code>pip install --no-deps shellcentral</code> and
+          the dependencies in <code>requirements.txt</code> but PySide6. The shortcuts and
+          <code>shellcentral-gui</code> then run the bundled build.</li>
+        </ul>
+        <p class="desc" data-os="linux macos"><b>On Linux and macOS</b>, for the GUI, add the GUI extra:</p>
+        <div class="code" data-os="linux macos"><button class="copy" type="button" data-copy='pip install "shellcentral[gui]"'>Copy</button>
+<pre><code>pip install "shellcentral[gui]"</code></pre></div>
+        <p><a class="btn btn-line" href="https://pypi.org/project/shellcentral/">shellcentral on PyPI</a></p>
+      </article>
+
+      <article class="feature" id="first-session">
+        <h3>A first session</h3>
+        <p class="desc">Recorded on Windows from Shell Central 1.7.0, right after the install: no
+        session is saved yet and no serial port is plugged in. Lines in amber went to standard error.</p>
+        <div class="con replay">
+          <div class="con-bar"><label>PowerShell</label><button type="button" class="push" id="replay-again">Replay</button></div>
+          <pre class="con-out" id="replay-out"></pre>
+        </div>
+      </article>
+
+      <article class="feature" id="first-connection">
+        <h3>The first connection</h3>
+        <p class="desc">A connection is the starting point for everything. Direct, through a jump
+        host, or to old gear that needs deprecated crypto.</p>
+        <div class="mode"><span class="tag gui">GUI</span>
+          <ol class="steps">
+            <li>Click <b>New session</b> › <b>New SSH session…</b> in the tab row, or type
+            <code>user@host</code> in <b>Quick connect</b>, top right, and press Enter.</li>
+            <li>Fill in <b>Host</b>, <b>User</b>, <b>Password</b>. Tick <b>Connect through a jump
+            host</b> if you need one.</li>
+            <li>Tick <b>Enable legacy algorithms</b> for old ECUs, or leave <b>Ignore host key</b>
+            on for lab boxes.</li>
+            <li>Click <b>OK</b>. It is saved, connects and opens a terminal tab.</li>
+          </ol>
+        </div>
+        <div class="mode"><span class="tag cli">CLI</span>
+          <div class="code"><pre><code>shellcentral diagnose --host 10.0.0.5       # is the SSH port reachable?
+shellcentral run --host 10.0.0.5 --user root --password uname -a
+shellcentral run -s my-saved-session uname -a      # a session saved in the GUI</code></pre></div>
+        </div>
+        <div class="mode"><span class="tag py">Python</span>
+          <div class="code"><pre><code>from shellcentral import SSHHandler, SSHConfig
+
+with SSHHandler(SSHConfig(host="192.168.1.50", username="root", password="…")) as ssh:
+    print(ssh.run("uname -a").text)</code></pre></div>
+        </div>
+        <p class="desc">The <a href="guide.html#connect">usage guide</a> goes on from here.</p>
+      </article>
+
+      <article class="feature" id="ssh-server">
+        <h3>An SSH server on a Windows PC</h3>
+        <p class="desc">The RDP box often does not have SSH yet, and corporate networks block the
+        Windows Update path that would install it. Shell Central bundles the OpenSSH binaries
+        (ARM64, x64, x86) and installs them with zero downloads. It is a one-time install:
+        <code>sshd</code> is registered as an automatic service.</p>
+        <div class="mode"><span class="tag gui">GUI</span>
+          <p class="step"><b>New session</b> › <b>Set up SSH server</b> › <b>This PC</b>, or
+          <b>A remote machine (WinRM)</b>. A window shows progress, and the GUI tells you when
+          <code>sshd</code> is listening, or which step failed and what Windows said.</p>
+        </div>
+        <div class="mode"><span class="tag cli">CLI</span>
+          <div class="code"><pre><code># on the machine itself: self-elevates, installs and starts sshd,
+# opens the firewall, fixes host keys
+shellcentral-setup
+
+# on a remote machine, from your laptop, over WinRM
+shellcentral install-ssh-remote --host 10.0.0.20 --user "CORP\\myuser"</code></pre></div>
+        </div>
+        <p class="desc">The remote way needs WinRM reachable on the target and a local-admin
+        account on it. Where a company policy stops PowerShell scripts, the setup says so and
+        changes nothing.</p>
+      </article>
+
+      <article class="feature" id="check">
+        <h3>Check the setup</h3>
+        <div class="code"><pre><code>shellcentral --version          # the installed version
+shellcentral list-serial        # the serial / COM ports on this machine
+shellcentral sessions           # the sessions saved in the GUI
+shellcentral check-update       # compare with the latest release on PyPI</code></pre></div>
+        <p class="desc">Saved sessions and settings live in <code>~/.shellcentral</code>. Set
+        <code>SHELLCENTRAL_HOME</code> to use another folder.</p>
+      </article>
+
+      <article class="feature" id="update">
+        <h3>Update</h3>
+        <div class="mode"><span class="tag gui">GUI</span>
+          <p class="step"><b>Help</b> › <b>Check for updates…</b> compares with PyPI and, for a
+          pip-installed copy, updates in place and reopens. The Windows app from the zip is not
+          managed by pip, so it names the releases page to download the new version from.</p>
+        </div>
+        <div class="mode"><span class="tag cli">CLI</span>
+          <div class="code"><pre><code>shellcentral check-update       # is a newer version on PyPI?
+pip install -U shellcentral     # get it</code></pre></div>
+        </div>
+        <p class="desc">What changed in each version is on the <a href="releases.html">releases page</a>.</p>
+      </article>
+
+      <article class="feature" id="turbossh">
+        <h3>Coming from TurboSSH</h3>
+        <p class="desc">Shell Central is the successor of TurboSSH, as a new project. TurboSSH is
+        archived and gets no more updates. Shell Central keeps its own settings and saved sessions
+        in <code>~/.shellcentral</code>, so it starts empty and both can be installed side by side.</p>
+        <div class="table-wrap">
+          <table class="cmds">
+            <tr><th>TurboSSH</th><th>Shell Central</th></tr>
+            <tr><td><code>pip install turbossh</code></td><td><code>pip install shellcentral</code></td></tr>
+            <tr><td><code>import turbossh</code></td><td><code>import shellcentral</code></td></tr>
+            <tr><td><code>turbossh…</code> commands</td><td><code>shellcentral…</code> commands</td></tr>
+            <tr><td><code>TurboSSHWidget</code>, <code>TurboSSHProcess</code></td><td><code>ShellCentralWidget</code>, <code>ShellCentralProcess</code></td></tr>
+            <tr><td><code>TURBOSSH_…</code> environment variables</td><td><code>SHELLCENTRAL_…</code> environment variables</td></tr>
+          </table>
+        </div>
+      </article>
+
+      <article class="feature" id="source">
+        <h3>Build from source</h3>
+        <div class="code"><pre><code>git clone https://github.com/nvnkennedy/shellcentral
+cd shellcentral
+python -m venv .venv &amp;&amp; . .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -e ".[gui,test]"                      # gui: PySide6 off Windows
+python -m pytest -q                               # the test suite
+python scripts/build_exe.py                       # the Windows app, zipped</code></pre></div>
+        <p class="desc">Building requires Python 3.9 or newer. The published wheel still runs
+        on 3.8. <a href="https://github.com/nvnkennedy/shellcentral/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>
+        has the rest.</p>
+      </article>
+
+      <article class="feature" id="get">
+        <h3>Where the files are</h3>
+        <p class="desc">Every release is on GitHub with three files: the Windows app as a
+        zip, the wheel, and the source package. The wheel and the source package are on
+        PyPI too.</p>
+        <div class="cta">
+          <a class="btn btn-solid" href="https://github.com/nvnkennedy/shellcentral/releases">Releases on GitHub</a>
+          <a class="btn btn-line" href="https://pypi.org/project/shellcentral/">shellcentral on PyPI</a>
+          <a class="btn btn-line" href="releases.html">Release notes on this site</a>
+        </div>
+      </article>
+
+    </div>
+  </section>
+</main>
+
+@@FOOT@@
+
+<script src="site.js"></script>
+<script src="rich.js"></script>
+</body>
+</html>

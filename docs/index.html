@@ -1,602 +1,320 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="white">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Shell Central — SSH, serial &amp; SFTP for embedded work</title>
-<meta name="description" content="A Paramiko-based SSH / serial / SFTP toolkit you can use as a Python library, a CLI, or a desktop GUI. Native serial-over-RDP, offline OpenSSH install, and a real VT100 terminal with keyword highlighting.">
-<link rel="icon" href="favicon.ico" sizes="16x16 24x24 32x32 48x48">
-<link rel="apple-touch-icon" href="logo.png">
-<style>
-  :root{
-    --bg:#0a0a0c; --panel:#131317; --raised:#1b1b21; --border:#2a2d33;
-    --text:#e8eaee; --dim:#9aa3ad; --accent:#28c2d6; --accent2:#48d6e8;
-    --green:#5fd38a; --amber:#d9bd6b; --danger:#ff6b5e;
-    --radius:14px; --max:1120px;
-  }
-  *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
-  body{
-    margin:0; background:var(--bg); color:var(--text);
-    font:16px/1.65 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
-    -webkit-font-smoothing:antialiased;
-  }
-  a{color:var(--accent2); text-decoration:none}
-  a:hover{text-decoration:underline}
-  code,pre{font-family:"SF Mono",Consolas,Menlo,monospace}
-  .wrap{max-width:var(--max); margin:0 auto; padding:0 22px}
-  p code,li code,td code{background:var(--raised); border:1px solid var(--border);
-    border-radius:6px; padding:1px 6px; font-size:13.5px; color:#cfe9ee}
-
-  header{
-    position:sticky; top:0; z-index:20; backdrop-filter:blur(10px);
-    background:rgba(10,10,12,.78); border-bottom:1px solid var(--border);
-  }
-  header .wrap{display:flex; align-items:center; gap:14px; height:60px}
-  header img{width:28px; height:28px}
-  header .name{font-weight:700; letter-spacing:.3px}
-  header nav{margin-left:auto; display:flex; gap:20px; font-size:14.5px; flex-wrap:wrap}
-  header nav a{color:var(--dim)}
-  header nav a:hover{color:var(--text); text-decoration:none}
-
-  .hero{padding:78px 0 56px; text-align:center}
-  .hero img{width:92px; height:92px; margin-bottom:18px;
-    filter:drop-shadow(0 6px 22px rgba(40,194,214,.35))}
-  .hero h1{font-size:54px; margin:0 0 10px; letter-spacing:-1px}
-  .hero .tag{font-size:20px; color:var(--dim); max-width:720px; margin:0 auto 18px}
-  .hero .tag b{color:var(--text); font-weight:600}
-  .pills{display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin:0 auto 28px}
-  .pill{font-size:12.5px; color:var(--dim); background:var(--panel);
-    border:1px solid var(--border); border-radius:999px; padding:5px 12px}
-
-  .install{
-    display:inline-flex; align-items:center; gap:14px; background:var(--panel);
-    border:1px solid var(--border); border-radius:12px; padding:12px 16px;
-    font-family:Consolas,monospace; font-size:16px; margin-bottom:24px;
-  }
-  .install .dollar{color:var(--accent)}
-  .install button{
-    background:var(--raised); color:var(--dim); border:1px solid var(--border);
-    border-radius:7px; padding:5px 11px; cursor:pointer; font-size:13px;
-  }
-  .install button:hover{color:var(--text); border-color:var(--accent)}
-
-  .cta{display:flex; gap:14px; justify-content:center; flex-wrap:wrap}
-  .btn{
-    display:inline-block; padding:13px 26px; border-radius:11px; font-weight:700;
-    font-size:16px; cursor:pointer; border:1px solid transparent;
-  }
-  .btn.primary{background:var(--accent); color:#042830}
-  .btn.primary:hover{background:var(--accent2); text-decoration:none}
-  .btn.ghost{background:transparent; color:var(--text); border-color:var(--border)}
-  .btn.ghost:hover{border-color:var(--accent); text-decoration:none}
-
-  section{padding:56px 0; border-top:1px solid var(--border)}
-  h2{font-size:30px; margin:0 0 8px; letter-spacing:-.4px}
-  h2 .em{color:var(--accent2)}
-  .sub{color:var(--dim); margin:0 0 34px; font-size:17px; max-width:780px}
-
-  .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:18px}
-  .card{
-    background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
-    padding:22px; transition:border-color .15s, transform .15s;
-  }
-  .card:hover{border-color:var(--accent); transform:translateY(-2px)}
-  .card .ico{font-size:24px; margin-bottom:10px}
-  .card h3{margin:0 0 7px; font-size:18px}
-  .card p{margin:0; color:var(--dim); font-size:15px}
-
-  pre{
-    background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
-    padding:18px 20px; overflow:auto; font-size:14px; line-height:1.7;
-  }
-  pre .c{color:var(--dim)}        /* comment */
-  pre .k{color:var(--accent2)}    /* keyword/name */
-  pre .s{color:#7ee0b0}           /* string */
-  pre .o{color:var(--amber)}      /* option flag */
-
-  .two{display:grid; grid-template-columns:1fr 1fr; gap:22px}
-
-  /* ---- CLI reference ---- */
-  .toc{display:flex; gap:8px; flex-wrap:wrap; margin:0 0 30px}
-  .toc a{font-size:13px; color:var(--dim); background:var(--panel);
-    border:1px solid var(--border); border-radius:8px; padding:6px 12px}
-  .toc a:hover{color:var(--text); border-color:var(--accent); text-decoration:none}
-
-  .grouptitle{font-size:13px; text-transform:uppercase; letter-spacing:1px;
-    color:var(--accent); font-weight:700; margin:30px 0 14px}
-  .cmd{background:var(--panel); border:1px solid var(--border);
-    border-radius:12px; padding:18px 20px; margin-bottom:14px}
-  .cmd-head{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px}
-  .cmd-head .cn{font-size:16px; font-weight:700; color:var(--text)}
-  .cmd-d{margin:0 0 12px; color:var(--dim); font-size:15px}
-  .cmd pre{margin:0 0 10px; background:#0d0d10; font-size:13.3px; padding:12px 14px}
-  .cmd .opts{margin:0; font-size:13.5px; color:var(--dim)}
-  .cmd .opts b{color:var(--text); font-weight:600}
-  .badge{font-size:11px; font-weight:700; letter-spacing:.4px; text-transform:uppercase;
-    padding:3px 8px; border-radius:999px; border:1px solid var(--border); color:var(--dim)}
-  .badge.local{color:var(--green); border-color:rgba(95,211,138,.4)}
-  .badge.ssh{color:var(--accent2); border-color:rgba(72,214,232,.4)}
-  .badge.win{color:var(--amber); border-color:rgba(217,189,107,.4)}
-  .badge.new{color:#042830; background:var(--accent); border-color:var(--accent)}
-
-  table{width:100%; border-collapse:collapse; font-size:14px;
-    background:var(--panel); border:1px solid var(--border); border-radius:12px; overflow:hidden}
-  th,td{text-align:left; padding:11px 14px; border-bottom:1px solid var(--border); vertical-align:top}
-  th{color:var(--dim); font-weight:600; font-size:12.5px; text-transform:uppercase; letter-spacing:.5px}
-  tr:last-child td{border-bottom:none}
-  td code{white-space:nowrap}
-
-  .callout{background:var(--raised); border:1px solid var(--border);
-    border-left:3px solid var(--accent); border-radius:10px; padding:14px 18px;
-    color:var(--dim); font-size:14.5px; margin:18px 0}
-  .callout b{color:var(--text)}
-
-  /* feature triple */
-  .feat{margin:0 0 30px}
-  .feat h3{font-size:20px; margin:0 0 4px; color:var(--accent2)}
-  .feat .d{color:var(--dim); margin:0 0 14px; font-size:15px; max-width:780px}
-  .ways{display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; align-items:start}
-  .way{background:var(--panel); border:1px solid var(--border);
-    border-radius:12px; padding:15px 17px}
-  .way .lbl{font-size:11.5px; text-transform:uppercase; letter-spacing:.7px;
-    color:var(--accent); font-weight:700; margin-bottom:9px}
-  .way pre{background:transparent; border:none; padding:0; font-size:12.6px;
-    line-height:1.6; margin:0}
-  .way ol{margin:0; padding-left:18px; color:var(--dim); font-size:13.5px; line-height:1.6}
-  .way li{margin-bottom:3px}
-
-  /* terminal demo */
-  .term{background:#000; border:1px solid var(--border); border-radius:12px;
-    padding:16px 18px; font:13.5px/1.7 Consolas,monospace; overflow:auto; color:#cfd8e3}
-  .term .g{color:var(--green)} .term .r{color:var(--danger)} .term .a{color:var(--amber)}
-  .term .dim{color:#6b7480}
-
-  .split{display:grid; grid-template-columns:1.1fr .9fr; gap:24px; align-items:start}
-
-  @media(max-width:900px){.ways{grid-template-columns:1fr}}
-  @media(max-width:820px){
-    .hero h1{font-size:40px} .two,.split{grid-template-columns:1fr}
-    header nav{gap:12px}
-  }
-
-  footer{padding:40px 0 60px; color:var(--dim); font-size:14px; text-align:center;
-    border-top:1px solid var(--border)}
-  footer a{color:var(--dim)}
-  .top{position:fixed; right:18px; bottom:18px; background:var(--panel);
-    border:1px solid var(--border); border-radius:10px; padding:8px 12px;
-    font-size:13px; color:var(--dim)}
-  .top:hover{color:var(--text); border-color:var(--accent); text-decoration:none}
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shell Central: the SSH, serial and SFTP toolkit for embedded Linux and QNX targets</title>
+<meta name="description" content="Shell Central is an SSH, serial and SFTP toolkit for automotive and embedded Linux and QNX targets: a Python library, a CLI and a desktop GUI with a real VT100 terminal, in one pip package.">
+<link rel="icon" href="favicon.ico">
+<script>
+  (function () {
+    var d = document.documentElement, t = null;
+    try { t = localStorage.getItem("shc-theme"); } catch (e) {}
+    if (t !== "black" && t !== "white") {
+      t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "black" : "white";
+    }
+    d.setAttribute("data-theme", t);
+    d.className = "js";
+  })();
+</script>
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
 
-<header><div class="wrap">
-  <img src="logo.png" alt="Shell Central logo">
-  <span class="name">Shell Central</span>
-  <nav>
-    <a href="#features">Features</a>
-    <a href="#cli">CLI reference</a>
-    <a href="#gui">Desktop app</a>
-    <a href="#python">Python API</a>
-    <a href="https://pypi.org/project/shellcentral/">PyPI</a>
-    <a href="https://github.com/nvnkennedy/shellcentral">GitHub</a>
-  </nav>
-</div></header>
-
-<div class="hero"><div class="wrap">
-  <img src="logo.png" alt="Shell Central">
-  <h1>Shell Central</h1>
-  <p class="tag">SSH, serial and SFTP for people who live on
-    <b>embedded and automotive</b> boxes. One toolkit — a <b>Python library</b>,
-    a <b>CLI</b>, and a <b>desktop GUI</b> with a real VT100 terminal.</p>
-  <p class="tag">The successor of TurboSSH: it carries on from TurboSSH 2.7.0 under a
-    new name (<code>pip install shellcentral</code>). TurboSSH is archived.</p>
-
-  <div class="pills">
-    <span class="pill">Direct &amp; jump-host SSH</span>
-    <span class="pill">Native serial-over-RDP</span>
-    <span class="pill">Offline OpenSSH install</span>
-    <span class="pill">Keyword highlighting</span>
-    <span class="pill">GPL v3 licensed</span>
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html">
+      <img src="logo.png" alt="" width="32" height="32"><span>Shell Central</span>
+    </a>
+    <nav class="nav-links" aria-label="Site">
+      <a href="features.html">Features</a>
+      <a href="install.html">Install</a>
+      <a href="guide.html">Guide</a>
+      <a href="cli.html">CLI</a>
+      <a href="releases.html">Releases</a>
+      <a href="https://github.com/nvnkennedy/shellcentral">GitHub</a>
+    </nav>
+    <button class="theme-btn" type="button" id="theme-toggle" aria-label="Switch theme">
+      <svg class="ic-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+      <svg class="ic-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
   </div>
+</header>
 
-  <div class="install">
-    <span><span class="dollar">$</span> pip install shellcentral</span>
-    <button onclick="navigator.clipboard.writeText('pip install shellcentral');this.textContent='Copied'">Copy</button>
-  </div>
+<main id="top">
 
-  <div class="cta">
-    <a class="btn primary" href="https://github.com/nvnkennedy/shellcentral/releases/latest">Download the GUI (Windows)</a>
-    <a class="btn ghost" href="#cli">See the CLI reference</a>
-  </div>
-</div></div>
+  <!-- ── top ──────────────────────────────────────────────────── -->
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-text">
+        <h1>The SSH, serial and SFTP toolkit for automotive and embedded Linux and QNX targets.</h1>
+        <p class="tagline">
+          One toolkit, three ways to drive it: a Python library for your test framework,
+          a command-line tool for scripts, and a desktop GUI with a real VT100 terminal.
+          The CLI and the GUI wrap the same calls as the library, and nothing is GUI-only.
+        </p>
+        <div class="cta">
+          <a class="btn btn-solid" data-rel="zip" href="https://github.com/nvnkennedy/shellcentral/releases/latest">
+            Download for Windows <small data-rel="size">68 MB</small>
+          </a>
+          <button class="btn btn-line" type="button" data-copy="pip install shellcentral">
+            <code>pip install shellcentral</code><span class="copied" aria-live="polite"></span>
+          </button>
+        </div>
+        <p class="facts">
+          Version <span data-rel="ver">1.7.0</span><span data-rel="date"> from 21 December 2026</span>.
+          The Windows app needs no Python. The pip package runs on Python 3.8 and newer,
+          on Windows, Linux and macOS. GPL v3.
+        </p>
+      </div>
+      <figure class="shot hero-shot">
+        <div class="con termwin" id="termwin">
+          <div class="con-bar" role="tablist" aria-label="Sessions">
+            <button type="button" role="tab" data-sess="ssh" aria-selected="true"><i class="st"></i>lab-qnx</button>
+            <button type="button" role="tab" data-sess="serial" aria-selected="false"><i class="st"></i>debug-board</button>
+            <button type="button" role="tab" data-sess="local" aria-selected="false"><i class="st"></i>PowerShell</button>
+          </div>
+          <div class="tw-quick" id="tw-quick">
+            <span>Quick</span>
+            <button type="button" data-q="mount -uw /mnt">mount -uw /mnt</button>
+            <button type="button" data-q="reset">reset</button>
+            <button type="button" data-q="ls -l">ls -l</button>
+            <button type="button" class="push" id="tw-ctrlc">Ctrl-C</button>
+            <button type="button" id="tw-clear">Clear</button>
+          </div>
+          <pre class="con-out" id="tw-out" tabindex="0" aria-label="Terminal sketch"></pre>
+          <div class="lg-foot"><span id="tw-state"></span><span id="tw-note"></span></div>
+        </div>
+        <figcaption>A sketch of the session tabs and the terminal, not a screenshot. Switch between
+          the three sessions, press a Quick button, or click the terminal and type.</figcaption>
+      </figure>
+    </div>
+  </section>
 
-<!-- ============ FEATURES ============ -->
-<section id="features"><div class="wrap">
-  <h2>What it does</h2>
-  <p class="sub">Everything below is available three ways — from the Python
-    library, the command line, and the desktop app.</p>
-  <div class="grid">
-    <div class="card"><div class="ico">🔌</div><h3>SSH, jump hosts, legacy gear</h3>
-      <p>Connect directly, through an RDP/Windows jump box, or to old ECUs that
-        only speak deprecated crypto. Typed results — exit code, stdout, timing.</p></div>
-    <div class="card"><div class="ico">📜</div><h3>Live logs</h3>
-      <p><code>slog2info -w</code>, <code>journalctl -f</code>, <code>dmesg -w</code>
-        streamed line by line, with regex matching, stop-on-match and tee-to-file.</p></div>
-    <div class="card"><div class="ico">📁</div><h3>SFTP &amp; SCP</h3>
-      <p>A full remote-filesystem API and a graphical browser under every
-        session. Transfers run on their own channel, so nothing blocks.</p></div>
-    <div class="card"><div class="ico">🖥️</div><h3>Native serial over RDP</h3>
-      <p>Open a COM port plugged into the remote Windows box and type into it
-        like a real terminal — Tab-completion, Ctrl-C, the lot.</p></div>
-    <div class="card"><div class="ico">🔎</div><h3>Scan remote ports</h3>
-      <p>Ask the machine you're about to connect to which COM ports it actually
-        has, with friendly device names.</p></div>
-    <div class="card"><div class="ico">🖧</div><h3>Offline OpenSSH install</h3>
-      <p>Stand up <code>sshd</code> on a locked-down Windows box with no
-        internet — on the machine itself, or to a remote one over WinRM.</p></div>
-    <div class="card"><div class="ico">🚇</div><h3>Port forwarding</h3>
-      <p><code>ssh -L</code> tunnels through the same connection or jump host,
-        straight from the CLI or library.</p></div>
-    <div class="card"><div class="ico">🎨</div><h3>Keyword highlighting</h3>
-      <p>Colouring of <i>error</i> / <i>warning</i> /
-        <i>success</i> in the terminal — on top of the server's own ANSI colours,
-        never replacing them.</p></div>
-    <div class="card"><div class="ico">🪟</div><h3>The desktop app</h3>
-      <p>Tabbed &amp; split sessions, SFTP browser, log viewer, light/dark theme,
-        10k-line scrollback, and save-the-whole-session-to-disk.</p></div>
-    <div class="card"><div class="ico">🔐</div><h3>Credentials in the vault</h3>
-      <p>Passwords live in the OS keyring and are masked in logs — never in
-        plaintext in your scripts or on disk.</p></div>
-    <div class="card"><div class="ico">🔁</div><h3>Auto-reconnect</h3>
-      <p>Dropped SSH sessions retry on their own for 30&nbsp;s, then wait for a
-        single <code>Ctrl&#8209;R</code> — handy across target reboots.</p></div>
-  </div>
-</div></section>
-
-<!-- ============ QUICK START ============ -->
-<section id="start"><div class="wrap">
-  <h2>Quick start</h2>
-  <p class="sub">The same handler works as a library inside a test framework or
-    as a one-off command in a shell script.</p>
-  <div class="two">
-    <pre><span class="c"># Python — in a test framework</span>
-<span class="k">from</span> shellcentral <span class="k">import</span> SSHHandler, SSHConfig
-
-<span class="k">with</span> SSHHandler(SSHConfig(
-        host=<span class="s">"192.168.1.50"</span>,
-        username=<span class="s">"root"</span>, password=<span class="s">"…"</span>)) <span class="k">as</span> ssh:
-    print(ssh.run(<span class="s">"uname -a"</span>).text)
-    ssh.push(<span class="s">"build/app"</span>, <span class="s">"/tmp/app"</span>)
-    ssh.stream(<span class="s">"slog2info -w"</span>, on_line=print)</pre>
-    <pre><span class="c"># CLI — in a shell script</span>
-$ shellcentral run    <span class="o">--host</span> H <span class="o">--user</span> U uname -a
-$ shellcentral stream <span class="o">--host</span> H <span class="o">--user</span> U slog2info -w
-$ shellcentral serial-ssh <span class="o">--host</span> H <span class="o">--user</span> U \
-      <span class="o">--device</span> COM4 <span class="o">--baud</span> 115200 <span class="o">--save</span> log.txt
-
-<span class="c"># or just launch the desktop app</span>
-$ shellcentral-gui</pre>
-  </div>
-</div></section>
-
-<!-- ============ CLI REFERENCE ============ -->
-<section id="cli"><div class="wrap">
-  <h2>Complete <span class="em">CLI</span> reference</h2>
-  <p class="sub">Every command the <code>shellcentral</code> tool ships with. Run any
-    of them with <code>--help</code> for the full list of options.</p>
-
-  <div class="toc">
-    <a href="#cmd-run">run</a><a href="#cmd-info">info</a>
-    <a href="#cmd-push">push</a><a href="#cmd-pull">pull</a>
-    <a href="#cmd-stream">stream</a>
-    <a href="#cmd-list-serial">list-serial</a><a href="#cmd-serial-monitor">serial-monitor</a>
-    <a href="#cmd-serial-ssh">serial-ssh</a><a href="#cmd-scan-ports">scan-ports</a>
-    <a href="#cmd-setup-server">setup-server</a><a href="#cmd-install-ssh-remote">install-ssh-remote</a>
-    <a href="#cmd-forward">forward</a><a href="#cmd-store-credential">store-credential</a>
-    <a href="#flags">common flags</a><a href="#entrypoints">other commands</a>
-  </div>
-
-  <!-- Run & inspect -->
-  <div class="grouptitle">Run &amp; inspect</div>
-
-  <div class="cmd" id="cmd-run">
-    <div class="cmd-head"><span class="cn">shellcentral run</span><span class="badge ssh">SSH</span></div>
-    <p class="cmd-d">Execute one command on the target and print the result. Returns the
-      remote exit code; add <code>--json</code> for a machine-readable object.</p>
-    <pre>shellcentral run <span class="o">--host</span> 192.168.1.50 <span class="o">--user</span> root <span class="o">--password</span> uname -a
-shellcentral run <span class="o">--host</span> ecu <span class="o">--user</span> root <span class="o">--use-stored</span> <span class="o">--json</span> -- systemctl is-active sshd</pre>
-    <p class="opts"><b>Args:</b> positional <code>command…</code> &nbsp;·&nbsp; plus the
-      <a href="#flags">common connection flags</a>.</p>
-  </div>
-
-  <div class="cmd" id="cmd-info">
-    <div class="cmd-head"><span class="cn">shellcentral info</span><span class="badge ssh">SSH</span></div>
-    <p class="cmd-d">Connect and report what the remote box is — OS family, kernel,
-      architecture. A quick "can I reach it and who is it?" probe.</p>
-    <pre>shellcentral info <span class="o">--host</span> 10.0.0.7 <span class="o">--user</span> root <span class="o">--password</span></pre>
-    <p class="opts"><b>Args:</b> the <a href="#flags">common connection flags</a>.</p>
-  </div>
-
-  <!-- Files -->
-  <div class="grouptitle">Files — SFTP / SCP</div>
-
-  <div class="cmd" id="cmd-push">
-    <div class="cmd-head"><span class="cn">shellcentral push</span><span class="badge ssh">SSH</span></div>
-    <p class="cmd-d">Upload a file or directory to the target over SFTP.</p>
-    <pre>shellcentral push <span class="o">--host</span> H <span class="o">--user</span> root <span class="o">--recursive</span> ./build /opt/app</pre>
-    <p class="opts"><b>Args:</b> positional <code>local</code> <code>remote</code> &nbsp;·&nbsp;
-      <code>--recursive</code> for directories &nbsp;·&nbsp; plus the
-      <a href="#flags">common flags</a>.</p>
-  </div>
-
-  <div class="cmd" id="cmd-pull">
-    <div class="cmd-head"><span class="cn">shellcentral pull</span><span class="badge ssh">SSH</span></div>
-    <p class="cmd-d">Download a file or directory from the target.</p>
-    <pre>shellcentral pull <span class="o">--host</span> H <span class="o">--user</span> root /var/log/messages ./messages.log
-shellcentral pull <span class="o">--host</span> H <span class="o">--user</span> root <span class="o">--recursive</span> /var/log ./logs</pre>
-    <p class="opts"><b>Args:</b> positional <code>remote</code> <code>local</code> &nbsp;·&nbsp;
-      <code>--recursive</code> &nbsp;·&nbsp; plus the <a href="#flags">common flags</a>.</p>
-  </div>
-
-  <!-- Live logs -->
-  <div class="grouptitle">Live logs</div>
-
-  <div class="cmd" id="cmd-stream">
-    <div class="cmd-head"><span class="cn">shellcentral stream</span><span class="badge ssh">SSH</span></div>
-    <p class="cmd-d">Run a never-ending command (<code>tail -f</code>,
-      <code>slog2info -w</code>, <code>journalctl -f</code>) and print lines live.
-      Flag matches with a regex, tee to a file, and optionally stop on the first hit.</p>
-    <pre>shellcentral stream <span class="o">--host</span> H <span class="o">--user</span> root \
-   <span class="o">--match</span> <span class="s">"panic|oops|segfault"</span> <span class="o">--save</span> boot.log slog2info -w</pre>
-    <p class="opts"><b>Args:</b> positional <code>command…</code> &nbsp;·&nbsp;
-      <code>--match REGEX</code> &nbsp;·&nbsp; <code>--save FILE</code> &nbsp;·&nbsp;
-      <code>--stop-on-match</code> &nbsp;·&nbsp; plus the <a href="#flags">common flags</a>.</p>
-  </div>
-
-  <!-- Serial -->
-  <div class="grouptitle">Serial</div>
-
-  <div class="cmd" id="cmd-list-serial">
-    <div class="cmd-head"><span class="cn">shellcentral list-serial</span><span class="badge local">local</span></div>
-    <p class="cmd-d">List the serial / COM ports on <b>this</b> machine.</p>
-    <pre>shellcentral list-serial</pre>
-    <p class="opts"><b>Args:</b> none.</p>
-  </div>
-
-  <div class="cmd" id="cmd-serial-monitor">
-    <div class="cmd-head"><span class="cn">shellcentral serial-monitor</span><span class="badge local">local</span></div>
-    <p class="cmd-d">Monitor a serial port wired to <b>this</b> machine, live, with match
-      and save. Optionally send a line before listening.</p>
-    <pre>shellcentral serial-monitor <span class="o">--port</span> COM5 <span class="o">--baud</span> 115200 <span class="o">--save</span> console.log</pre>
-    <p class="opts"><b>Args:</b> <code>--port</code> (e.g. <code>COM5</code> or
-      <code>/dev/ttyUSB0</code>) &nbsp;·&nbsp; <code>--baud</code> &nbsp;·&nbsp;
-      <code>--match</code> &nbsp;·&nbsp; <code>--save</code> &nbsp;·&nbsp;
-      <code>--stop-on-match</code> &nbsp;·&nbsp; <code>--timeout</code>.</p>
-  </div>
-
-  <div class="cmd" id="cmd-serial-ssh">
-    <div class="cmd-head"><span class="cn">shellcentral serial-ssh</span><span class="badge ssh">SSH</span></div>
-    <p class="cmd-d">Monitor a serial port that is plugged into the <b>remote</b> host,
-      tunnelled over SSH — the headline trick for COM ports on an RDP jump box.</p>
-    <pre>shellcentral serial-ssh <span class="o">--host</span> rdpbox <span class="o">--domain</span> CORP <span class="o">--user</span> me <span class="o">--password</span> \
-   <span class="o">--device</span> COM4 <span class="o">--baud</span> 115200 <span class="o">--send</span> <span class="s">"reboot"</span> <span class="o">--save</span> uart.log</pre>
-    <p class="opts"><b>Args:</b> <code>--device</code> (remote port, e.g.
-      <code>COM4</code> or <code>/dev/ser1</code>) &nbsp;·&nbsp; <code>--baud</code>
-      &nbsp;·&nbsp; <code>--send LINE</code> &nbsp;·&nbsp; <code>--match</code>
-      &nbsp;·&nbsp; <code>--save</code> &nbsp;·&nbsp; <code>--stop-on-match</code>
-      &nbsp;·&nbsp; plus the <a href="#flags">common flags</a>.</p>
-  </div>
-
-  <div class="cmd" id="cmd-scan-ports">
-    <div class="cmd-head"><span class="cn">shellcentral scan-ports</span><span class="badge ssh">SSH</span></div>
-    <p class="cmd-d">List the serial ports on the <b>remote</b> host over SSH, with friendly
-      device names — so you know what to pass to <code>serial-ssh --device</code>.</p>
-    <pre>shellcentral scan-ports <span class="o">--host</span> rdpbox <span class="o">--domain</span> CORP <span class="o">--user</span> me <span class="o">--password</span></pre>
-    <p class="opts"><b>Args:</b> the <a href="#flags">common connection flags</a>.</p>
-  </div>
-
-  <!-- Server, tunnels & credentials -->
-  <div class="grouptitle">Server, tunnels &amp; credentials</div>
-
-  <div class="cmd" id="cmd-setup-server">
-    <div class="cmd-head"><span class="cn">shellcentral setup-server</span><span class="badge win">Windows</span></div>
-    <p class="cmd-d">Install and start OpenSSH Server on <b>this</b> Windows machine, fully
-      offline from the bundled package. Self-elevates to Administrator. Also available
-      as the standalone command <code>shellcentral-setup</code>.</p>
-    <pre>shellcentral setup-server     <span class="c"># or:  shellcentral-setup</span></pre>
-    <p class="opts"><b>Args:</b> none — it prompts for the UAC elevation and reports back.</p>
-  </div>
-
-  <div class="cmd" id="cmd-install-ssh-remote">
-    <div class="cmd-head"><span class="cn">shellcentral install-ssh-remote</span><span class="badge win">WinRM</span></div>
-    <p class="cmd-d">Push the bundled OpenSSH to a <b>remote</b> Windows host over WinRM and
-      install it there — no downloads on the target.</p>
-    <pre>shellcentral install-ssh-remote <span class="o">--host</span> rdpbox <span class="o">--domain</span> CORP <span class="o">--user</span> Administrator</pre>
-    <p class="opts"><b>Args:</b> <code>--host</code> &nbsp;·&nbsp; <code>--user</code>
-      (a local admin on the target) &nbsp;·&nbsp; <code>--domain</code> &nbsp;·&nbsp;
-      <code>--ssh-port</code> &nbsp;·&nbsp; <code>--winrm-port</code>.</p>
-  </div>
-
-  <div class="cmd" id="cmd-forward">
-    <div class="cmd-head"><span class="cn">shellcentral forward</span><span class="badge ssh">SSH</span></div>
-    <p class="cmd-d">Open a local port-forward (<code>ssh -L</code>) through the connection
-      or jump host — reach a service that's only visible from the SSH server.</p>
-    <pre>shellcentral forward <span class="o">--host</span> jump <span class="o">--user</span> me <span class="o">--password</span> \
-   <span class="o">--local-port</span> 8080 <span class="o">--to-host</span> 10.0.0.9 <span class="o">--to-port</span> 80</pre>
-    <p class="opts"><b>Args:</b> <code>--local-port</code> &nbsp;·&nbsp;
-      <code>--to-host</code> (reachable from the SSH server) &nbsp;·&nbsp;
-      <code>--to-port</code> &nbsp;·&nbsp; plus the <a href="#flags">common flags</a>.</p>
-  </div>
-
-  <div class="cmd" id="cmd-store-credential">
-    <div class="cmd-head"><span class="cn">shellcentral store-credential</span><span class="badge local">vault</span></div>
-    <p class="cmd-d">Save a password into the OS credential vault once, then use
-      <code>--use-stored</code> on any command instead of typing it.</p>
-    <pre>shellcentral store-credential <span class="o">--user</span> root <span class="o">--service</span> shellcentral-sessions</pre>
-    <p class="opts"><b>Args:</b> <code>--user</code> &nbsp;·&nbsp; <code>--domain</code>
-      &nbsp;·&nbsp; <code>--service</code> (vault namespace).</p>
-  </div>
-
-  <!-- Common flags -->
-  <div class="grouptitle" id="flags">Common connection flags</div>
-  <p class="sub" style="margin-bottom:18px">Shared by every SSH command above
-    (<code>run</code>, <code>info</code>, <code>push</code>, <code>pull</code>,
-    <code>stream</code>, <code>serial-ssh</code>, <code>scan-ports</code> and
-    <code>forward</code>).</p>
-  <table>
-    <tr><th>Flag</th><th>Meaning</th></tr>
-    <tr><td><code>--host</code></td><td>Target host or IP (required).</td></tr>
-    <tr><td><code>--port</code></td><td>SSH port (default 22).</td></tr>
-    <tr><td><code>--user</code></td><td>Username (required).</td></tr>
-    <tr><td><code>--domain</code></td><td>Windows domain, e.g. <code>CORP</code> for an <code>CORP\me</code> login.</td></tr>
-    <tr><td><code>--key</code></td><td>Path to a private-key file.</td></tr>
-    <tr><td><code>--password</code></td><td>Prompt for the password (hidden input).</td></tr>
-    <tr><td><code>--use-stored</code></td><td>Read the password from the OS vault instead of prompting.</td></tr>
-    <tr><td><code>--service</code></td><td>Vault namespace for <code>--use-stored</code> / <code>store-credential</code>.</td></tr>
-    <tr><td><code>--timeout</code></td><td>Connect timeout in seconds.</td></tr>
-    <tr><td><code>--no-fast-auth</code></td><td>Disable the fast single-attempt auth path (for fussy servers).</td></tr>
-    <tr><td><code>--json</code></td><td>Emit machine-readable JSON instead of text.</td></tr>
-  </table>
-
-  <!-- Entry points -->
-  <div class="grouptitle" id="entrypoints">Other installed commands</div>
-  <table>
-    <tr><th>Command</th><th>What it does</th></tr>
-    <tr><td><code>shellcentral-gui</code></td><td>Launch the desktop app.</td></tr>
-    <tr><td><code>shellcentral-setup</code></td><td>Install OpenSSH Server on this Windows machine (same as <code>setup-server</code>).</td></tr>
-    <tr><td><code>shellcentral-shortcut</code></td><td>Create a Desktop / Start-Menu shortcut for the GUI.</td></tr>
-    <tr><td><code>shellcentral-docs</code></td><td>Open this documentation in your browser.</td></tr>
-  </table>
-</div></section>
-
-<!-- ============ GUI TOUR ============ -->
-<section id="gui"><div class="wrap">
-  <h2>The <span class="em">desktop app</span></h2>
-  <p class="sub">A real terminal, not a text box. Launch it with
-    <code>shellcentral-gui</code>, or take the Windows&nbsp;zip from the releases page,
-    unpack it and start <code>shellcentral-gui.exe</code>: it needs no Python.</p>
-
-  <div class="split">
-    <div>
-      <div class="grid" style="grid-template-columns:1fr">
-        <div class="card"><h3>🖥️ Real VT100 terminal</h3><p>Full-screen apps —
-          <code>vim</code>, <code>htop</code>, <code>less</code>, <code>nano</code> —
-          render correctly, with 10k-line scrollback and "save the whole session to disk".</p></div>
-        <div class="card"><h3>🪟 Tabbed &amp; split sessions</h3><p>One tab row: the
-          Sessions panel with its handle, your session tabs, New and Quick connect;
-          each tab's pages down its left edge. Drag the dividers to resize a 2-, 3- or
-          4-way split; a Compact layout and an F11 work area for even more room.</p></div>
-        <div class="card"><h3>🎨 One-click theming &amp; highlighting</h3><p>Two
-          themes, Black and White, and a one-click switch in the Themes menu (the app and taskbar icon follow). Keyword
-          highlighting tints <i>error/warning/success</i> on top of the server's
-          colours — toggle under <b>Settings → Appearance</b>.</p></div>
-        <div class="card"><h3>📁 SFTP browser &amp; 📜 log viewer</h3><p>Browse, upload
-          and download on each session's File transfer page; a log with
-          debug/info/warn/error/success levels and a filter, one click away in the status bar.</p></div>
-        <div class="card"><h3>⚡ Quick commands &amp; 🔁 auto-reconnect</h3><p>Per-session
-          buttons for the commands you run constantly (mount, reset, …); dropped
-          SSH sessions reconnect on their own, then on <code>Shift+R</code>.</p></div>
-        <div class="card"><h3>🧩 Embeddable in any application</h3><p>Put the
-          whole app inside a window of your own program — C# WinForms / WPF, C++,
-          Electron, Java, Tk, PySide6 …:
-          <code>shellcentral-gui.exe --embed &lt;window handle&gt; --control stdio</code>
-          fills that window, and you drive it with JSON lines on its stdin / stdout
-          (open sessions, type, read the screen, run commands, get connected /
-          dropped events). PySide6 tools can also take it as a widget:
-          <code>from shellcentral.gui import ShellCentralWidget</code>. See
-          <a href="https://github.com/nvnkennedy/shellcentral/blob/main/EMBEDDING.md">EMBEDDING.md</a>.</p></div>
+  <!-- ── three ways ───────────────────────────────────────────── -->
+  <section class="ways" id="ways">
+    <div class="wrap">
+      <div class="ways-head">
+        <h2>Three ways to use it</h2>
+        <p>For example, to <b id="way-name">run a command</b>. <button type="button" id="way-next">Show another example</button></p>
+      </div>
+      <div class="ways-grid">
+        <div class="way"><h3><i class="dot-gui"></i>GUI</h3><div class="crumbs" id="way-gui"></div></div>
+        <div class="way"><h3><i class="dot-cli"></i>CLI</h3><pre id="way-cli"></pre></div>
+        <div class="way"><h3><i class="dot-py"></i>Python</h3><pre id="way-py"></pre></div>
       </div>
     </div>
-    <div>
-      <p style="color:var(--dim); font-size:14px; margin:0 0 10px">Keyword
-        highlighting in action — the server's own colours are kept, these plain
-        words get tinted:</p>
-      <div class="term">
-<span class="dim">[</span><span class="g">  OK  </span><span class="dim">]</span> <span class="g">Started</span> OpenSSH server daemon.<br>
-<span class="dim">[</span><span class="g">  OK  </span><span class="dim">]</span> Reached target Multi-User System.<br>
-br0: link <span class="g">ready</span>, 1000 Mbps full duplex<br>
-nvme0: I/O <span class="r">error</span>, dev nvme0n1, sector 0<br>
-kernel: <span class="a">warning</span>: CPU3 thermal throttle<br>
-sshd: <span class="r">authentication failure</span> for root<br>
-app: self-test <span class="g">passed</span> — system <span class="g">ready</span><br>
+  </section>
+
+  <!-- ── features ─────────────────────────────────────────────── -->
+  <section class="pairs" id="features">
+    <div class="wrap pairs-grid">
+
+      <article class="pair" id="logs">
+        <figure class="shot">
+          <div class="con" id="logs-try">
+            <div class="con-bar">
+              <select id="lg-cmd" aria-label="Log command">
+                <option>journalctl -f</option>
+                <option>dmesg -w</option>
+                <option disabled>slog2info -w (not on a Linux target)</option>
+              </select>
+              <input id="lg-filter" class="lg-filter" type="text" placeholder="filter (regex, optional)" spellcheck="false" autocomplete="off" aria-label="Regex filter">
+              <button type="button" class="solid" id="lg-start">Start</button>
+              <button type="button" id="lg-pause" aria-pressed="false">Pause</button>
+              <button type="button" id="lg-clear">Clear</button>
+              <button type="button" class="push" id="lg-latest" disabled>↓ Latest</button>
+            </div>
+            <div class="lg-view"><div id="lg-out" tabindex="0" aria-label="Sample log lines"></div></div>
+            <div class="lg-foot"><span id="lg-count">0 lines</span><span>sample lines of a Linux target</span></div>
+          </div>
+          <figcaption>A sketch of a session's Logs page, not a screenshot. Type a filter, scroll up and watch ↓ Latest count.</figcaption>
+        </figure>
+        <h2>Live logs</h2>
+        <p>Follow a command that never ends, such as <code>slog2info -w</code>,
+        <code>journalctl -f</code>, <code>dmesg -w</code> or <code>tail -f</code>, and react
+        to it: regex matching, stop on the first match, and a copy of every line in a local
+        file. In the GUI each SSH session has a Logs page with presets, a regex filter and
+        lines coloured by level.</p>
+        <pre class="cmd">shellcentral stream --host H --user U \
+  --match "panic" --save boot.log journalctl -f</pre>
+      </article>
+
+      <article class="pair" id="files">
+        <figure class="shot">
+          <div class="xfer" id="xfer">
+            <div class="xfer-panes">
+              <div class="pane" data-side="pc"><div class="pane-head">This PC<small>Downloads</small></div><ul></ul></div>
+              <div class="pane" data-side="dev"><div class="pane-head">lab-qnx<small>/tmp</small></div><ul></ul></div>
+            </div>
+            <div class="xfer-bar">
+              <button type="button" id="xfer-push" disabled>Push →</button>
+              <button type="button" id="xfer-pull" disabled>← Pull</button>
+              <span id="xfer-msg">Pick a file on either side.</span>
+            </div>
+            <ul class="xfer-log" id="xfer-log" aria-label="Transfers" hidden></ul>
+          </div>
+          <figcaption>A sketch of the File transfer page, not a screenshot. Pick a file, then Push or Pull.</figcaption>
+        </figure>
+        <h2>Files (SFTP / SCP)</h2>
+        <p>A full remote filesystem, not just put and get. In the GUI every SSH session has
+        a two-pane browser: this PC on the left, the remote host on the right. Transfers
+        run on their own channel, so a big copy never freezes the terminal, and a transfer
+        leaves no half-written file under the real name.</p>
+        <pre class="cmd">shellcentral push --host H --user U ./build /opt/app --recursive</pre>
+      </article>
+
+      <article class="pair" id="serial">
+        <figure class="shot">
+          <div class="pad ser" id="ser">
+            <div class="pad-row"><span>Device / port</span>
+              <select id="ser-dev" aria-label="Device or port"></select>
+              <button type="button" id="ser-scan">Scan ports</button>
+            </div>
+            <div class="pad-row"><span>Baud</span>
+              <select id="ser-baud" aria-label="Baud"></select>
+            </div>
+            <div class="pad-row"><label class="ser-check"><input type="checkbox" id="ser-rdp">
+              Port is on the RDP machine (connect to it remotely)</label></div>
+            <p class="ser-status" id="ser-status" aria-live="polite"></p>
+            <div class="pad-out" aria-live="polite">
+              <div data-kind="cli"><span><i></i>CLI</span><code id="ser-cli"></code></div>
+              <div data-kind="py"><span><i></i>Python</span><code id="ser-py"></code></div>
+            </div>
+          </div>
+          <figcaption>A sketch of the serial part of the New connection dialog, not a screenshot.
+            Pick a port and a baud rate, or tick the box.</figcaption>
+        </figure>
+        <h2>Serial ports</h2>
+        <p>A serial port on the machine you are sitting at, as a native terminal in the GUI
+        and as a handler in a script. With <code>auto_reopen=True</code> a session stays
+        alive when the port goes away, for example a USB console that is unplugged or an
+        ECU power cycle that drops its USB-serial adapter.</p>
+        <pre class="cmd">shellcentral serial-monitor --port COM5 --baud 115200 \
+  --match "login:"</pre>
+      </article>
+
+      <article class="pair" id="serial-rdp">
+        <figure class="shot">
+          <div class="lab lab3" aria-label="Your PC reaches the RDP machine over SSH; the debug board is plugged into a COM port of the RDP machine">
+            <div class="box"><b>Your PC</b><small>Shell Central, or a script</small></div>
+            <div class="wire"><i></i><i></i><span>SSH</span></div>
+            <div class="box"><b>RDP machine</b><small>runs the serial bridge</small>
+              <ul><li>COM4</li></ul>
+            </div>
+            <div class="wire"><i></i><i></i><span>serial</span></div>
+            <div class="box"><b>Debug board</b><small>its console</small></div>
+          </div>
+        </figure>
+        <h2>Serial over RDP</h2>
+        <p>The debug board is plugged into the Windows RDP box, not your laptop. Shell
+        Central runs the serial bridge on that box and pipes it back over SSH, as a native
+        terminal. <code>scan-ports</code> asks that machine which COM ports it has.</p>
+        <pre class="cmd">shellcentral serial-ssh --host 10.0.0.20 --user "CORP\\myuser" \
+  --device COM4 --baud 115200</pre>
+      </article>
+
+      <article class="pair" id="connect">
+        <figure class="shot">
+          <div class="lab lab3" aria-label="Your PC reaches the target through the RDP machine, which is the jump host">
+            <div class="box"><b>Your PC</b><small>Shell Central, or a script</small></div>
+            <div class="wire"><i></i><i></i><span>SSH</span></div>
+            <div class="box"><b>RDP machine</b><small>the jump host</small></div>
+            <div class="wire"><i></i><i></i><span>SSH</span></div>
+            <div class="box"><b>target-ecu</b><small>Linux or QNX</small></div>
+          </div>
+        </figure>
+        <h2>Direct, or through a jump host</h2>
+        <p>Connect directly, through a jump host, or to old gear that needs deprecated
+        crypto. A QNX or RichOS head unit that logs in without a password is handled too:
+        give no password and no key file, and Shell Central tries SSH's <code>none</code>
+        login first.</p>
+        <pre class="cmd">shellcentral run --host target-ecu --user root \
+  --jump-host 10.0.0.20 --jump-user myuser uname -a</pre>
+      </article>
+
+      <div class="pair also" id="more">
+        <h2>And more</h2>
+        <dl>
+          <div><dt>Real terminal</dt><dd>htop, vim and less render correctly and give the screen back when they exit. 10,000 lines of scrollback.</dd></div>
+          <div><dt>Running commands</dt><dd>An exit code and the output come back as a structured object. Every blocking call can be cancelled.</dd></div>
+          <div><dt>Port forwarding</dt><dd><code>ssh -L</code> and <code>ssh -R</code> tunnels through the same connection or jump host.</dd></div>
+          <div><dt>An SSH server for Windows</dt><dd>Bundled OpenSSH, installed with zero downloads, on this PC or on a remote one over WinRM.</dd></div>
+          <div><dt>Credentials</dt><dd>Passwords live in the OS vault and are masked in logs and reprs.</dd></div>
+          <div><dt>Inside your own program</dt><dd>The whole GUI can live inside another application and be driven from it.</dd></div>
+        </dl>
+        <p class="also-more"><a href="features.html">All features, one by one</a>. How to use each in the
+          GUI, on the CLI and in Python is in the <a href="guide.html">usage guide</a>, and every command
+          is in the <a href="cli.html">CLI reference</a>.</p>
       </div>
-      <div class="callout" style="margin-top:18px"><b>On Windows ARM64</b>, where
-        PySide6 has no pip wheel, download the prebuilt <code>shellcentral-gui.exe</code>
-        from the latest release and run it directly.</div>
+
     </div>
+  </section>
+
+  <!-- ── install ──────────────────────────────────────────────── -->
+  <section class="install" id="install">
+    <div class="wrap install-grid">
+      <div>
+        <h2>Windows app (no Python)</h2>
+        <p>Download <code data-rel="zipname">ShellCentral-1.7.0-win64.zip</code> from the latest
+        release, unzip it and double-click <code>shellcentral-gui.exe</code>. The first run
+        adds a Desktop and a Start-menu shortcut.</p>
+        <a class="btn btn-solid" data-rel="zip" href="https://github.com/nvnkennedy/shellcentral/releases/latest">
+          Download for Windows <small data-rel="size">68 MB</small>
+        </a>
+      </div>
+      <div>
+        <h2>With pip (library + CLI + GUI)</h2>
+        <div class="pipline">
+          <code>pip install shellcentral</code>
+          <button type="button" data-copy="pip install shellcentral">Copy</button>
+        </div>
+        <p>Then run <code>shellcentral-gui</code>, or use <code>shellcentral</code> on the command
+        line, or <code>import shellcentral</code> in Python. On Linux or macOS use the
+        <code>[gui]</code> extra for the GUI.</p>
+      </div>
+      <p class="install-more"><a href="install.html">All install steps</a>: Linux and macOS, the first
+        connection, an SSH server on a Windows PC, updating, building from source.</p>
+    </div>
+  </section>
+
+  <!-- ── latest release, read from GitHub ─────────────────────── -->
+  <section class="release" id="release">
+    <div class="wrap release-grid">
+      <div>
+        <h2>What's new in <span data-rel="ver">1.7.0</span></h2>
+        <p class="release-date"><span data-rel="day">21 December 2026</span></p>
+        <p class="release-links">
+          <a href="releases.html">All releases, with their notes</a>
+        </p>
+      </div>
+      <ul id="release-list">
+        <li><b>A serial port that is not there is no longer called "in use".</b></li>
+        <li><b>What a failed serial open is, by Windows' own error number.</b></li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <span>Shell Central is written by Naveen Daniel Kennedy and released under GPL v3.</span>
+    <nav aria-label="Project">
+      <a href="https://github.com/nvnkennedy/shellcentral">GitHub</a>
+      <a href="https://pypi.org/project/shellcentral/">PyPI</a>
+      <a href="https://github.com/nvnkennedy/shellcentral/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/nvnkennedy/shellcentral/issues">Report a bug</a>
+    </nav>
   </div>
-</div></section>
+</footer>
 
-<!-- ============ PYTHON API ============ -->
-<section id="python"><div class="wrap">
-  <h2>The <span class="em">Python</span> API</h2>
-  <p class="sub">Everything the CLI and GUI do is the same handler underneath —
-    drop it straight into a pytest suite or an automation script.</p>
-  <div class="two">
-    <pre><span class="c"># connect — direct or through a jump host</span>
-<span class="k">from</span> shellcentral <span class="k">import</span> SSHHandler, SSHConfig
+<dialog class="lightbox" id="lightbox" aria-label="Picture in full size">
+  <img alt="">
+  <form method="dialog"><button aria-label="Close the picture">Close</button></form>
+</dialog>
 
-cfg = SSHConfig(
-    host=<span class="s">"target"</span>, username=<span class="s">"root"</span>,
-    jump_host=SSHConfig(host=<span class="s">"rdpbox"</span>,
-        username=<span class="s">"CORP\\me"</span>, password=<span class="s">"…"</span>))
-
-<span class="k">with</span> SSHHandler(cfg) <span class="k">as</span> ssh:
-    r = ssh.run(<span class="s">"systemctl is-active sshd"</span>)
-    <span class="k">assert</span> r.ok, r.text          <span class="c"># exit==0</span>
-    ssh.sudo(<span class="s">"mount -o remount,rw /"</span>)</pre>
-    <pre><span class="c"># files, logs, serial, tunnels</span>
-ssh.push(<span class="s">"dist/"</span>, <span class="s">"/opt/app"</span>, recursive=<span class="k">True</span>)
-ssh.pull(<span class="s">"/var/log"</span>, <span class="s">"logs/"</span>)
-text = ssh.read_text(<span class="s">"/proc/version"</span>)
-
-ssh.stream(<span class="s">"slog2info -w"</span>, on_line=print,
-           match=<span class="s">r"E/.*panic"</span>, save_to=<span class="s">"boot.log"</span>)
-
-<span class="c"># a COM port on the remote Windows box</span>
-ports = ssh.remote_serial_ports()
-ssh.serial_stream(<span class="s">"COM4"</span>, baudrate=115200,
-                  on_line=print, save_to=<span class="s">"uart.log"</span>)
-
-<span class="c"># local port-forward (ssh -L)</span>
-ssh.forward(local_port=8080,
-            to_host=<span class="s">"10.0.0.9"</span>, to_port=80)</pre>
-  </div>
-  <div class="callout"><b>Credentials stay safe:</b> passwords are wrapped so they
-    never appear in <code>repr()</code>, logs or tracebacks, and can live in the OS
-    keyring instead of your source.</div>
-</div></section>
-
-<!-- ============ GET IT ============ -->
-<section id="download"><div class="wrap">
-  <h2>Get it</h2>
-  <p class="sub">Pick whichever fits how you work.</p>
-  <div class="grid">
-    <div class="card"><h3>pip</h3><p>Library + CLI + the GUI launcher.<br>
-      <code>pip install shellcentral</code> then <code>shellcentral-gui</code>.</p></div>
-    <div class="card"><h3>Windows .exe</h3><p>The GUI as a single self-contained
-      executable —
-      <a href="https://github.com/nvnkennedy/shellcentral/releases/latest">download the latest release</a>,
-      no Python needed.</p></div>
-    <div class="card"><h3>Docs &amp; source</h3><p>Read the
-      <a href="https://github.com/nvnkennedy/shellcentral#readme">full README</a>, the
-      <a href="https://github.com/nvnkennedy/shellcentral/blob/main/CHANGELOG.md">changelog</a>,
-      and the
-      <a href="https://github.com/nvnkennedy/shellcentral/blob/main/ARCHITECTURE.md">architecture notes</a>.</p></div>
-  </div>
-</div></section>
-
-<footer><div class="wrap">
-  Shell Central · designed and developed by
-  <a href="https://github.com/nvnkennedy">Naveen Daniel Kennedy</a> · GPL v3 licensed ·
-  <a href="https://pypi.org/project/shellcentral/">PyPI</a> ·
-  <a href="https://github.com/nvnkennedy/shellcentral">GitHub</a> ·
-  <a href="https://github.com/nvnkennedy/shellcentral/releases/latest">Releases</a>
-</div></footer>
-
-<a class="top" href="#">↑ Top</a>
-
+<script src="site.js"></script>
+<script src="rich.js"></script>
 </body>
 </html>
