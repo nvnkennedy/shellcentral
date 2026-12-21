@@ -80,6 +80,12 @@
         <h3>Connecting</h3>
         <p class="desc">The starting point for everything. Direct, through a jump host, or to old
           gear that needs deprecated crypto.</p>
+        <figure class="shot narrow">
+          <button type="button" class="zoom" data-full="shots/new-connection.png" aria-label="Show the picture in full size">
+            <img src="shots/new-connection.png" loading="lazy" alt="The New connection dialog: SSH or Serial, host, port, user, password, key file, and the jump host tick box">
+          </button>
+          <figcaption>The New connection dialog.</figcaption>
+        </figure>
         <figure class="shot">
           <div class="lab lab3" aria-label="Your PC reaches the target through the RDP machine, which is the jump host">
             <div class="box"><b>Your PC</b><small>Shell Central, or a script</small></div>
@@ -121,6 +127,12 @@ with SSHHandler(cfg) as ssh:
         <p class="desc">A real terminal: htop, vim and less render correctly and give the screen
           back when they exit. SSH, serial and local sessions sit in one tab row, each with its
           kind's icon and a dot: amber while it connects, green, red when it is down.</p>
+        <figure class="shot">
+          <button type="button" class="zoom crop-tl" data-full="shots/terminal-black.png" aria-label="Show the picture in full size">
+            <img src="shots/terminal-black.png" loading="lazy" alt="A PowerShell session in Shell Central's terminal, listing the OpenSSH programs of this PC">
+          </button>
+          <figcaption>A terminal on this PC, in the Black theme.</figcaption>
+        </figure>
         <div class="try">
           <div class="con termwin" id="termwin">
             <div class="con-bar" role="tablist" aria-label="Sessions">
@@ -233,6 +245,12 @@ result = ssh.stream("journalctl -f", save_to="boot.log",
         <h3>Files (SFTP / SCP)</h3>
         <p class="desc">A full remote filesystem, not just put and get. In the GUI every SSH
           session has a File transfer page: this PC on the left, the remote host on the right.</p>
+        <figure class="shot">
+          <button type="button" class="zoom" data-full="shots/files.png" aria-label="Show the picture in full size">
+            <img src="shots/files.png" loading="lazy" alt="Shell Central's File transfer page: a folder of this PC on the left, the target on the right, Push and Pull between them">
+          </button>
+          <figcaption>File transfer: the OpenSSH folder of this PC, and a test target.</figcaption>
+        </figure>
         <div class="try">
           <div class="xfer" id="xfer">
             <div class="xfer-panes">
@@ -305,6 +323,12 @@ ssh.forward_remote(9000, "127.0.0.1", 3000)                 # -R</code></pre></d
         <h3>Serial ports</h3>
         <p class="desc">A serial port on the machine you are sitting at. In the GUI the console
           is a native terminal: type straight into it.</p>
+        <figure class="shot">
+          <button type="button" class="zoom crop-wide" data-full="shots/serial.png" aria-label="Show the picture in full size">
+            <img src="shots/serial.png" loading="lazy" alt="Shell Central with a serial session open: the boot log of a demo board, the session list on the left">
+          </button>
+          <figcaption>A serial session: a demo board's boot log on COM7 at 115200 baud.</figcaption>
+        </figure>
         <div class="try">
           <div class="pad ser" id="ser">
             <div class="pad-row"><span>Device / port</span>
@@ -534,6 +558,20 @@ gui.send_line(session, "uname -a")</code></pre></div></div>
         <h3>Black and White</h3>
         <p class="desc">Two themes, Black and White, one look with ADB Central. The Themes menu
           switches between them in one click.</p>
+        <div class="shot-pair">
+        <figure class="shot">
+          <button type="button" class="zoom crop-tl" data-full="shots/terminal-black.png" aria-label="Show the picture in full size">
+            <img src="shots/terminal-black.png" loading="lazy" alt="The window in the Black theme">
+          </button>
+          <figcaption>Black</figcaption>
+        </figure>
+        <figure class="shot">
+          <button type="button" class="zoom crop-tl" data-full="shots/terminal-white.png" aria-label="Show the picture in full size">
+            <img src="shots/terminal-white.png" loading="lazy" alt="The window in the White theme">
+          </button>
+          <figcaption>White</figcaption>
+        </figure>
+        </div>
         <div class="try">
           <div class="swatches">
             <button type="button" class="swatch sw-white" data-theme-set="white"><b>White</b><span>dark text on white</span><i></i><i></i><i></i></button>

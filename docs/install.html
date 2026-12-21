@@ -154,6 +154,12 @@
         <h3>The first connection</h3>
         <p class="desc">A connection is the starting point for everything. Direct, through a jump
         host, or to old gear that needs deprecated crypto.</p>
+        <figure class="shot">
+          <button type="button" class="zoom crop-start" data-full="shots/start.png" aria-label="Show the picture in full size">
+            <img src="shots/start.png" loading="lazy" alt="Shell Central's start page: New SSH session, New serial session, PowerShell, Command Prompt, As admin, Set up SSH server">
+          </button>
+          <figcaption>The start page of Shell Central 1.7.0.</figcaption>
+        </figure>
         <div class="mode"><span class="tag gui">GUI</span>
           <ol class="steps">
             <li>Click <b>New session</b> › <b>New SSH session…</b> in the tab row, or type
@@ -284,6 +290,11 @@ python scripts/build_exe.py                       # the Windows app, zipped</cod
     </nav>
   </div>
 </footer>
+
+<dialog class="lightbox" id="lightbox" aria-label="Picture in full size">
+  <img alt="">
+  <form method="dialog"><button aria-label="Close the picture">Close</button></form>
+</dialog>
 
 <script src="site.js"></script>
 <script src="rich.js"></script>

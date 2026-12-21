@@ -68,26 +68,11 @@
         </p>
       </div>
       <figure class="shot hero-shot">
-        <div class="con termwin" id="termwin">
-          <div class="con-bar" role="tablist" aria-label="Sessions">
-            <button type="button" role="tab" data-sess="ssh" aria-selected="true"><i class="st"></i>lab-qnx</button>
-            <button type="button" role="tab" data-sess="serial" aria-selected="false"><i class="st"></i>debug-board</button>
-            <button type="button" role="tab" data-sess="local" aria-selected="false"><i class="st"></i>PowerShell</button>
-          </div>
-          <div class="tw-quick" id="tw-quick">
-            <span>Quick</span>
-            <button type="button" data-q="mount -uw /mnt">mount -uw /mnt</button>
-            <button type="button" data-q="reset">reset</button>
-            <button type="button" data-q="ls -l">ls -l</button>
-            <button type="button" class="push" id="tw-ctrlc">Ctrl-C</button>
-            <button type="button" id="tw-clear">Clear</button>
-          </div>
-          <pre class="con-out" id="tw-out" tabindex="0" aria-label="Terminal sketch"></pre>
-          <div class="lg-foot"><span id="tw-state"></span><span id="tw-note"></span></div>
-        </div>
-        <figcaption>A sketch of the session tabs and the terminal, not a screenshot. Switch between
-          the three sessions, press a Quick button, or click the terminal and type.</figcaption>
-      </figure>
+          <button type="button" class="zoom" data-full="shots/serial.png" aria-label="Show the picture in full size">
+            <img src="shots/serial.png" loading="lazy" alt="Shell Central with a serial session open: the boot log of a demo board, the session list on the left">
+          </button>
+          <figcaption>A serial session in Shell Central 1.7.0: a demo board's boot log on COM7, with the open sessions on the left.</figcaption>
+        </figure>
     </div>
   </section>
 
@@ -142,19 +127,10 @@
 
       <article class="pair" id="files">
         <figure class="shot">
-          <div class="xfer" id="xfer">
-            <div class="xfer-panes">
-              <div class="pane" data-side="pc"><div class="pane-head">This PC<small>Downloads</small></div><ul></ul></div>
-              <div class="pane" data-side="dev"><div class="pane-head">lab-qnx<small>/tmp</small></div><ul></ul></div>
-            </div>
-            <div class="xfer-bar">
-              <button type="button" id="xfer-push" disabled>Push →</button>
-              <button type="button" id="xfer-pull" disabled>← Pull</button>
-              <span id="xfer-msg">Pick a file on either side.</span>
-            </div>
-            <ul class="xfer-log" id="xfer-log" aria-label="Transfers" hidden></ul>
-          </div>
-          <figcaption>A sketch of the File transfer page, not a screenshot. Pick a file, then Push or Pull.</figcaption>
+          <button type="button" class="zoom" data-full="shots/files.png" aria-label="Show the picture in full size">
+            <img src="shots/files.png" loading="lazy" alt="Shell Central's File transfer page: a folder of this PC on the left, the target on the right, Push and Pull between them">
+          </button>
+          <figcaption>File transfer: the OpenSSH folder of this PC, and a test target.</figcaption>
         </figure>
         <h2>Files (SFTP / SCP)</h2>
         <p>A full remote filesystem, not just put and get. In the GUI every SSH session has

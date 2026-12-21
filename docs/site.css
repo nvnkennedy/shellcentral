@@ -758,3 +758,12 @@ table.cmds tr > :first-child:nth-last-child(2) + td{width:auto;min-width:0}
   table.cmds td:first-child{white-space:normal}
   table.cmds tr > :first-child:nth-last-child(2){width:auto;padding-right:14px}
 }
+
+/* pictures of the program */
+.crop-wide,.crop-start{aspect-ratio:1000/600}
+.crop-wide img{width:150%;max-width:none;margin-top:-2.3%}
+.crop-start img{width:118%;max-width:none;margin:-9% 0 0 -12%}
+.shot.narrow{max-width:420px}
+.shot-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;max-width:760px}
+.shot-pair .shot{margin:16px 0 4px}
+@media (max-width:640px){.shot-pair{grid-template-columns:minmax(0,1fr)}}
