@@ -2,6 +2,33 @@
 
 All notable changes to Shell Central, from 1.3.0 on. Dates are ISO-8601.
 
+## 1.6.0 — 2026-12-21
+
+### Added
+- **"↓ Latest" in every log and terminal.** The app's Log, a session's Logs, and
+  the SSH, serial and local terminals follow the newest line while they are at the
+  bottom. Scrolled up, they stay where you are while lines keep coming. The
+  **↓ Latest** button in the row shows which: greyed while following; enabled
+  while scrolled up, with how many lines came meanwhile (**↓ Latest (+12)**).
+  A click, scrolling back to the bottom, or Ctrl+End (in the logs) goes back to
+  the newest line and follows again. Pause in the Logs tab stays as it was.
+
+### Changed
+- The app's Log follows only while it is right at the bottom (before: within four
+  lines of it), so a view scrolled up a little stays where it is too. What you
+  select in it stays selected while new lines come in (it was dropped at each line).
+- A log at its line limit (it drops its oldest lines) keeps the lines you are
+  reading in view, and keeps following while it is at the bottom.
+
+### Tests
+- A local shell counts as quiet only after 1.5 s with no program of its own: one
+  look before its start-up ran `groups` was taken for quiet (seen once on Linux).
+- The terminal's painting speed is measured in its own thread's time, not the
+  clock's: other programs on a busy PC took the clock past the limit.
+- The remote editor's save test waits for the save to end before reading the file.
+  Read while the test server was putting the new file in its place, the file could
+  not be opened on Windows.
+
 ## 1.5.5 — 2026-12-21
 
 ### Fixed

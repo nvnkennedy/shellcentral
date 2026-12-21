@@ -11,6 +11,7 @@ from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from . import intro, qtutil
+from .latest import LatestButton
 from .localshell import LineEditor, LocalShell, available_shells
 from .page_bar import (PageBar, StripPage, page_row, row_button, row_separator,
                        set_row_compact)
@@ -90,6 +91,8 @@ class LocalTerminalWidget(StripPage):
         row.addWidget(self.which); row.addWidget(restart)
         row.addWidget(row_separator()); row.addWidget(ctrlc); row.addWidget(row_separator())
         row.addWidget(clear); row.addWidget(copy_all); row.addWidget(save)
+        self.latest = LatestButton()
+        row.addWidget(self.latest)
         row.addStretch(1)
         row.addWidget(self.status)
         # (in its row by now: shown before, it was a window of its own for a moment)
@@ -97,6 +100,7 @@ class LocalTerminalWidget(StripPage):
         body.addWidget(self.toolbar)
         self.term = Vt100Terminal(send_fn=self._on_keys)
         self.term.resized.connect(self._on_resize)
+        self.latest.follow_terminal(self.term)
         body.addWidget(self.term, 1)
         self._start()
 

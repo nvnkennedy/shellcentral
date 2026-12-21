@@ -330,7 +330,9 @@ print(result["matched"], result["matches"])
    "prints once" show what is there and end) or type
    your own command.
 2. Add a **regex filter** if you only care about some lines.
-3. Click **Start**. Use **Pause**, **Clear**, and **Save…** as needed.
+3. Click **Start**. Use **Pause**, **Clear**, and **Save…** as needed. The view
+   follows the newest line; scroll up and it stays there while lines keep coming,
+   and **↓ Latest** (with how many came meanwhile) goes back to the newest.
 
 The log runs on a pseudo-terminal in the login's environment, so a tool that
 buffers its output in a pipe still shows each line as it comes. A profile that is
@@ -746,6 +748,9 @@ shellcentral-gui
   and Shell Central remembers the size (Ctrl+0: back to 11). Every other key goes
   to the shell (the window's own shortcuts are Ctrl+Shift+T for a new session and
   Ctrl+Shift+W to close the tab).
+- **↓ Latest**: a terminal follows the newest line; scrolled up, it stays where you
+  are while output keeps coming, and **↓ Latest** in its row (with how many lines
+  came meanwhile) goes back to the newest. The app's Log works the same way.
 - **10,000 lines of scrollback** (configurable in Settings), and **Save all
   output**, which writes the whole session to disk, not just what's on screen.
 - **Dual-pane file browser** — this PC on
