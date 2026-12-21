@@ -140,3 +140,264 @@ def test_try_again_and_cancel(qapp, monkeypatch):
         widget.close_session()
         qtutil.wait_for_teardowns(5)
         widget.deleteLater()
+
+
+# ------------------------------------------------- a program that does not close
+# (bench: a terminal program kept COM13; "Close it and connect" asked it,
+# waited 10 s, tried the port again whether it had closed or not, and the same
+# question came back - again and again, nothing said why. The program had no
+# window of its own: it ran inside another program's window.)
+CREATED = 133_000_000_000_000_000           # its start (FILETIME ticks), when found
+
+
+def _holder():
+    return port_holder.Holder(pid=29720, exe="TermTool.exe", name="TermTool",
+                              started="18.12. 10:53", created=CREATED)
+
+
+HOST = port_holder.Holder(pid=1234, exe="TermHost.exe", name="TermHost", started="10:50")
+
+
+def test_the_box_when_the_program_did_not_close_says_why(qapp):
+    from shellcentral.gui import session_widgets as sw
+    box, end, retry, cancel = sw._could_not_close_box(None, "COM13", _holder(),
+                                                      "no_window", HOST)
+    info = box.informativeText()
+    assert box.text() == "TermTool has no window that Shell Central can close"
+    assert ("It runs inside TermHost (TermHost.exe · PID 1234): close COM13 there, "
+            "then Try again.") in info
+    assert ("End TermTool ends that one program at once (PID 29720), as Task Manager "
+            "does: what it has open there is lost.") in info
+    assert end.text() == "End TermTool (PID 29720)" and retry.text() == "Try again"
+    assert box.defaultButton() is cancel and box.escapeButton() is cancel
+
+    box, end, retry, cancel = sw._could_not_close_box(None, "COM13", _holder(),
+                                                      "no_window", None)
+    assert "Close it yourself, then Try again." in box.informativeText()
+    assert box.defaultButton() is cancel
+
+    box, end, retry, cancel = sw._could_not_close_box(None, "COM13", _holder(),
+                                                      "running", None)
+    assert box.text() == "TermTool did not close in 10 s"
+    assert ("It may be asking something in its own window (brought to the front): "
+            "answer it there, then Try again.") in box.informativeText()
+    assert end.text() == "End TermTool (PID 29720)" and box.defaultButton() is cancel
+
+
+def test_the_program_comes_to_the_front_once_the_box_is_up(qapp):
+    """Brought to the front before the box, the box (and the window behind it)
+    covered it again: only once the box is shown."""
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    from shellcentral.gui import session_widgets as sw
+    up = []
+
+    def shown():
+        box = QApplication.activeModalWidget()
+        up.append(isinstance(box, QMessageBox) and box.isVisible())
+        box.reject()
+    assert sw._ask_could_not_close(None, "COM13", _holder(), "running", None,
+                                   shown) == "cancel"
+    assert up == [True]
+
+
+def _not_closing(monkeypatch, windows, answer, end_result="", holders=None,
+                 real_retry=False):
+    """A serial tab whose port is held by _holder(), which has *windows* windows
+    to close and does not close; the second question is answered *answer* (a
+    list: one answer each time). *holders*: who holds it each time it is looked
+    up. *real_retry*: Try again opens the port again (refused again)."""
+    from shellcentral.gui import session_widgets as sw
+    seen = {"closes": [], "second": [], "front": [], "ended": [], "opened": [],
+            "failed": [], "log": [], "first": []}
+    holders = list(holders or [])
+    running = [True]
+
+    def end(pid, created):
+        seen["ended"].append((pid, created))
+        if not end_result:
+            running[0] = False
+        return end_result
+    monkeypatch.setattr(sw, "_SerialConnectThread", _refused())
+    monkeypatch.setattr(sw, "_CLOSE_WAIT_S", 30.0 if windows == 0 else 0.3)
+    monkeypatch.setattr(port_holder, "find_holder",
+                        lambda port: holders.pop(0) if holders else _holder())
+    monkeypatch.setattr(port_holder, "ask_to_close",
+                        lambda pid: seen["closes"].append(pid) or windows)
+    monkeypatch.setattr(port_holder, "is_running", lambda pid: running[0])
+    monkeypatch.setattr(port_holder, "host_of", lambda pid: HOST if windows == 0 else None)
+    monkeypatch.setattr(port_holder, "bring_to_front",
+                        lambda pid: seen["front"].append(pid) or True)
+    monkeypatch.setattr(port_holder, "end_process", end)
+    monkeypatch.setattr(sw, "_ask_port_in_use",
+                        lambda parent, dev, found: seen["first"].append(found.created)
+                        or "close")
+
+    def second(parent, dev, found, why, host, on_shown=None):
+        seen["second"].append((dev, found.pid, why, host))
+        if on_shown is not None:
+            on_shown()                       # (the box is up)
+        return answer.pop(0) if isinstance(answer, list) else answer
+    monkeypatch.setattr(sw, "_ask_could_not_close", second)
+    widget = sw.SerialSessionWidget({"name": "VCPU", "type": "serial", "device": "COM13",
+                                     "baud": 115200, "via_ssh": False}, "", "")
+    if not real_retry:
+        monkeypatch.setattr(widget, "_retry_open", lambda: seen["opened"].append(1))
+    widget.failed.connect(seen["failed"].append)
+    widget.log.connect(seen["log"].append)
+    return widget, seen
+
+
+def _close(widget):
+    from shellcentral.gui import qtutil
+    widget.close_session()
+    qtutil.wait_for_teardowns(5)
+    widget.deleteLater()
+
+
+def test_a_program_with_no_window_is_not_waited_for_and_the_reason_is_given(qapp,
+                                                                            monkeypatch):
+    pytest.importorskip("pyte")
+    widget, seen = _not_closing(monkeypatch, 0, "cancel")
+    try:
+        assert wait_until(lambda: seen["failed"], 10)           # not after 30 s
+        assert seen["closes"] == [29720]
+        assert seen["second"] == [("COM13", 29720, "no_window", HOST)]
+        assert seen["front"] == [1234]                          # the window it runs in
+        assert seen["opened"] == [] and seen["ended"] == []     # no retry by itself
+        assert any("TermTool (PID 29720) has no window to close" in line
+                   for line in seen["log"])
+    finally:
+        _close(widget)
+
+
+def test_a_program_that_ignores_the_close_is_ended_only_when_asked(qapp, monkeypatch):
+    pytest.importorskip("pyte")
+    widget, seen = _not_closing(monkeypatch, 1, "end")
+    try:
+        assert wait_until(lambda: seen["opened"], 10)
+        assert seen["second"] == [("COM13", 29720, "running", None)]
+        assert seen["front"] == [29720]                         # its question, in front
+        assert seen["ended"] == [(29720, CREATED)]              # that PID, that start
+        assert seen["closes"] == [29720] and seen["opened"] == [1]
+        assert any("TermTool (PID 29720) did not close in 0.3 s" in line
+                   for line in seen["log"])
+    finally:
+        _close(widget)
+
+
+def test_a_program_that_cannot_be_ended_is_not_tried_again(qapp, monkeypatch):
+    pytest.importorskip("pyte")
+    widget, seen = _not_closing(monkeypatch, 1, "end", end_result="access is denied")
+    try:
+        assert wait_until(lambda: seen["failed"], 10)
+        assert seen["ended"] == [(29720, CREATED)] and seen["opened"] == []
+        assert any("could not end TermTool (PID 29720): access is denied" in line
+                   for line in seen["log"])
+    finally:
+        _close(widget)
+
+
+def test_try_again_on_the_same_program_gives_the_reason_again_not_close(qapp,
+                                                                        monkeypatch):
+    """Still held by the same program (its number and its start): asking it to
+    close again would end the same way - the reason and End again."""
+    pytest.importorskip("pyte")
+    widget, seen = _not_closing(monkeypatch, 0, ["retry", "retry", "cancel"],
+                                real_retry=True)
+    try:
+        assert wait_until(lambda: seen["failed"], 10)
+        assert seen["first"] == [CREATED] and seen["closes"] == [29720]   # asked once
+        assert [why for _dev, _pid, why, _host in seen["second"]] == ["no_window"] * 3
+    finally:
+        _close(widget)
+
+
+def test_another_program_under_the_same_number_is_asked_to_close(qapp, monkeypatch):
+    """The same number, another start: another program - asked to close as usual."""
+    import dataclasses
+    pytest.importorskip("pyte")
+    other = dataclasses.replace(_holder(), created=CREATED + 1)
+    widget, seen = _not_closing(monkeypatch, 0, ["retry", "cancel"],
+                                holders=[_holder(), other], real_retry=True)
+    try:
+        assert wait_until(lambda: seen["failed"], 10)
+        assert seen["first"] == [CREATED, CREATED + 1]
+        assert seen["closes"] == [29720, 29720] and len(seen["second"]) == 2
+    finally:
+        _close(widget)
+
+
+def test_try_again_in_the_second_question_tries_once(qapp, monkeypatch):
+    pytest.importorskip("pyte")
+    widget, seen = _not_closing(monkeypatch, 1, "retry")
+    try:
+        assert wait_until(lambda: seen["opened"], 10)
+        time.sleep(0.2)
+        assert seen["opened"] == [1] and seen["ended"] == []
+    finally:
+        _close(widget)
+
+
+def _windowless_child():
+    """A program of ours with no window, holding NUL open (the interpreter itself:
+    a venv's python.exe is a launcher, and the child would be another process)."""
+    child = subprocess.Popen(
+        [getattr(sys, "_base_executable", sys.executable), "-c",
+         "import sys, time; f = open('NUL', 'w'); print('ready', flush=True); time.sleep(60)"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    assert child.stdout.readline().strip() == "ready"
+    return child
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows' processes")
+def test_a_program_is_ended_only_by_its_pid_and_its_start(qapp):
+    child = _windowless_child()
+    try:
+        holder = port_holder.describe(child.pid)
+        assert holder.created > 0
+        assert port_holder.ask_to_close(child.pid) == 0         # no window to ask
+        assert port_holder.host_of(child.pid) is None           # (not this test itself)
+        # another start under the same number: not this one, left alone
+        assert "another program" in port_holder.end_process(child.pid, holder.created + 1)
+        assert port_holder.is_running(child.pid)
+        assert port_holder.end_process(child.pid, holder.created) == ""
+        child.wait(10)
+        assert not port_holder.is_running(child.pid)
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait(10)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows' processes")
+def test_a_real_windowless_holder_does_not_loop_and_end_connects(qapp, monkeypatch):
+    """The whole way with a real program that has no window: asked, the reason
+    given at once, ended on the button (that PID only), then the port tried."""
+    pytest.importorskip("pyte")
+    from shellcentral.gui import session_widgets as sw
+    child = _windowless_child()
+    seen, opened = [], []
+    try:
+        holder = port_holder.describe(child.pid)
+        monkeypatch.setattr(sw, "_SerialConnectThread", _refused())
+        monkeypatch.setattr(sw, "_CLOSE_WAIT_S", 30.0)
+        monkeypatch.setattr(port_holder, "find_holder", lambda port: holder)
+        monkeypatch.setattr(port_holder, "bring_to_front", lambda pid: False)
+        monkeypatch.setattr(sw, "_ask_port_in_use", lambda parent, dev, found: "close")
+        monkeypatch.setattr(sw, "_ask_could_not_close",
+                            lambda parent, dev, found, why, host, on_shown=None:
+                            seen.append((why, host)) or "end")
+        widget = sw.SerialSessionWidget({"name": "VCPU", "type": "serial",
+                                         "device": "COM13", "baud": 115200,
+                                         "via_ssh": False}, "", "")
+        monkeypatch.setattr(widget, "_retry_open", lambda: opened.append(1))
+        try:
+            assert wait_until(lambda: opened, 15)
+            assert seen == [("no_window", None)]
+            child.wait(10)
+        finally:
+            _close(widget)
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait(10)

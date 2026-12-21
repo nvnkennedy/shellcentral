@@ -168,3 +168,67 @@ def test_the_dark_title_bar_is_set_on_a_real_window():
     out = subprocess.run([sys.executable, "-c", code], env=env, cwd=ROOT,
                          capture_output=True, text=True, timeout=60)
     assert out.stdout.split() == ["True", "True"], out.stdout + out.stderr
+
+
+def test_a_program_that_ignores_the_close_is_still_running_and_is_ended_by_pid():
+    """A program whose window does not close when asked (a Tk window that ignores
+    its close button stands in): still running after the wait, then ended by
+    its PID and start, as the End button does."""
+    from shellcentral.gui import port_holder
+    child = subprocess.Popen(
+        [getattr(sys, "_base_executable", sys.executable), "-c",
+         "import tkinter; root = tkinter.Tk(); root.title('holder');"
+         " root.protocol('WM_DELETE_WINDOW', lambda: None);"
+         " root.after(300, lambda: print('ready', flush=True)); root.mainloop()"],
+        stdout=subprocess.PIPE, text=True)
+    try:
+        assert child.stdout.readline().strip() == "ready"
+        holder = port_holder.describe(child.pid)
+        assert port_holder.ask_to_close(child.pid) >= 1
+        time.sleep(1.5)
+        assert port_holder.is_running(child.pid)
+        assert port_holder.end_process(child.pid, holder.created) == ""
+        child.wait(10)
+    finally:
+        if child.poll() is None:
+            child.kill()
+
+
+def test_a_program_inside_another_programs_window_names_that_program():
+    """A terminal program whose window lives inside another program's window
+    (as a tab): no window of its own to close, and the program it runs inside
+    is named. Two Tk programs stand in; the holder's window is put into the
+    host's."""
+    from shellcentral.gui import port_holder
+    exe = getattr(sys, "_base_executable", sys.executable)
+    host = subprocess.Popen(
+        [exe, "-c",
+         "import ctypes, tkinter; root = tkinter.Tk(); root.title('host');"
+         " root.geometry('500x300');"
+         " root.after(300, lambda: print(root.winfo_id(), flush=True)); root.mainloop()"],
+        stdout=subprocess.PIPE, text=True)
+    holder = None
+    try:
+        inner = int(host.stdout.readline())
+        holder = subprocess.Popen(
+            [exe, "-c",
+             "import ctypes, sys, tkinter; u = ctypes.windll.user32;"
+             " u.GetParent.restype = ctypes.c_void_p;"
+             " root = tkinter.Tk(); root.title('holder'); root.update();"
+             " frame = u.GetParent(root.winfo_id());"
+             " u.SetWindowLongW(ctypes.c_void_p(frame), -16, 0x50000000);"   # WS_CHILD|VISIBLE
+             " u.SetParent(ctypes.c_void_p(frame), ctypes.c_void_p(int(sys.argv[1])));"
+             " root.after(300, lambda: print('ready', flush=True)); root.mainloop()",
+             str(inner)],
+            stdout=subprocess.PIPE, text=True)
+        assert holder.stdout.readline().strip() == "ready"
+        assert port_holder.ask_to_close(holder.pid) == 0
+        found = port_holder.host_of(holder.pid)
+        assert found is not None and found.pid == host.pid
+        assert port_holder.end_process(holder.pid, port_holder.describe(holder.pid).created) == ""
+        holder.wait(10)
+    finally:
+        for child in (holder, host):
+            if child is not None and child.poll() is None:
+                child.kill()
+                child.wait(10)

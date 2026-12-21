@@ -2,6 +2,27 @@
 
 All notable changes to Shell Central, from 1.3.0 on. Dates are ISO-8601.
 
+## 1.5.5 — 2026-12-21
+
+### Fixed
+- **"Close it and connect" no longer goes round in a loop.** When a serial port was
+  in use, Shell Central asked the program holding it to close, waited 10 s and tried
+  the port again, whether the program had closed or not. A program that did not
+  close brought the same question back, again and again, and nothing said why. Now
+  the port is tried again only once the program is gone. Otherwise Shell Central
+  says why:
+  - the program has no window that Shell Central can close. If it runs inside
+    another program's window (as a tab), that program is named and brought to the
+    front: close the port there.
+  - it did not close in 10 s. It may be asking something in its own window, which
+    is brought to the front.
+  Only then is ending it offered: **End <program> (PID n)**. That one program is
+  ended, by its number and its start time, never by its name; what it has open is
+  lost. If it cannot be ended, the reason is shown, and the port is not tried
+  again by itself. On Try again, while the same program (the same number and
+  start) still holds the port, the reason and End come back instead of asking it
+  to close again.
+
 ## 1.5.4 — 2026-12-20
 
 ### Changed

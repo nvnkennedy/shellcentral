@@ -11,7 +11,12 @@ or running as administrator cannot be looked into: then nothing is found and
 the caller says that Windows does not tell.
 
 Closing asks the program to close as its own close button does (WM_CLOSE to its
-windows), by its process number, never by its name, and nothing else.
+windows), by its process number, never by its name, and nothing else. A
+program with no window of its own (one whose window lives inside another
+program's, as a tab) cannot be asked: the program it runs inside is named
+instead (``host_of``). Ending it (``end_process``) is only on the user's
+button, by its number and its start time, so a later program that got the same
+number is never touched.
 
 Runs off the GUI thread (``find_holder`` takes from a few ms to a second).
 """
@@ -33,6 +38,7 @@ class Holder:
     exe: str                 # the program's file name, e.g. "putty.exe"
     name: str                # its product name ("PuTTY"), else the file name's stem
     started: str             # "08:31" (today) or "18.12. 08:31", "" if unknown
+    created: int = 0         # its start (FILETIME ticks): the same program, when ended
 
 
 def device_of(port: str, values: Optional[Dict[str, str]] = None) -> Optional[str]:
@@ -128,12 +134,14 @@ def describe(pid: int) -> Optional[Holder]:
         return None
     exe = os.path.basename(path)
     name = win.product_name(path) or os.path.splitext(exe)[0]
-    return Holder(pid=pid, exe=exe, name=name, started=win.started(pid))
+    return Holder(pid=pid, exe=exe, name=name, started=win.started(pid),
+                  created=win.created(pid))
 
 
 def ask_to_close(pid: int) -> int:
     """Ask process *pid* to close, as its own close button does: WM_CLOSE to
-    each of its visible top-level windows. How many were asked."""
+    each of its visible top-level windows. How many were asked (0: it has none,
+    and nothing was asked)."""
     if os.name != "nt":
         return 0
     return _Win().close_windows_of(pid)
@@ -141,6 +149,48 @@ def ask_to_close(pid: int) -> int:
 
 def is_running(pid: int) -> bool:
     return os.name == "nt" and _Win().running(pid)
+
+
+# programs a program is started from, not ones it runs inside
+_NOT_HOSTS = {"explorer.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "conhost.exe",
+              "windowsterminal.exe", "openconsole.exe", "svchost.exe", "services.exe"}
+
+
+def host_of(pid: int) -> Optional[Holder]:
+    """The program whose window process *pid* runs inside, if any: the one
+    whose top-level window holds a window of *pid* (a tab of a terminal
+    program), else the program that started it, if that is older, shows a
+    window and is not a shell. Never this program itself."""
+    if os.name != "nt":
+        return None
+    win = _Win()
+    me = os.getpid()
+    host = win.embedding_process(pid)
+    if host in (None, pid, me):
+        host = None
+        parent = win.parent_of(pid)
+        if parent and parent != me and win.running(parent):
+            older = win.created(parent) and win.created(parent) < win.created(pid)
+            found = describe(parent) if older and win.has_main_window(parent) else None
+            if found is not None and found.exe.lower() not in _NOT_HOSTS:
+                return found
+        return None
+    return describe(host)
+
+
+def bring_to_front(pid: int) -> bool:
+    """Show process *pid*'s visible top-level windows in front (one restored
+    if minimized), so a question it asks there is seen. Whether it had any."""
+    return os.name == "nt" and _Win().front_windows_of(pid)
+
+
+def end_process(pid: int, created: int) -> str:
+    """End process *pid* at once, as Task Manager's End task does, only if it
+    is still the program found (*created*: its start). "" when ended, else why
+    not. By its number only, never by its name."""
+    if os.name != "nt":
+        return "not on Windows"
+    return _Win().end(pid, created)
 
 
 class _Win:
@@ -267,15 +317,30 @@ class _Win:
         finally:
             self.k.CloseHandle(process)
 
+    def _start_of(self, process: int) -> int:
+        """When the process behind the handle started (FILETIME ticks), 0 if not known."""
+        times = [self.w.FILETIME() for _ in range(4)]
+        if not self.k.GetProcessTimes(process, *[self.ct.byref(t) for t in times]):
+            return 0
+        return (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+
+    def created(self, pid: int) -> int:
+        process = self.k.OpenProcess(0x1000, False, pid)           # QUERY_LIMITED_INFORMATION
+        if not process:
+            return 0
+        try:
+            return self._start_of(process)
+        finally:
+            self.k.CloseHandle(process)
+
     def started(self, pid: int) -> str:
         process = self.k.OpenProcess(0x1000, False, pid)
         if not process:
             return ""
         try:
-            times = [self.w.FILETIME() for _ in range(4)]
-            if not self.k.GetProcessTimes(process, *[self.ct.byref(t) for t in times]):
+            ticks = self._start_of(process)
+            if not ticks:
                 return ""
-            ticks = (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
             when = ticks / 10_000_000 - 11_644_473_600             # FILETIME -> Unix time
             local = time.localtime(when)
             if time.strftime("%Y%m%d", local) == time.strftime("%Y%m%d"):
@@ -315,26 +380,134 @@ class _Win:
         finally:
             self.k.CloseHandle(process)
 
-    def close_windows_of(self, pid: int) -> int:
+    # ---- windows ----
+    def _windows_api(self):
         ct, w, u = self.ct, self.w, self.u
-        asked = []
-        each = ct.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
         u.GetWindowThreadProcessId.argtypes = [w.HWND, ct.POINTER(w.DWORD)]
         u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
         u.IsWindowVisible.argtypes = [w.HWND]
+        u.IsIconic.argtypes = [w.HWND]
+        u.ShowWindow.argtypes = [w.HWND, ct.c_int]
+        u.SetForegroundWindow.argtypes = [w.HWND]
         u.GetWindow.argtypes = [w.HWND, w.UINT]
         u.GetWindow.restype = w.HWND
+        u.EnumChildWindows.argtypes = [w.HWND, ct.c_void_p, w.LPARAM]
+        return ct.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 
-        def look(handle, _param):
-            process = w.DWORD()
-            u.GetWindowThreadProcessId(handle, ct.byref(process))
-            if process.value == pid and u.IsWindowVisible(handle):
-                owner = u.GetWindow(handle, 4)                      # GW_OWNER
-                # a main window: no owner, or one never shown (Tk's, for one)
+    def _process_of(self, window) -> int:
+        process = self.w.DWORD()
+        self.u.GetWindowThreadProcessId(window, self.ct.byref(process))
+        return process.value
+
+    def _main_windows(self, pid: int) -> list:
+        """Process *pid*'s visible top-level windows that are main windows: no
+        owner, or one never shown (Tk's, for one)."""
+        u = self.u
+        each = self._windows_api()
+        found = []
+
+        def look(window, _param):
+            if self._process_of(window) == pid and u.IsWindowVisible(window):
+                owner = u.GetWindow(window, 4)                      # GW_OWNER
                 if not owner or not u.IsWindowVisible(owner):
-                    asked.append(handle)
+                    found.append(window)
             return True
         u.EnumWindows(each(look), 0)
-        for handle in asked:
-            u.PostMessageW(handle, 0x0010, 0, 0)                   # WM_CLOSE
+        return found
+
+    def close_windows_of(self, pid: int) -> int:
+        asked = self._main_windows(pid)
+        for window in asked:
+            self.u.PostMessageW(window, 0x0010, 0, 0)              # WM_CLOSE
         return len(asked)
+
+    def has_main_window(self, pid: int) -> bool:
+        return bool(self._main_windows(pid))
+
+    def front_windows_of(self, pid: int) -> bool:
+        windows = self._main_windows(pid)
+        for window in windows:
+            if self.u.IsIconic(window):
+                self.u.ShowWindow(window, 9)                       # SW_RESTORE
+        if windows:
+            self.u.SetForegroundWindow(windows[0])
+        return bool(windows)
+
+    def embedding_process(self, pid: int) -> Optional[int]:
+        """The process whose top-level window holds a window of *pid* (put
+        inside it, as a tab), None if no other program's does."""
+        u = self.u
+        each = self._windows_api()
+        tops, found = [], []
+        u.EnumWindows(each(lambda window, _param: tops.append(window) or True), 0)
+        for top in tops:
+            owner = self._process_of(top)
+            if owner == pid or not u.IsWindowVisible(top):
+                continue
+
+            def look(window, _param):
+                if self._process_of(window) == pid:
+                    found.append(owner)
+                    return False
+                return True
+            u.EnumChildWindows(top, each(look), 0)
+            if found:
+                return found[0]
+        return None
+
+    # ---- processes ----
+    def parent_of(self, pid: int) -> int:
+        """The process that started *pid* (its number may be another's by now:
+        the caller compares start times), 0 if not known."""
+        ct, w, k = self.ct, self.w, self.k
+
+        class Entry(ct.Structure):                                 # PROCESSENTRY32W
+            _fields_ = [("dwSize", w.DWORD), ("cntUsage", w.DWORD),
+                        ("th32ProcessID", w.DWORD), ("th32DefaultHeapID", ct.c_size_t),
+                        ("th32ModuleID", w.DWORD), ("cntThreads", w.DWORD),
+                        ("th32ParentProcessID", w.DWORD), ("pcPriClassBase", ct.c_long),
+                        ("dwFlags", w.DWORD), ("szExeFile", ct.c_wchar * 260)]
+        k.CreateToolhelp32Snapshot.argtypes = [w.DWORD, w.DWORD]
+        k.CreateToolhelp32Snapshot.restype = w.HANDLE
+        k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [w.HANDLE, ct.POINTER(Entry)]
+        snapshot = k.CreateToolhelp32Snapshot(0x2, 0)              # TH32CS_SNAPPROCESS
+        if not snapshot or snapshot == w.HANDLE(-1).value:
+            return 0
+        try:
+            entry = Entry()
+            entry.dwSize = ct.sizeof(Entry)
+            more = k.Process32FirstW(snapshot, ct.byref(entry))
+            while more:
+                if entry.th32ProcessID == pid:
+                    return int(entry.th32ParentProcessID)
+                more = k.Process32NextW(snapshot, ct.byref(entry))
+            return 0
+        finally:
+            k.CloseHandle(snapshot)
+
+    def end(self, pid: int, created: int) -> str:
+        """End *pid* if it is still the program that started at *created*: ""
+        when ended (or already gone), else why not."""
+        k, ct = self.k, self.ct
+        k.TerminateProcess.argtypes = [self.w.HANDLE, self.w.UINT]
+        if not created:
+            return "when it started is not known, so it is not ended"
+        # TERMINATE | QUERY_LIMITED_INFORMATION | SYNCHRONIZE: checked and ended
+        # through the same handle, so no other program can take the number between
+        process = k.OpenProcess(0x0001 | 0x1000 | 0x00100000, False, pid)
+        if not process:
+            error = ct.get_last_error()
+            if error == 87:                                        # no such process
+                return ""
+            return ct.FormatError(error).strip()
+        try:
+            if k.WaitForSingleObject(process, 0) == 0:             # it has ended
+                return ""
+            if self._start_of(process) != created:
+                return f"PID {pid} is another program by now - it is left alone"
+            if not k.TerminateProcess(process, 1):
+                return ct.FormatError(ct.get_last_error()).strip()
+            k.WaitForSingleObject(process, 5000)
+            return ""
+        finally:
+            k.CloseHandle(process)

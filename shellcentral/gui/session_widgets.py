@@ -1276,6 +1276,57 @@ def _ask_port_in_use(parent, dev, holder) -> str:
     return "retry" if clicked is retry else "cancel"
 
 
+def _not_closed_why(dev, holder, why, host) -> str:
+    """Why *holder* is still there and what the user can do (*why*: "no_window"
+    or "running"; *host*: the program it runs inside, if known)."""
+    if why == "running":
+        return ("It may be asking something in its own window (brought to the front): "
+                "answer it there, then Try again.")
+    if host is not None:
+        return (f"It runs inside {host.name} ({host.exe} · PID {host.pid}): close {dev} "
+                f"there, then Try again.")
+    return "Close it yourself, then Try again."
+
+
+def _could_not_close_box(parent, dev, holder, why, host):
+    """The question when *holder* did not close: the reason, and (only now) ending
+    that one program. (box, End, Try again, Cancel); Cancel is the default."""
+    from PySide6.QtWidgets import QMessageBox
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Warning)
+    box.setWindowTitle("Serial port in use")
+    box.setTextFormat(Qt.PlainText)
+    if why == "running":
+        box.setText(f"{holder.name} did not close in {_CLOSE_WAIT_S:g} s")
+    else:
+        box.setText(f"{holder.name} has no window that Shell Central can close")
+    box.setInformativeText(
+        _not_closed_why(dev, holder, why, host)
+        + f"\n\nEnd {holder.name} ends that one program at once (PID {holder.pid}), as "
+          f"Task Manager does: what it has open there is lost.")
+    end = box.addButton(f"End {holder.name} (PID {holder.pid})", QMessageBox.DestructiveRole)
+    retry = box.addButton("Try again", QMessageBox.ActionRole)
+    cancel = box.addButton(QMessageBox.Cancel)
+    box.setDefaultButton(cancel)
+    box.setEscapeButton(cancel)
+    return box, end, retry, cancel
+
+
+def _ask_could_not_close(parent, dev, holder, why, host, on_shown=None) -> str:
+    """"end", "retry" or "cancel". *on_shown*: called once the box is up (the
+    program's window brought to the front then, not hidden again by the box)."""
+    from PySide6.QtCore import QTimer
+    box, end, retry, _cancel = _could_not_close_box(parent, dev, holder, why, host)
+    if on_shown is not None:
+        QTimer.singleShot(250, box, on_shown)
+    box.exec()
+    clicked = box.clickedButton()
+    box.deleteLater()
+    if clicked is end:
+        return "end"
+    return "retry" if clicked is retry else "cancel"
+
+
 class _SerialConnectThread(QThread):
     ok = Signal(object)
     fail = Signal(str)
@@ -1370,6 +1421,9 @@ class SerialSessionWidget(StripPage):
         self._released = False         # its port is another program's for now (release_port)
         self._freeing = []             # … and still being closed: who waits for that
         self._reopen = False           # … and wanted back as soon as that is done
+        # programs that did not close when asked, by (PID, start): asked again,
+        # they would not either - the reason and End come back instead
+        self._not_closing: dict = {}
         self._engine_log = _EngineLog(self.log, session.get("name", ""))
         self._write_gate = qtutil.SignalGate(self.log)   # the writer thread's errors
         self._writer = None            # sends keystrokes / pastes off the GUI thread
@@ -1677,6 +1731,11 @@ class SerialSessionWidget(StripPage):
         """Asked what to do about *dev* in use by *holder* (None: not known)."""
         if self._closed:
             return
+        known = holder is not None and holder.created and \
+            self._not_closing.get((holder.pid, holder.created))
+        if known:                      # the same program that did not close
+            self._not_closed(dev, holder, *known)
+            return
         choice = _ask_port_in_use(self, dev, holder)
         if self._closed:
             return
@@ -1687,18 +1746,82 @@ class SerialSessionWidget(StripPage):
             self.log.emit(f"[INFO] serial: {dev} in use by {name} (PID {pid}): asked to close")
 
             def close_and_wait():
-                port_holder.ask_to_close(pid)
+                # (it closes, or why not: no window of its own to ask - it runs
+                # inside another program's - or still running after the wait.
+                # The port is tried again only once it is gone: no loop.)
+                if not port_holder.ask_to_close(pid):
+                    if not port_holder.is_running(pid):
+                        return "closed", None
+                    return "no_window", port_holder.host_of(pid)
                 end = time.monotonic() + _CLOSE_WAIT_S
                 while time.monotonic() < end and port_holder.is_running(pid):
                     time.sleep(0.2)
-            qtutil.run_job(self._jobs, close_and_wait, on_done=lambda _r: self._retry_open())
+                return ("running", port_holder.host_of(pid)) if port_holder.is_running(pid) \
+                    else ("closed", None)
+            qtutil.run_job(self._jobs, close_and_wait,
+                           on_done=lambda result: self._not_closed(dev, holder, *result),
+                           on_fail=lambda _error: self._not_closed(dev, holder, "running", None))
             return
         if choice == "retry":
             self._retry_open()
             return
+        self._gave_up(dev, holder)
+
+    def _gave_up(self, dev, holder):
         self.failed.emit(f"{self.session.get('name')}: {dev} in use")
         self.log.emit(f"[ERROR] serial: {dev} in use"
                       + (f" by {holder.name} (PID {holder.pid})" if holder else ""))
+
+    def _not_closed(self, dev, holder, why, host):
+        """After *holder* was asked to close: connect once it is gone, else say why
+        and ask - ending it is offered only now, and only that one program."""
+        if self._closed:
+            return
+        if why == "closed":
+            self._retry_open()
+            return
+        if holder.created:
+            self._not_closing[(holder.pid, holder.created)] = (why, host)
+        who = f"{holder.name} (PID {holder.pid})"
+        if why == "running":
+            line = f"{who} did not close in {_CLOSE_WAIT_S:g} s"
+        else:
+            line = f"{who} has no window to close: {_not_closed_why(dev, holder, why, host)}"
+        self.term.notice(f"\r\n\x1b[33m[{line}]\x1b[0m\r\n".encode("utf-8"))
+        self.log.emit(f"[WARN] serial: {dev}: {line}")
+        self.status.setText(f"{dev} is in use")
+
+        def to_front():
+            # its own window (a question it asks there), else the one it runs in
+            if why != "running" or not port_holder.bring_to_front(holder.pid):
+                if host is not None:
+                    port_holder.bring_to_front(host.pid)
+        choice = _ask_could_not_close(self, dev, holder, why, host, to_front)
+        if self._closed:
+            return
+        if choice == "end":
+            self.term.notice(f"\r\n\x1b[90m  {who} is ended; {dev} opens once it is "
+                             f"gone\x1b[0m\r\n".encode("utf-8"))
+            self.log.emit(f"[INFO] serial: {dev}: {who} ended on request")
+            qtutil.run_job(self._jobs,
+                           lambda: port_holder.end_process(holder.pid, holder.created),
+                           on_done=lambda reason: self._ended(dev, holder, reason),
+                           on_fail=lambda error: self._ended(dev, holder, str(error)))
+        elif choice == "retry":
+            self._retry_open()
+        else:
+            self._gave_up(dev, holder)
+
+    def _ended(self, dev, holder, reason):
+        if self._closed:
+            return
+        if not reason:
+            self._retry_open()
+            return
+        line = f"could not end {holder.name} (PID {holder.pid}): {reason}"
+        self.term.notice(f"\r\n\x1b[31m[{line}]\x1b[0m\r\n".encode("utf-8"))
+        self.log.emit(f"[ERROR] serial: {dev}: {line}")
+        self._gave_up(dev, holder)
 
     def _send(self, data: bytes):
         """Native input (via_ssh -> raw SSH bridge channel; local -> the port),
