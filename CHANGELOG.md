@@ -2,6 +2,16 @@
 
 All notable changes to Shell Central, from 1.3.0 on. Dates are ISO-8601.
 
+## 1.7.1 — 2026-12-22
+
+### Fixed
+- **The window keeps answering when a copy ends with a program.** After a large setup `.exe`
+  was downloaded, the window stood still for seconds ("not responding") until the copy was
+  done: the local pane asked Windows for the new file's own icon on the window's thread, and
+  Windows opens the file for it - which Windows Defender holds until it has scanned a program
+  just written. Those pictures (programs, icons, folders) are now looked up on the shell's
+  thread, as the remote pane's are; the row shows the plain icon until its own is in.
+
 ## 1.7.0 — 2026-12-21
 
 ### Fixed
