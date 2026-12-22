@@ -2,6 +2,28 @@
 
 All notable changes to Shell Central, from 1.3.0 on. Dates are ISO-8601.
 
+## 1.8.0 — 2026-12-23
+
+### Changed
+- **Every size has its exact bytes at hand.** Sizes are counted in 1024s, as Windows
+  Explorer and `ls -lh` count (1 MB = 1,048,576 bytes): a 501,234,567-byte file is
+  478.0 MB here, where a phone or a website, counting in 1000s, says 501 MB. The Size
+  column of the remote and PC lists and of the Transfers panel says so in its header's
+  tooltip, and a size of 1 KB and more has its exact bytes in its cell's tooltip
+  ("501,234,567 bytes"). What a finished copy tells - the line when it is done, the
+  notification, the Transfers report, a saved file's card and the `push` / `pull`
+  result of the command line - gives the exact bytes after the size: "478.0 MB ·
+  501,234,567 bytes", or just "15 bytes" under 1 KB; progress while a copy runs shows
+  the size alone. The same goes for a terminal's history size in Copy all, the free
+  space and the file's size when a target has no room for an upload, and the size of
+  the OpenSSH package sent over WinRM. Every size is worked out by the same code, so
+  the lists, the Transfers panel and the command line always give the same number; the
+  `push` / `pull` line writes its speed the same way ("8.2 MB/s").
+
+### Added
+- **`exact_bytes`, `size_text`, `size_and_bytes`, `size_tip` and `SIZE_COUNTING` in
+  `shellcentral.results`**, for a host program that shows sizes the same way.
+
 ## 1.7.1 — 2026-12-22
 
 ### Fixed
